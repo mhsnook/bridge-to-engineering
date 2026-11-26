@@ -2,10 +2,10 @@ import { Suspense } from 'react'
 import { createFileRoute, Outlet, redirect } from '@tanstack/react-router'
 import supabase from '@/lib/supabase-client'
 import { Button } from '@/components/ui/button'
-import { getSession, isAdminQuery } from '~/lib/session'
-import { documentsQuery, useCrewLive } from '~/lib/crew'
-import { CrewSidebar } from '~/components/crew/crew-sidebar'
-import { MeetingBanner } from '~/components/crew/meeting-banner'
+import { getSession, isAdminQuery } from '@/lib/session'
+import { documentsQuery, useCrewLive } from '@/lib/crew'
+import { CrewSidebar } from '@/components/crew/crew-sidebar'
+import { MeetingBanner } from '@/components/crew/meeting-banner'
 
 // `doc` is the id of the document the details panel shows.
 type DetailsSearch = { doc?: number }

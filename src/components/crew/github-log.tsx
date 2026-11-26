@@ -26,8 +26,8 @@ import {
 	type GithubItemType,
 	type MergeTicksType,
 } from '../../../shared/crew'
-import { githubLogQuery } from '~/lib/crew'
-import { dayLabel, timeLabel } from '~/lib/format'
+import { githubLogQuery } from '@/lib/crew'
+import { dayLabel, timeLabel } from '@/lib/format'
 import { Empty, Section } from './workspace-parts'
 
 // Titles and labels are anyone's text on a public repository. Everything

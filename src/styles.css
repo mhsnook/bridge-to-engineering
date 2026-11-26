@@ -1,7 +1,4 @@
-@import '../../../src/styles/globals.css';
-
-/* Tailwind only scans this package by default. */
-@source '../../../src/components/ui';
+@import './styles/globals.css';
 
 /* The app tints its dividers with the brand hue; the admin keeps its chrome
    grey so the brand colour marks only avatars and badges. */

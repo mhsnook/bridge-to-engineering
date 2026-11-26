@@ -8,13 +8,13 @@ import {
 	type DailyActivityType,
 	type DailyMetric,
 	type RangeDays,
-} from '~/lib/stats'
-import { formatCount, formatLongDay } from '~/lib/format'
-import { StatTile } from '~/components/stat-tile'
-import { DailyBarChart } from '~/components/daily-bar-chart'
-import { MetricPanel } from '~/components/metric-panel'
-import { MostActiveTable, NewestUsersTable } from '~/components/user-tables'
-import { MobileSidebarButton } from '~/components/crew/crew-sidebar'
+} from '@/lib/stats'
+import { formatCount, formatLongDay } from '@/lib/format'
+import { StatTile } from '@/components/stat-tile'
+import { DailyBarChart } from '@/components/daily-bar-chart'
+import { MetricPanel } from '@/components/metric-panel'
+import { MostActiveTable, NewestUsersTable } from '@/components/user-tables'
+import { MobileSidebarButton } from '@/components/crew/crew-sidebar'
 
 type DashboardSearch = { days?: RangeDays }
 

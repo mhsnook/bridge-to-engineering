@@ -35,14 +35,14 @@ import {
 	useCloseOpenItem,
 	useEditOpenItem,
 	workspaceQuery,
-} from '~/lib/crew'
+} from '@/lib/crew'
 import {
 	CREW,
 	documentLinkOptions,
 	roomDocuments,
 	type DetailsRoom,
-} from '~/lib/documents'
-import { dayLabel } from '~/lib/format'
+} from '@/lib/documents'
+import { dayLabel } from '@/lib/format'
 import { CharacterEditor } from './character-editor'
 import { CharterPanel, WeeklySettings } from './charter-panel'
 import { CrewCharterSection } from './common-knowledge-panel'

@@ -8,7 +8,7 @@ import {
 	useAddCommonKnowledge,
 	useEditCommonKnowledge,
 	useForgetCommonKnowledge,
-} from '~/lib/crew'
+} from '@/lib/crew'
 import { EditableEntry } from './editable-entry'
 import { Section } from './workspace-parts'
 

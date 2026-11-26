@@ -15,7 +15,7 @@ import {
 	mentionsEveryone,
 	type RoutingType,
 } from '../../../shared/crew'
-import { usePostToRoom } from '~/lib/crew'
+import { usePostToRoom } from '@/lib/crew'
 import { VoiceControls } from './voice-controls'
 import { AttachImageButton, DraftImageStrip, useDraftImages } from './images'
 import { RoutingMenu, routingNote } from './routing-menu'

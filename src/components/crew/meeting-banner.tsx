@@ -3,8 +3,8 @@ import { Link, useMatchRoute } from '@tanstack/react-router'
 import { CalendarClock } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { displayName, meetingDue, principalOf } from '../../../shared/crew'
-import { commandQuery, roomQuery } from '~/lib/crew'
-import { dayLabel } from '~/lib/format'
+import { commandQuery, roomQuery } from '@/lib/crew'
+import { dayLabel } from '@/lib/format'
 
 // The weekly meeting's standing invitation. It shows from the moment the
 // weekly brief lands until the meeting closes, wherever the admin is. The

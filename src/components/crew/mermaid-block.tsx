@@ -8,8 +8,8 @@ import {
 import { Images, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTheme } from '@/components/theme-provider'
-import { sketchImageQuery } from '~/lib/crew'
-import { asDataUrl, encode } from '~/lib/images'
+import { sketchImageQuery } from '@/lib/crew'
+import { asDataUrl, encode } from '@/lib/images'
 import { SketchViewer, type ViewerScreen } from './sketch-viewer'
 
 type Mode = 'light' | 'dark'

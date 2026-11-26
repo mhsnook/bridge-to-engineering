@@ -1,0 +1,321 @@
+@import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
+@import '@fontsource-variable/atkinson-hyperlegible-next/wght-italic.css';
+@import 'tailwindcss';
+@import './theme.css';
+
+@plugin '@tailwindcss/typography';
+@plugin '@tailwindcss/container-queries';
+@plugin 'tailwindcss-animate';
+
+@custom-variant dark (&:is(.dark *));
+
+/* ShadCN's named surface tokens, built from the palettes in theme.css.
+   Because the palettes flip, most of these need one definition rather than
+   two — `--muted: var(--color-neutral-100)` is a pale grey in light mode and
+   a dark one in dark mode on its own. Only the tokens that must NOT flip are
+   repeated in the `.dark` block below. */
+:root {
+	--background: var(--color-neutral-100);
+	/* Neutral, not primary — purple-900 is saturated enough to tint body
+	   text noticeably. */
+	--foreground: var(--color-neutral-800);
+	/* Paper, not a palette shade. A card has to sit ABOVE the page in both
+	   modes, and "above" is lighter either way — which is not something a
+	   flipping shade can express relative to a flipping page. */
+	--card: var(--paper);
+	--card-foreground: var(--color-neutral-900);
+	--popover: var(--paper);
+	--popover-foreground: var(--color-neutral-900);
+	--secondary: var(--color-neutral-100);
+	--secondary-foreground: var(--color-neutral-800);
+	--muted: var(--color-neutral-100);
+	--muted-foreground: var(--color-neutral-500);
+	--destructive: var(--color-danger-600);
+	--destructive-foreground: var(--paper);
+	--border: oklch(
+		from light-dark(var(--color-purple-200), var(--color-purple-800)) l c
+			var(--hue, h)
+	);
+	--input: var(--color-neutral-200);
+	--ring: oklch(
+		from light-dark(var(--color-purple-500), var(--color-purple-500)) l c
+			var(--hue, h)
+	);
+	--chart-1: oklch(
+		from light-dark(var(--color-purple-500), var(--color-purple-500)) l c
+			var(--hue, h)
+	);
+	--chart-2: oklch(
+		from light-dark(var(--color-teal-500), var(--color-teal-500)) l c
+			var(--hue, h)
+	);
+	--chart-3: var(--color-info-600);
+	--chart-4: var(--color-warning-500);
+	--chart-5: var(--color-danger-500);
+	--sidebar-background: var(--paper);
+	--sidebar-foreground: var(--color-neutral-700);
+	--sidebar-primary: oklch(
+		from light-dark(var(--color-purple-700), var(--color-purple-300)) l c
+			var(--hue, h)
+	);
+	--sidebar-primary-foreground: var(--paper);
+	--sidebar-accent: oklch(
+		from light-dark(var(--color-teal-100), var(--color-teal-900)) l c
+			var(--hue, h)
+	);
+	--sidebar-accent-foreground: oklch(
+		from light-dark(var(--color-teal-800), var(--color-teal-200)) l c
+			var(--hue, h)
+	);
+	--sidebar-border: var(--color-neutral-200);
+	--sidebar-ring: oklch(
+		from light-dark(var(--color-purple-500), var(--color-purple-500)) l c
+			var(--hue, h)
+	);
+	--shadow-color-1: rgba(0, 0, 0, 0.05);
+	--shadow-color-2: rgba(0, 0, 0, 0.1);
+	--shadow-color-3: rgba(0, 0, 0, 0.25);
+}
+
+/* Only what does not follow the palette flip. */
+.dark {
+	--shadow-color-1: rgba(255, 255, 255, 0.05);
+	--shadow-color-2: rgba(255, 255, 255, 0.1);
+	--shadow-color-3: rgba(255, 255, 255, 0.25);
+}
+
+@theme inline {
+	--breakpoint-*: initial;
+	--breakpoint-sm: 640px;
+	--breakpoint-md: 768px;
+	--breakpoint-lg: 1024px;
+
+	--font-atkinson:
+		'Atkinson Hyperlegible Next Variable', -apple-system, BlinkMacSystemFont,
+		'Segoe UI', 'Helvetica Neue', Oxygen-Sans, Cantarell, sans-serif;
+	--font-sans: var(--font-atkinson);
+
+	--shadow-2xs: 0 1px var(--shadow-color-1);
+	--shadow-xs: 0 1px 2px 0 var(--shadow-color-1);
+	--shadow-sm:
+		0 1px 3px 0 var(--shadow-color-2), 0 1px 2px -1px var(--shadow-color-2);
+	--shadow-md:
+		0 4px 6px -1px var(--shadow-color-2), 0 2px 4px -2px var(--shadow-color-2);
+	--shadow-lg:
+		0 10px 15px -3px var(--shadow-color-2), 0 4px 6px -4px var(--shadow-color-2);
+	--shadow-xl:
+		0 20px 25px -5px var(--shadow-color-2),
+		0 8px 10px -6px var(--shadow-color-2);
+	--shadow-2xl: 0 25px 50px -12px var(--shadow-color-3);
+	--color-input: var(--input);
+	--color-ring: var(--ring);
+	--color-background: var(--background);
+	--color-foreground: var(--foreground);
+
+	/* Shade-less aliases, for UI primitives that want one primary or accent
+	   color rather than a point on the scale. The expression is spelled out
+	   again rather than referencing --color-primary-600, for the reason in
+	   theme.css: inline theme values are not emitted as variables. */
+	--color-primary: oklch(
+		from light-dark(var(--color-purple-600), var(--color-purple-400)) l c
+			var(--hue, h)
+	);
+	--color-primary-foresoft: oklch(
+		from light-dark(var(--color-purple-700), var(--color-purple-300)) l c
+			var(--hue, h)
+	);
+	--color-accent: oklch(
+		from light-dark(var(--color-teal-600), var(--color-teal-400)) l c
+			var(--hue, h)
+	);
+	--color-accent-foresoft: oklch(
+		from light-dark(var(--color-teal-700), var(--color-teal-300)) l c
+			var(--hue, h)
+	);
+	--color-accent-invert: oklch(
+		from light-dark(var(--color-teal-100), var(--color-teal-900)) l c
+			var(--hue, h)
+	);
+	--color-accent-foreground: oklch(
+		from light-dark(var(--color-teal-900), var(--color-teal-100)) l c
+			var(--hue, h)
+	);
+
+	/* Text ON a filled surface — see the `paper` note in theme.css. */
+	--color-primary-foreground: var(--paper);
+
+	/* Static tokens — separate light/dark definitions above */
+	--color-secondary: var(--secondary);
+	--color-secondary-foreground: var(--secondary-foreground);
+	--color-destructive: var(--destructive);
+	--color-destructive-foreground: var(--destructive-foreground);
+	--color-muted: var(--muted);
+	--color-muted-foreground: var(--muted-foreground);
+	--color-popover: var(--popover);
+	--color-popover-foreground: var(--popover-foreground);
+	--color-card: var(--card);
+	--color-card-foreground: var(--card-foreground);
+	--color-border: var(--border);
+
+	--color-sidebar: var(--sidebar-background);
+	--color-sidebar-foreground: var(--sidebar-foreground);
+	--color-sidebar-primary: var(--sidebar-primary);
+	--color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+	--color-sidebar-accent: var(--sidebar-accent);
+	--color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+	--color-sidebar-border: var(--sidebar-border);
+	--color-sidebar-ring: var(--sidebar-ring);
+
+	--radius: 0.3rem;
+	--radius-lg: var(--radius);
+	--radius-md: calc(var(--radius) - 2px);
+	--radius-sm: calc(var(--radius) - 4px);
+
+	--animate-card-out-left: card-out-left 0.2s ease-in forwards;
+	--animate-card-out-right: card-out-right 0.2s ease-in forwards;
+	--animate-card-pop-in: card-pop-in 0.2s ease-out forwards;
+	--animate-score-coin: score-coin 0.65s ease-out forwards;
+	--animate-shake: shake 0.4s ease-in-out;
+
+	@keyframes card-out-left {
+		from {
+			opacity: 1;
+			transform: translateX(0);
+		}
+		to {
+			opacity: 0;
+			transform: translateX(-2rem);
+		}
+	}
+	@keyframes card-out-right {
+		from {
+			opacity: 1;
+			transform: translateX(0);
+		}
+		to {
+			opacity: 0;
+			transform: translateX(2rem);
+		}
+	}
+	@keyframes card-pop-in {
+		from {
+			opacity: 0;
+			transform: scale(0.97);
+		}
+		to {
+			opacity: 1;
+			transform: scale(1);
+		}
+	}
+	@keyframes score-coin {
+		0% {
+			opacity: 1;
+			transform: translateX(-50%) translateY(0) scale(0.35);
+		}
+		25% {
+			opacity: 1;
+			transform: translateX(-50%) translateY(-18px) scale(1.15);
+		}
+		60% {
+			opacity: 1;
+			transform: translateX(-50%) translateY(-30px) scale(1);
+		}
+		100% {
+			opacity: 0;
+			transform: translateX(-50%) translateY(-48px) scale(0.8);
+		}
+	}
+	@keyframes shake {
+		0%,
+		100% {
+			transform: translateX(0);
+		}
+		20%,
+		60% {
+			transform: translateX(-0.35rem);
+		}
+		40%,
+		80% {
+			transform: translateX(0.35rem);
+		}
+	}
+}
+
+.moving-glass-card {
+	@apply border-border/10 bg-white/10 p-6 shadow-xl transition-all duration-300 hover:-translate-y-1 hover:bg-white/15 hover:shadow-2xl dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/10;
+}
+
+@utility w-app {
+	@apply w-full max-w-[40rem];
+}
+
+@utility scrollbar-none {
+	-ms-overflow-style: none;
+	scrollbar-width: none;
+	&::-webkit-scrollbar {
+		display: none;
+	}
+}
+
+@utility s-link {
+	@apply decoration-primary-foresoft hover:decoration-primary-foresoft/50 text-primary-foresoft cursor-pointer underline decoration-dashed decoration-1 underline-offset-2 transition-all hover:decoration-solid hover:decoration-2 hover:underline-offset-1;
+}
+@utility s-link-muted {
+	@apply decoration-primary-foresoft/50 text-primary-foresoft underline underline-offset-2 opacity-70 transition-all hover:gap-1 hover:underline-offset-3 hover:opacity-90;
+}
+@utility s-link-hidden {
+	@apply decoration-primary/30 flex-shrink-0 underline-offset-4 hover:underline;
+}
+
+@utility d1 {
+	@apply my-4 text-4xl font-thin tracking-tight @xl:text-[3rem] @3xl:text-[4rem] @5xl:text-[5rem];
+}
+@utility h2 {
+	@apply my-4 text-2xl @3xl:text-3xl @5xl:text-4xl;
+}
+@utility d2 {
+	@apply text-3xl @xl:text-4xl @3xl:text-5xl @5xl:text-6xl;
+}
+@utility h3 {
+	@apply mt-1 mb-3 text-xl @3xl:text-2xl;
+	& > p {
+		@apply text-sm opacity-80 @3xl:text-base;
+	}
+}
+@utility h4 {
+	@apply my-2 text-lg @3xl:text-xl;
+}
+@utility h5 {
+	@apply my-2 text-lg font-bold;
+}
+@utility s-language-name {
+	@apply text-accent-foreground font-semibold italic;
+}
+
+@utility rounded-squircle {
+	@supports (corner-shape: superellipse(1.6)) {
+		corner-shape: superellipse(
+			1.6
+		) !important; /* equivalent to superellipse(2) */
+		border-radius: 50% !important; /* Full height/width value for corner-shape to work as expected */
+	}
+}
+
+@layer base {
+	html {
+		font-size: 112.5%; /* 18px base — bump from the 16px default */
+		scrollbar-gutter: stable;
+	}
+	body {
+		padding-top: env(safe-area-inset-top);
+		padding-bottom: env(safe-area-inset-bottom);
+	}
+}
+@layer base {
+	* {
+		@apply border-border;
+	}
+	body {
+		@apply text-foreground bg-neutral-50;
+	}
+}

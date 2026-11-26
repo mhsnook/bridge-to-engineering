@@ -1,7 +1,7 @@
 import { type ErrorComponentProps, useRouter } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
 import { ShowError } from '@/components/errors'
-import { signOutHere } from '~/lib/session'
+import { signOutHere } from '@/lib/session'
 
 export function RouteError({ error, reset }: ErrorComponentProps) {
 	const router = useRouter()

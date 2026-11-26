@@ -24,9 +24,9 @@ import {
 	type CrewMessageType,
 	type RoomKey,
 } from '../../../shared/crew'
-import { crewIcons, roomIcons, useAnswerCard } from '~/lib/crew'
+import { crewIcons, roomIcons, useAnswerCard } from '@/lib/crew'
 import { RefLink } from './ref-links'
-import { parseRef } from '~/lib/refs'
+import { parseRef } from '@/lib/refs'
 
 type AvatarSize = 'sm' | 'md' | 'lg'
 

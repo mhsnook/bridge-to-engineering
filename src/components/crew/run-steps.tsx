@@ -15,7 +15,7 @@ import {
 	TraceIcon,
 	TraceLine,
 	TraceTitle,
-} from '~/components/ai-elements/trace'
+} from '@/components/ai-elements/trace'
 import {
 	displayName,
 	type CrewKey,
@@ -23,8 +23,8 @@ import {
 	type RunStepType,
 	type RunType,
 } from '../../../shared/crew'
-import { runsQuery } from '~/lib/crew'
-import { placeRuns, type RunParts } from '~/lib/run-parts'
+import { runsQuery } from '@/lib/crew'
+import { placeRuns, type RunParts } from '@/lib/run-parts'
 
 type Status = 'running' | 'error' | undefined
 

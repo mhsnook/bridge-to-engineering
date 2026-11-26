@@ -4,8 +4,8 @@ import {
 	type CrewKey,
 	type MemoryType,
 } from '../../../shared/crew'
-import { useAddMemory, useEditMemory, useForgetMemory } from '~/lib/crew'
-import { dayLabel } from '~/lib/format'
+import { useAddMemory, useEditMemory, useForgetMemory } from '@/lib/crew'
+import { dayLabel } from '@/lib/format'
 import { EditableEntry } from './editable-entry'
 import { AddEntry } from './workspace-parts'
 

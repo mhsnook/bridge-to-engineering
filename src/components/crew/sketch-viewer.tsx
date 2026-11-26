@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { KeyboardEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { sketchImageQuery } from '~/lib/crew'
+import { sketchImageQuery } from '@/lib/crew'
 import { PicturePlaceholder } from './gallery-card'
 
 export type ViewerScreen = {

@@ -1,5 +1,5 @@
-import type { DailyActivityType, DailyMetric } from '~/lib/stats'
-import { formatCount } from '~/lib/format'
+import type { DailyActivityType, DailyMetric } from '@/lib/stats'
+import { formatCount } from '@/lib/format'
 import { DailyBarChart } from './daily-bar-chart'
 
 export function MetricPanel({

@@ -26,14 +26,14 @@ import {
 	roomQuery,
 	threadQuery,
 	workspaceQuery,
-} from '~/lib/crew'
-import { RoomAvatar, WorkingMarker } from '~/components/crew/crew-parts'
-import { LiveRuns, useRunParts } from '~/components/crew/run-steps'
-import { MobileSidebarButton } from '~/components/crew/crew-sidebar'
-import { SidePanelSlot } from '~/components/crew/side-panel'
-import { RoomThreadCompose } from '~/components/crew/room-thread-compose'
-import { DetailsPanel, useDetailsPanel } from '~/components/crew/details-panel'
-import { RoomTimeline } from '~/components/crew/room-timeline'
+} from '@/lib/crew'
+import { RoomAvatar, WorkingMarker } from '@/components/crew/crew-parts'
+import { LiveRuns, useRunParts } from '@/components/crew/run-steps'
+import { MobileSidebarButton } from '@/components/crew/crew-sidebar'
+import { SidePanelSlot } from '@/components/crew/side-panel'
+import { RoomThreadCompose } from '@/components/crew/room-thread-compose'
+import { DetailsPanel, useDetailsPanel } from '@/components/crew/details-panel'
+import { RoomTimeline } from '@/components/crew/room-timeline'
 
 export const Route = createFileRoute('/_admin/room/$room')({
 	params: {

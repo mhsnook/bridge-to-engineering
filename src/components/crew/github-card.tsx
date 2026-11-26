@@ -10,7 +10,7 @@ import {
 	type CrewMessageType,
 	type GithubDraftType,
 } from '../../../shared/crew'
-import { useFileDraft } from '~/lib/crew'
+import { useFileDraft } from '@/lib/crew'
 import { CardActions, CardFrame, CrewText } from './crew-parts'
 
 const draftLabel = (draft: GithubDraftType) =>

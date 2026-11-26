@@ -10,9 +10,9 @@ import {
 	type DailyActivityType,
 	type DailyMetric,
 	type RangeDays,
-} from '~/lib/stats'
-import { formatChange, formatCount } from '~/lib/format'
-import { DailyBarChart } from '~/components/daily-bar-chart'
+} from '@/lib/stats'
+import { formatChange, formatCount } from '@/lib/format'
+import { DailyBarChart } from '@/components/daily-bar-chart'
 import { displayName, principalOf } from '../../../shared/crew'
 
 // Sunlo's numbers, in the Common Room's details: the app's activity over the

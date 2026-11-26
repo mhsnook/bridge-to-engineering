@@ -19,15 +19,15 @@ import {
 	isWorking,
 	markSeen,
 	roomQuery,
-} from '~/lib/crew'
-import { CREW } from '~/lib/documents'
-import { AgentAvatar, WorkingMarker } from '~/components/crew/crew-parts'
-import { LiveRuns, useRunParts } from '~/components/crew/run-steps'
-import { MobileSidebarButton } from '~/components/crew/crew-sidebar'
-import { SidePanelSlot } from '~/components/crew/side-panel'
-import { DetailsPanel, useDetailsPanel } from '~/components/crew/details-panel'
-import { RoomCompose } from '~/components/crew/room-compose'
-import { RoomTimeline } from '~/components/crew/room-timeline'
+} from '@/lib/crew'
+import { CREW } from '@/lib/documents'
+import { AgentAvatar, WorkingMarker } from '@/components/crew/crew-parts'
+import { LiveRuns, useRunParts } from '@/components/crew/run-steps'
+import { MobileSidebarButton } from '@/components/crew/crew-sidebar'
+import { SidePanelSlot } from '@/components/crew/side-panel'
+import { DetailsPanel, useDetailsPanel } from '@/components/crew/details-panel'
+import { RoomCompose } from '@/components/crew/room-compose'
+import { RoomTimeline } from '@/components/crew/room-timeline'
 
 export const Route = createFileRoute('/_admin/')({
 	loader: ({ context }) =>

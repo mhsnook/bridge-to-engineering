@@ -8,8 +8,8 @@ import {
 	type CharacterType,
 	type CrewKey,
 } from '../../../shared/crew'
-import { useRestoreCharacter, useSetCharacter } from '~/lib/crew'
-import { dayLabel } from '~/lib/format'
+import { useRestoreCharacter, useSetCharacter } from '@/lib/crew'
+import { dayLabel } from '@/lib/format'
 
 const fail = (error: Error) => toastError(error.message)
 

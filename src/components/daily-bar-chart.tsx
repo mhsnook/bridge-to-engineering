@@ -8,8 +8,8 @@ import {
 	type ChartConfig,
 } from '@/components/ui/chart'
 import { cn } from '@/lib/utils'
-import type { DailyActivityType, DailyMetric } from '~/lib/stats'
-import { formatLongDay, formatShortDay } from '~/lib/format'
+import type { DailyActivityType, DailyMetric } from '@/lib/stats'
+import { formatLongDay, formatShortDay } from '@/lib/format'
 
 export type ChartSeries = {
 	metric: DailyMetric

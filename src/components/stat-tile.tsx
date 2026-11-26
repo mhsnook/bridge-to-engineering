@@ -1,4 +1,4 @@
-import { formatChange, formatCount } from '~/lib/format'
+import { formatChange, formatCount } from '@/lib/format'
 
 export function StatTile({
 	label,

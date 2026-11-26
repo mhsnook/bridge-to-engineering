@@ -22,9 +22,9 @@ import {
 	type CrewMessageType,
 	type RoomKey,
 } from '../../../shared/crew'
-import { isNewFor, isWorking, roomQuery, threadQuery } from '~/lib/crew'
+import { isNewFor, isWorking, roomQuery, threadQuery } from '@/lib/crew'
 import { AdminAvatar, AgentAvatar, RoomAvatar } from './crew-parts'
-import { shortWhen } from '~/lib/format'
+import { shortWhen } from '@/lib/format'
 
 // Zero until the admin first opens the timeline: a room they have never
 // read shows no count, however much is in it.

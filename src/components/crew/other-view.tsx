@@ -10,7 +10,7 @@ import {
 	type CrewMessageType,
 	type PickChoice,
 } from '../../../shared/crew'
-import { usePickView } from '~/lib/crew'
+import { usePickView } from '@/lib/crew'
 import { AgentAvatar, CrewText } from './crew-parts'
 import { SpeakableBubble } from './voice-controls'
 

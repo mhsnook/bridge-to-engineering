@@ -15,7 +15,7 @@ import {
 	type SketchOriginType,
 	type SketchType,
 } from '../../../shared/crew'
-import { messageElementId, useStepAction } from '~/lib/crew'
+import { messageElementId, useStepAction } from '@/lib/crew'
 import {
 	GalleryCard,
 	SketchFrame,

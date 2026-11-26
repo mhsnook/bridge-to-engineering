@@ -16,8 +16,8 @@ import {
 	useAddCharter,
 	useEditCharter,
 	useSetTimezone,
-} from '~/lib/crew'
-import { dayLabel } from '~/lib/format'
+} from '@/lib/crew'
+import { dayLabel } from '@/lib/format'
 import { EditableEntry } from './editable-entry'
 import { AddEntry } from './workspace-parts'
 

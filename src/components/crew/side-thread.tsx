@@ -9,7 +9,7 @@ import {
 	speakerOf,
 	type CrewMessageType,
 } from '../../../shared/crew'
-import { timeLabel } from '~/lib/format'
+import { timeLabel } from '@/lib/format'
 import { AgentAvatar, CrewText } from './crew-parts'
 import { MessageRuns } from './run-steps'
 import { SpeakableBubble } from './voice-controls'

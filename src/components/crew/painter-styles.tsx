@@ -36,7 +36,7 @@ import {
 	painterStylesQuery,
 	useDeletePainterStyle,
 	useSavePainterStyle,
-} from '~/lib/crew'
+} from '@/lib/crew'
 import {
 	AttachImageButton,
 	DraftImageStrip,

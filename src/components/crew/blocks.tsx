@@ -21,7 +21,7 @@ import {
 	type ChartConfig,
 } from '@/components/ui/chart'
 import { Input } from '@/components/ui/input'
-import { formatCount } from '~/lib/format'
+import { formatCount } from '@/lib/format'
 import {
 	parseBlock,
 	type BlockKind,

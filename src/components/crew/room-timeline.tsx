@@ -31,7 +31,7 @@ import {
 	ChangeCard,
 	CrewText,
 } from './crew-parts'
-import { dayLabel, timeLabel, timeOrDay } from '~/lib/format'
+import { dayLabel, timeLabel, timeOrDay } from '@/lib/format'
 import { GithubLines } from './github-log'
 import { OtherView } from './other-view'
 import { MessageRunParts } from './run-steps'
@@ -39,14 +39,14 @@ import { SideThread } from './side-thread'
 import { RoutingMenu, routingNote } from './routing-menu'
 import { SpeakableBubble } from './voice-controls'
 import { MessageImages } from './images'
-import { useReadOnArrival } from '~/lib/voice'
+import { useReadOnArrival } from '@/lib/voice'
 import {
 	isNewFor,
 	isPendingMessage,
 	messageElementId,
 	useCorrectRouting,
-} from '~/lib/crew'
-import type { RunParts } from '~/lib/run-parts'
+} from '@/lib/crew'
+import type { RunParts } from '@/lib/run-parts'
 
 type Group = { author: string; messages: Array<CrewMessageType> }
 

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { ago } from '@/lib/dayjs'
-import type { MostActiveUserType, NewestUserType } from '~/lib/stats'
-import { formatCount } from '~/lib/format'
+import type { MostActiveUserType, NewestUserType } from '@/lib/stats'
+import { formatCount } from '@/lib/format'
 
 function UserName({
 	username,

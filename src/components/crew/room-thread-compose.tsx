@@ -12,7 +12,7 @@ import {
 	type RoomKey,
 	type WeeklyType,
 } from '../../../shared/crew'
-import { commandQuery, usePostToThread, useStartMeeting } from '~/lib/crew'
+import { commandQuery, usePostToThread, useStartMeeting } from '@/lib/crew'
 import { VoiceControls } from './voice-controls'
 import { AttachImageButton, DraftImageStrip, useDraftImages } from './images'
 

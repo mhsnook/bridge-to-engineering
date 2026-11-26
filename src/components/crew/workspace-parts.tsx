@@ -5,8 +5,8 @@ import { Input } from '@/components/ui/input'
 import { toastError } from '@/components/ui/sonner'
 import { cn } from '@/lib/utils'
 import type { CrewKey, TodoType } from '../../../shared/crew'
-import { useAddTodo, useDeleteTodo, useEditTodo } from '~/lib/crew'
-import { dayLabel } from '~/lib/format'
+import { useAddTodo, useDeleteTodo, useEditTodo } from '@/lib/crew'
+import { dayLabel } from '@/lib/format'
 import { EditableEntry } from './editable-entry'
 
 export function Section({

@@ -14,8 +14,8 @@ import {
 	MAX_IMAGES_PER_MESSAGE,
 	type MessageImageType,
 } from '../../../shared/crew'
-import { imageQuery, type DraftImage } from '~/lib/crew'
-import { shrinkImage } from '~/lib/images'
+import { imageQuery, type DraftImage } from '@/lib/crew'
+import { shrinkImage } from '@/lib/images'
 
 // A draft image that is still being scaled down holds its place in the
 // strip, so the images keep the order the admin added them in.

@@ -11,7 +11,7 @@ import {
 	useDictation,
 	useIsSpeaking,
 	useVoiceReplies,
-} from '~/lib/voice'
+} from '@/lib/voice'
 
 // The mic and the voice-replies toggle, for a compose bar's start slot. What
 // the admin says joins the draft, to read before sending.

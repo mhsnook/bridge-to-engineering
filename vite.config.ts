@@ -1,6 +1,7 @@
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
-import { defineConfig, type Plugin } from 'vite'
+import type { Plugin } from 'vite'
+import { defineConfig } from 'vitest/config'
 import react, { reactCompilerPreset } from '@vitejs/plugin-react'
 import babel from '@rolldown/plugin-babel'
 import tailwindcss from '@tailwindcss/vite'
@@ -9,8 +10,6 @@ import { cloudflare, type WorkerConfig } from '@cloudflare/vite-plugin'
 import { flue, flueWorkerConfig } from '@flue/vite'
 import { unstable_readConfig } from 'wrangler'
 import { z } from 'zod'
-
-const repoRoot = fileURLToPath(new URL('../..', import.meta.url))
 
 const SupabaseVars = z.object({
 	SUPABASE_URL: z.string().url(),
@@ -24,8 +23,8 @@ const WranglerVars = z.object({
 // On Workers Builds (WORKERS_CI=1) the app takes its Supabase project from
 // wrangler.jsonc, the values the Worker runs with: `vars` on main, and
 // `previews.vars` on any other branch. So the app and its Worker cannot
-// disagree, and the dashboard needs no build variables. A local build still
-// reads the root .env; process.env set here wins over .env files.
+// disagree, and the dashboard needs no build variables. A local build reads
+// .env; process.env set here wins over .env files.
 if (process.env.WORKERS_CI) {
 	const config = WranglerVars.parse(
 		unstable_readConfig({
@@ -64,7 +63,7 @@ function withPreviewBindings(flueConfig: (config: WorkerConfig) => void) {
 // The crew room reads this file to see which commit is live (worker/crew/
 // github-log.ts, liveCommit). Workers Builds sets WORKERS_CI_COMMIT_SHA.
 const versionFile: Plugin = {
-	name: 'sunlo-version-file',
+	name: 'version-file',
 	apply: 'build',
 	applyToEnvironment: (environment) => environment.name === 'client',
 	generateBundle() {
@@ -81,31 +80,30 @@ const versionFile: Plugin = {
 export default defineConfig({
 	plugins: [
 		versionFile,
-		flue({ providers: ['cloudflare'] }),
-		cloudflare({
-			config: withPreviewBindings(flueWorkerConfig()),
-			// The AI binding always runs remotely, which needs `wrangler login`.
-			// ADMIN_REMOTE_BINDINGS=false starts without it: the crew room
-			// works, but CLEF and every agent run fail.
-			remoteBindings: process.env.ADMIN_REMOTE_BINDINGS !== 'false',
-		}),
+		// Vitest shares this config, and the Cloudflare plugin would start
+		// workerd for every unit test run.
+		...(process.env.VITEST
+			? []
+			: [
+					flue({ providers: ['cloudflare'] }),
+					cloudflare({
+						config: withPreviewBindings(flueWorkerConfig()),
+						// The AI binding always runs remotely, which needs `wrangler
+						// login`. ADMIN_REMOTE_BINDINGS=false starts without it: the
+						// crew room works, but CLEF and every agent run fail.
+						remoteBindings: process.env.ADMIN_REMOTE_BINDINGS !== 'false',
+					}),
+				]),
 		tailwindcss(),
 		tanstackRouter({ autoCodeSplitting: true }),
 		react(),
 		babel({ presets: [reactCompilerPreset()] }),
 	],
-	// The shared .env at the repo root. Missing VITE_SUPABASE_* vars don't fail
-	// the build; they silently drop the Supabase SDK (see docs/deployment.md).
-	envDir: repoRoot,
 	resolve: {
 		tsconfigPaths: true,
-		// Shared modules under the root src/ import these from the root
-		// node_modules; dedupe keeps one copy of each in the bundle.
-		dedupe: ['react', 'react-dom', '@tanstack/react-query', 'recharts'],
 	},
 	server: {
 		port: 5174,
 		strictPort: true,
-		fs: { allow: [repoRoot] },
 	},
 })

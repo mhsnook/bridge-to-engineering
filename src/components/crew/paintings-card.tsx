@@ -10,7 +10,7 @@ import {
 	type PaintingType,
 	type SvgRefType,
 } from '../../../shared/crew'
-import { downloadSvg, imageQuery, svgQuery } from '~/lib/crew'
+import { downloadSvg, imageQuery, svgQuery } from '@/lib/crew'
 import {
 	fileName,
 	GalleryCard,

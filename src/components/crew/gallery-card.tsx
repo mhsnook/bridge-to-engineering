@@ -9,8 +9,8 @@ import type {
 	CrewMessageType,
 	SketchType,
 } from '../../../shared/crew'
-import { sketchImageQuery } from '~/lib/crew'
-import { asPng } from '~/lib/images'
+import { sketchImageQuery } from '@/lib/crew'
+import { asPng } from '@/lib/images'
 import { CardActions, CardFrame, CrewText } from './crew-parts'
 
 // A card of pictures: sketches, paintings or SVGs. The tiles are its

@@ -4,7 +4,7 @@ import { FileCode } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { toastError, toastSuccess } from '@/components/ui/sonner'
 import type { CrewMessageType, SketchType } from '../../../shared/crew'
-import { sketchImageQuery, sketchQuery } from '~/lib/crew'
+import { sketchImageQuery, sketchQuery } from '@/lib/crew'
 import {
 	fileName,
 	GalleryCard,

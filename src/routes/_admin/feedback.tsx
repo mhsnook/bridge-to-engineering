@@ -3,18 +3,17 @@ import { useMutation, useSuspenseQuery } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { toastError, toastSuccess } from '@/components/ui/sonner'
 import { cn } from '@/lib/utils'
-import languages from '@/lib/languages'
 import { displayName, isCrewKey, roomNames } from '../../../shared/crew'
 import {
 	feedbackKindLabels,
 	feedbackOutcomeLabels,
 	type FeedbackItemType,
 } from '../../../shared/feedback'
-import { feedbackQuery, startTriage } from '~/lib/feedback'
-import { formatCount, timeOrDay } from '~/lib/format'
-import { CrewText } from '~/components/crew/crew-parts'
-import { RefLink } from '~/components/crew/ref-links'
-import { MobileSidebarButton } from '~/components/crew/crew-sidebar'
+import { feedbackQuery, startTriage } from '@/lib/feedback'
+import { formatCount, timeOrDay } from '@/lib/format'
+import { CrewText } from '@/components/crew/crew-parts'
+import { RefLink } from '@/components/crew/ref-links'
+import { MobileSidebarButton } from '@/components/crew/crew-sidebar'
 
 type FeedbackSearch = { all?: true }
 
@@ -112,8 +111,6 @@ function FilterLink({
 
 function FeedbackCard({ item }: { item: FeedbackItemType }) {
 	const language = item.lang
-		? (languages[item.lang as keyof typeof languages] ?? item.lang)
-		: null
 	const sender =
 		item.username ?? (item.signed_in ? 'No username' : 'Signed out')
 	return (

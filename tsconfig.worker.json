@@ -17,8 +17,7 @@
 		// modules the tests import through `@/`.
 		"types": ["vite/client"],
 		"paths": {
-			"@/*": ["../../src/*"],
-			"~/*": ["./src/*"]
+			"@/*": ["./src/*"]
 		}
 	},
 	"include": ["worker", ".flue/**/*.ts", "shared"]

@@ -1,6 +1,5 @@
 import { queryOptions } from '@tanstack/react-query'
 import supabase from '@/lib/supabase-client'
-import type { uuid } from '@/types/main'
 
 export async function getSession() {
 	const { data } = await supabase.auth.getSession()
@@ -13,7 +12,7 @@ export const signOutHere = () => supabase.auth.signOut({ scope: 'local' })
 
 export const accessToken = async () => (await getSession())?.access_token ?? ''
 
-export const isAdminQuery = (uid: uuid) =>
+export const isAdminQuery = (uid: string) =>
 	queryOptions({
 		queryKey: ['admin', 'is-admin', uid],
 		queryFn: async () => {
