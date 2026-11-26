@@ -1,8 +1,14 @@
-import { accessToken, signOutHere } from './session'
-
-// The admin Worker (apps/admin/worker) answers /api on this origin. It checks
-// the token and the admin_user table itself. A JSON body goes as `json`; any
+// The Worker answers /api on this origin, behind Cloudflare Access, whose
+// cookie the browser sends by itself. A JSON body goes as `json`; any
 // other body, such as a recording, as `body` with its own type.
+// The Access session ran out. main.tsx reloads the page on this, because a
+// fetch cannot follow Access to its sign-in page and a page load can.
+export class SignedOutError extends Error {
+	constructor() {
+		super('Sign in to use this')
+	}
+}
+
 export async function adminRequest(
 	path: string,
 	init: { method?: string; json?: unknown; body?: Blob } = {}
@@ -12,14 +18,9 @@ export async function adminRequest(
 	const res = await fetch(`/api/${path}`, {
 		method: init.method,
 		body: init.json !== undefined ? JSON.stringify(init.json) : init.body,
-		headers: {
-			authorization: `Bearer ${await accessToken()}`,
-			...(contentType ? { 'content-type': contentType } : {}),
-		},
+		headers: contentType ? { 'content-type': contentType } : {},
 	})
-	// The Worker asks the auth server, which can end a session that this
-	// browser still holds. Signing out here sends the admin to /login.
-	if (res.status === 401) await signOutHere()
+	if (res.status === 401) throw new SignedOutError()
 	if (!res.ok) {
 		const body = (await res.json().catch(() => null)) as {
 			error?: string

@@ -52,7 +52,7 @@ export const Route = createFileRoute('/_admin/')({
 })
 
 function CrewRoomPage() {
-	const { session } = Route.useRouteContext()
+	const { me } = Route.useRouteContext()
 	const { data: room } = useSuspenseQuery(roomQuery())
 	// Captured once, so the "New since" line stays put while the admin reads.
 	const [newSince] = useState(room.seenAt)
@@ -63,7 +63,7 @@ function CrewRoomPage() {
 	const runs = useRunParts(room.messages, crewKeys)
 	const liveSteps = runs.live.reduce((sum, run) => sum + run.steps.length, 0)
 	const active = crewList.filter((member) => member.active).length
-	const myAuthor = adminAuthor(session.user.id)
+	const myAuthor = adminAuthor(me.uid)
 
 	return (
 		<div className="flex h-full min-h-0">

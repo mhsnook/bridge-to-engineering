@@ -74,10 +74,13 @@
 			"localConnectionString": "postgresql://admin_reader:admin_reader@127.0.0.1:54322/postgres",
 		},
 	],
-	// Public values. The Supabase pair matches the root wrangler.jsonc.
 	"vars": {
-		"SUPABASE_URL": "https://hepudeougzlgnuqvybrj.supabase.co",
-		"SUPABASE_ANON_KEY": "sb_publishable_3Vu41i9KARrrirkDEZxDSA_COkuhNCf",
+		// The Cloudflare Access application in front of this Worker: the team
+		// domain, as https://<team>.cloudflareaccess.com, and the application's
+		// AUD tag. While either is empty, every request but /api/public/ gets a
+		// 401 (README.md, "Sign-in").
+		"ACCESS_TEAM_DOMAIN": "",
+		"ACCESS_AUD": "",
 		// The Workers AI model every crew agent runs on. Any model that takes
 		// tools works; @cf/deepseek-ai/deepseek-v4-pro-0813 is the other one
 		// we considered.
@@ -113,8 +116,8 @@
 	// run in previews.
 	"previews": {
 		"vars": {
-			"SUPABASE_URL": "https://hepudeougzlgnuqvybrj.supabase.co",
-			"SUPABASE_ANON_KEY": "sb_publishable_3Vu41i9KARrrirkDEZxDSA_COkuhNCf",
+			"ACCESS_TEAM_DOMAIN": "",
+			"ACCESS_AUD": "",
 			"CREW_MODEL": "@cf/moonshotai/kimi-k2.6",
 			"MODEL_COMMAND_2": "@cf/deepseek-ai/deepseek-v4-pro-0813",
 			"MODEL_PRODUCT_1": "@cf/moonshotai/kimi-k2.7-code",

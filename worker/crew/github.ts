@@ -102,7 +102,7 @@ export function githubFor(env: Env) {
 	if (!githubConfigured(env)) return null
 	if (env.GITHUB_APP_PRIVATE_KEY.includes('BEGIN RSA PRIVATE KEY')) {
 		throw new Error(
-			'GITHUB_APP_PRIVATE_KEY is in PKCS#1 format; Workers need PKCS#8 (apps/admin/README.md, "GitHub: milestones and epics")'
+			'GITHUB_APP_PRIVATE_KEY is in PKCS#1 format; Workers need PKCS#8 (README.md, "GitHub: milestones and epics")'
 		)
 	}
 	const octokit = new Octokit({

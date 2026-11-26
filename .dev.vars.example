@@ -1,8 +1,9 @@
-# Copy to .dev.vars for `pnpm admin:dev`. Values come from
-# `supabase status`. The database connection is the Hyperdrive binding's
-# localConnectionString in wrangler.jsonc, not a variable here.
-SUPABASE_URL=http://127.0.0.1:54321
-SUPABASE_ANON_KEY=
+# Copy to .dev.vars for `pnpm dev`. The database connection is the Hyperdrive
+# binding's localConnectionString in wrangler.jsonc, not a variable here.
+
+# Who you are on the dev server, which has no Cloudflare Access in front of
+# it. Only honoured for requests to localhost.
+DEV_ADMIN_EMAIL=you@example.com
 # Signs the public links to images that image models fetch. Any long random
 # string, such as the output of `openssl rand -base64 32`.
 IMAGE_URL_SECRET=

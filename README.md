@@ -1,32 +1,38 @@
-# Sunlo Admin
+# Bridge to Engineering
 
-The team dashboard at `admin.sunlo.app`. It is a separate Vite app that shares the main app's Supabase project, types and UI components, and deploys on its own to Cloudflare as the `sunlo-admin` Worker, which serves the app's static files and its `/api`.
+A personal engineering companion: a group chat with AI agents that plan work, design screens and keep track of what is unfinished, with memories you control. It runs as one Cloudflare Worker, which serves the app's static files and its `/api`, and keeps its own data in a Durable Object.
+
+It began as the admin app inside [Sunlo](https://github.com/mhsnook/sunlo), and this repository's history before the move is that app's. Much of it still assumes Sunlo: the repository on GitHub, the production URL, the activity queries and the agents' characters. Those are becoming settings of a project, so that one deployment serves several.
 
 ## Sign-in
 
-Admins sign in with their normal Sunlo email and password. The admin app keeps its own session, because the browser stores a Supabase session per origin, so signing in on `sunlo.app` does not sign you in here.
+[Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/) stands in front of the Worker and decides who gets in. The app has no sign-in page of its own. Access adds a signed token to every request it lets through, and the Worker checks that token on every `/api` request (`worker/access.ts`), so a request that reaches the Worker some other way gets a 401.
 
-Any Sunlo account can sign in, but only accounts listed in `public.admin_user` see the dashboard. The Worker checks that table itself on every `/api` request, so the UI check is a convenience, not the security boundary. To add an admin:
+To set it up, once:
 
-```sql
-insert into public.admin_user (uid) values ('<the user uuid>');
-```
+1. In the Cloudflare dashboard, under **Zero Trust › Access controls › Applications**, add a self-hosted application for the Worker's hostname, with a policy that allows only your email address. Use a hostname application, not the Worker's own **Access** tab: a Worker-level policy refuses WebSocket upgrades, which the crew room needs.
+2. Add a second application for the path `/api/public/` on the same hostname, with a Bypass policy for everyone. GitHub's webhook and the signed image links arrive there without a session, and each route checks a signature of its own.
+3. Copy the first application's **Application Audience (AUD) Tag** into `ACCESS_AUD` in `wrangler.jsonc`, and your team domain, as `https://<team>.cloudflareaccess.com`, into `ACCESS_TEAM_DOMAIN`. Both appear twice: at the top level and under `previews`.
+
+While either value is empty, the Worker refuses every request outside `/api/public/`.
+
+The Worker reads the token itself instead of using `ctx.access`, because Workers with static assets do not receive it.
 
 ## On a phone
 
-The admin app installs to a home screen: Chrome offers "Install app" from the menu, and Safari has "Add to Home Screen". That comes from `public/manifest.webmanifest` and the icons beside it, which `index.html` links; there is no service worker, since every screen is a live socket to the crew room and a cache would only serve stale builds. The icons are the main app's characters in a purple frame with a gear badge, which `scripts/make-icons.py` builds from the root `public/app-icon.png` (it needs Pillow); rerun it if that icon changes:
+The app installs to a home screen: Chrome offers "Install app" from the menu, and Safari has "Add to Home Screen". That comes from `public/manifest.webmanifest` and the icons beside it, which `index.html` links; there is no service worker, since every screen is a live socket to the crew room and a cache would only serve stale builds. The icons are Sunlo's characters in a purple frame with a gear badge, which `scripts/make-icons.py` builds from a source icon (it needs Pillow):
 
 ```bash
-python3 apps/admin/scripts/make-icons.py public/app-icon.png apps/admin/public
+python3 scripts/make-icons.py <the source icon>.png public
 ```
 
 ## How data flows
 
-The dashboard's numbers come from `worker/`, a [Hono](https://hono.dev) app that runs SQL against the database as `admin_reader`, a read-only Postgres role (`supabase/migrations/20261023120000_admin_reader_role.sql`). A new chart is a new query in `worker/stats.ts` and a Zod schema in `src/lib/stats.ts`, not a migration.
+The Activity page's numbers come from `worker/`, a [Hono](https://hono.dev) app that runs SQL against Sunlo's database as `admin_reader`, a read-only Postgres role that a Sunlo migration creates. A new chart is a new query in `worker/stats.ts` and a Zod schema in `src/lib/stats.ts`.
 
-1. The app calls `GET /api/activity-overview?days=7` or `GET /api/user-activity?days=7&limit=20` on its own origin, with `Authorization: Bearer <access token>` from the admin's Supabase session.
-2. The Worker verifies the token with `supabase.auth.getClaims()` and requires `role = 'authenticated'`, so the public anon key gets a 401.
-3. It connects as `admin_reader` with [postgres.js](https://github.com/porsager/postgres) through Hyperdrive ("Deploying", below), and checks `public.admin_user` for the token's user. Anyone else gets a 403.
+1. The app calls `GET /api/activity-overview?days=7` or `GET /api/user-activity?days=7&limit=20` on its own origin.
+2. The Worker checks the Access token ("Sign-in", above).
+3. It connects as `admin_reader` with [postgres.js](https://github.com/porsager/postgres) through Hyperdrive ("Deploying", below).
 4. It runs the query and returns one JSON object, which the app parses with the Zod schemas in `src/lib/stats.ts`.
 
 `admin_reader` has `bypassrls`, so it counts across every user's rows, and `default_transaction_read_only`, so it cannot write through any path. It reads every public table except these:
@@ -42,7 +48,7 @@ The dashboard's numbers come from `worker/`, a [Hono](https://hono.dev) app that
 
 It reads `auth.users` only through the view `admin.user_account`, which exposes `id`, `email`, `created_at` and `last_sign_in_at`. The view exists because the role that runs migrations does not own `auth.users` and cannot grant on it; a view it owns reads the table on `admin_reader`'s behalf. The `admin` schema is not in PostgREST's exposed schemas, so the API never serves it.
 
-Writes, when the admin app gets them, go through the admin's own Supabase session and RLS, so the row history names a person. `admin_reader` never writes, and nothing here uses the service-role key.
+`admin_reader` never writes, and nothing here holds a credential that can.
 
 ## The crew
 
@@ -115,7 +121,7 @@ Each step of a flow has its own controls, and the card shows where each step sta
 
 The step's state lives in the flow card's JSON (`card.sketches`, with `status`, `redo`, `expand`, `versions` and `subflows`), and a card that answers a step names it in `card.from`. The room finds the step from a sketch id by searching the cards that hold it (`flowStepOf` in `worker/crew/room.ts`), and `sketch_screens` checks that step before it draws anything. The pure step logic is `worker/crew/flows.ts`. The admin's controls post to `POST /api/crew/messages/:id/steps/:step`.
 
-Keiko keeps a document per flow ("Flow: First review"), with a Mermaid flowchart whose nodes show the steps' pictures: `s41@{ img: "sketch:41", label: "1. Deck home", w: 120, h: 260 }`. The app fetches each sketch with the admin's token and puts a thumbnail into the diagram as a data URI before Mermaid draws it, because Mermaid loads an image to measure it and its strict mode drops `blob:` URLs. Clicking a thumbnail opens the same viewer, and "Page through N screens" under the diagram does too, from the keyboard. If a sketch fails to load, its node is grey, and the diagram draws again the next time it mounts or the window gets focus.
+Keiko keeps a document per flow ("Flow: First review"), with a Mermaid flowchart whose nodes show the steps' pictures: `s41@{ img: "sketch:41", label: "1. Deck home", w: 120, h: 260 }`. The app fetches each sketch itself and puts a thumbnail into the diagram as a data URI before Mermaid draws it, because Mermaid loads an image to measure it and its strict mode drops `blob:` URLs. Clicking a thumbnail opens the same viewer, and "Page through N screens" under the diagram does too, from the keyboard. If a sketch fails to load, its node is grey, and the diagram draws again the next time it mounts or the window gets focus.
 
 - `look_at_screen` screenshots a page of the app (a path on `SUNLO_URL`, or any URL, such as a pull request's preview) or one of Keiko's sketches, in a phone (390×844) or desktop (1440×900) frame, and passes the pictures to Keiko's model in a `harness.prompt`, because a Flue tool result reaches the model only as text. The browser is signed out, so for a screen behind sign-in Keiko asks you to paste a screenshot, and looks at it with `look_at_image`.
 - `sketch_screens` takes whole HTML documents that Keiko writes (up to four options, or a flow of up to eight steps), renders each with [Browser Rendering](https://developers.cloudflare.com/browser-rendering/) (the `BROWSER` binding, through `@cloudflare/puppeteer`), and posts the card. The room keeps each picture and its HTML in its `sketch` table, served at `/api/crew/sketches/:id` and `/api/crew/sketches/:id/image`. Keiko can make 24 sketches an hour (`SKETCHES_PER_HOUR`), which leaves room for a whole flow and a few redraws.
@@ -124,7 +130,7 @@ Keiko keeps a document per flow ("Flow: First review"), with a Mermaid flowchart
 
 Keiko runs on Claude Opus 5.5 through Workers AI (`MODEL_PRODUCT_2`), with no Anthropic API key: Flue sends `anthropic/…` ids over the `AI` binding in Anthropic's message format. The var holds pi-ai's id, `anthropic/claude-opus-5-5`, because Flue only knows a model's image input and context window from pi-ai's catalog. The binding names the same model `anthropic/claude-opus-5.5` and refuses the other spelling, so `.flue/app.ts` registers Flue's own Workers AI provider (`crewProvider` in `worker/models.ts`, which wraps `cloudflareBindingProvider`) over a binding that rewrites the id (`bindingModelId`) before every call. The same provider sets `cacheRetention: 'short'`, which marks the conversation for Anthropic's prompt cache. Without it, every step pays full price for the whole conversation. It also gives the model the compat flags and thinking levels of pi-ai's Anthropic catalog, which its AI Gateway catalog leaves out (`withAnthropicCatalog`). With them, each request asks Anthropic to drop a thinking block that belongs to an older version of Keiko's instructions or tools (`block_binding` with `drop_block`, under the `thinking-binding-controls-2026-08-01` beta), instead of failing the run with "Invalid `signature` in `thinking` block". pi-ai also marks each turn's effort with an empty system message, which the binding refuses, so `withoutEffortMarkers` removes the markers and sends the last one's effort for the whole request. The blocks are dropped, not kept: after each change to her instructions or tools, Keiko loses her earlier reasoning in that conversation. Opus 5.5 costs $4 per million input tokens, $0.20 per million cached, $5 per million to write the cache, and $20 per million output tokens.
 
-Locally, Browser Rendering starts a Chrome that miniflare downloads. As root, as in a container, Chrome needs `--no-sandbox`, which miniflare adds when `CI` is set: `CI=1 pnpm admin:dev`.
+Locally, Browser Rendering starts a Chrome that miniflare downloads. As root, as in a container, Chrome needs `--no-sandbox`, which miniflare adds when `CI` is set: `CI=1 pnpm dev`.
 
 ### Keiko's painter
 
@@ -170,10 +176,10 @@ Everything lives in the one CrewRoom Durable Object, which holds 10 GB, and a fu
 
 - `POST /api/crew/images` stores one image; the body is the image, with its content type. It returns `{ id, width, height }`.
 - `POST /api/crew/messages` and `POST /api/crew/rooms/:room/messages` take `images`, a list of those ids, beside `body`. A message carries the ids and sizes in its `images` column.
-- `GET /api/crew/images/:id` serves an image to the admin, who fetches it as a blob, because an `<img src>` cannot send the token.
+- `GET /api/crew/images/:id` serves an image to the admin.
 - `look_at_image` passes one image to the agent's own model in a `harness.prompt`, with the agent's question, as `look_at_screen` does, because a Flue tool result reaches the model only as text. An agent has the tool only when its model takes images. `useCrewMember` decides that with Flue's `resolveModel`, from the same pi-ai catalog Flue resolves the model from: a model the catalog lists as text only, or does not list, gets a placeholder in place of an image. `command-2`'s DeepSeek model is text only there, so Data has no `look_at_image`, and its instructions tell it to ask what an image shows instead. Change an agent's model, and its tool and instructions follow.
 
-**Signed links.** An image model on Cloudflare, such as `black-forest-labs/flux-3-image-klein`, takes a reference image only as an HTTPS URL that it fetches itself, without the admin's token. `signedImageUrl()` in `worker/images.ts` makes a link to one image that works until it expires (15 minutes by default, at most a day): `/api/public/images/:id?expires=…&sig=…`, where `sig` is an HMAC-SHA256 of the id and the expiry, keyed with the `IMAGE_URL_SECRET` secret. That route serves the image only for a valid signature that has not expired. `worker/api.ts` lets every path under `/api/public/` through without a token, so each route there must check a signature of its own; every other `/api` route still needs the admin. Without the secret, signing throws an error that says so, and no link is valid. Set it once, with any long random string:
+**Signed links.** An image model on Cloudflare, such as `black-forest-labs/flux-3-image-klein`, takes a reference image only as an HTTPS URL that it fetches itself, without the admin's token. `signedImageUrl()` in `worker/images.ts` makes a link to one image that works until it expires (15 minutes by default, at most a day): `/api/public/images/:id?expires=…&sig=…`, where `sig` is an HMAC-SHA256 of the id and the expiry, keyed with the `IMAGE_URL_SECRET` secret. That route serves the image only for a valid signature that has not expired. `worker/api.ts` lets every path under `/api/public/` through without the admin, so each route there must check a signature of its own; every other `/api` route still needs the admin. Without the secret, signing throws an error that says so, and no link is valid. Set it once, with any long random string:
 
 ```bash
 openssl rand -base64 32 | pnpm exec wrangler secret put IMAGE_URL_SECRET
@@ -209,7 +215,7 @@ Any agent can put components in its markdown as a fenced block whose language na
 ### Where things live
 
 - **The agents** are [Flue](https://flueframework.com) agents in `.flue/agents/`. Each agent's Flue identity is its key, set with its `agentName` static, and `@flue/vite` builds each one into a Durable Object in this Worker named after it (`FlueProduct1Agent`, bound as `FLUE_PRODUCT_1_AGENT`). Changing an identity is a `renamed_classes` migration in `wrangler.jsonc`, and it starts the agent's Flue conversation afresh, because Flue keys a conversation by the identity; memory and everything else in `CrewRoom` stays. `.flue/agents/use-crew-member.ts` holds what every agent shares: the model, the tools, and the context each run starts with.
-- **The room** is the `CrewRoom` Durable Object (`worker/crew/room.ts`), one instance named `crew` (`ROOM`). The production room holds real data, so a schema change is an in-place migration in its constructor that is safe to run twice, never a new instance name. It is an [Agents SDK](https://developers.cloudflare.com/agents/) `Agent` with no model. Its SQLite holds the Common Room and every subject's room, each agent's to-dos, memory and open items, the charter, and CLEF's decision log. It is not in Postgres, so no migration touches it. The app connects to it with `useAgent` at `/api/crew/live`, which reconnects on its own. The room's synced state holds each agent's status, the weekly cycle and each room's count of open cards, and its socket messages announce new messages and workspace changes. A WebSocket cannot carry headers, so the app sends the Supabase token as `?token=`, and `worker/api.ts` accepts a query token on that route only.
+- **The room** is the `CrewRoom` Durable Object (`worker/crew/room.ts`), one instance named `crew` (`ROOM`). The production room holds real data, so a schema change is an in-place migration in its constructor that is safe to run twice, never a new instance name. It is an [Agents SDK](https://developers.cloudflare.com/agents/) `Agent` with no model. Its SQLite holds the Common Room and every subject's room, each agent's to-dos, memory and open items, the charter, and CLEF's decision log. It is not in Postgres, so no migration touches it. The app connects to it with `useAgent` at `/api/crew/live`, which reconnects on its own. The room's synced state holds each agent's status, the weekly cycle and each room's count of open cards, and its socket messages announce new messages and workspace changes. The browser sends the Access cookie with the socket's upgrade request, so `worker/api.ts` checks it like any other.
 - **The routes** are in `.flue/app.ts`, which adds `/api/crew/*` to the admin API from `worker/api.ts`. `.flue/cloudflare.ts` exports the room and runs the hourly cron: `product-1`'s daily run at 07:00 UTC, `command-1`'s brief, and the GitHub list's pruning and one backfill.
 
 ### How a message reaches an agent
@@ -274,18 +280,14 @@ Every model call the admin Worker makes, for the agents, CLEF, the painter and v
 
 ### Feedback
 
-Anyone can send feedback from the app's `/feedback` page, signed in or not: a bug, a feature idea, or something missing from the library. Each send is a row of `public.feedback` (`supabase/migrations/20261123120000_add_feedback.sql`), which RLS lets anyone insert and only a signed-in sender read back. A signed-out sender can leave an email for a reply.
+Not working at the moment. Sunlo's app has a `/feedback` page that writes to `public.feedback`, and the crew triaged those rows here. The text of a row was read through the admin's Sunlo session, which this app no longer has, so `GET /api/feedback` and `POST /api/feedback/triage` answer 501 until a project brings a feedback reader of its own.
 
-Feedback is the one place where a stranger writes straight to the crew, so its text never reaches a conversation that can act. Two guards hold that, both in the database and in code rather than in a prompt:
+What is still here, for that reader to use:
 
-- **`admin_reader` can't read the text.** It sees only `id`, `created_at`, `uid`, `kind` and `lang` of `feedback`, so `run_sql` can count feedback but never read a message, a page or an email. The admin reads those through their own session: the policy "Admins can read all feedback" lets `is_admin()` select every row, and the Worker's feedback routes call Supabase with the admin's token (`supabaseAs` in `worker/supabase.ts`).
-- **Triage runs apart.** "Triage now" on the Feedback page calls `POST /api/feedback/triage`, which reads the 30 oldest untriaged items through the admin's session and starts a triage run on them (`startTriage` in `.flue/crew.ts`). The run has a conversation of its own (`triage:<time>`), apart from O'Brien's `memory` conversation, and the items arrive in its `<feedback-triage>` message, without the senders' emails. `useTriageRun` in `.flue/agents/use-crew-member.ts` gives it only `triage_feedback` and the read-only GitHub tools, so it cannot post, remember, write a document or change GitHub. Its `<crew-context>` holds only O'Brien's character and Common Knowledge (`triageBriefingText`).
-
-Because only an admin's session can read the text, triage starts when you click, never on a schedule.
-
-- **Triage.** `triage_feedback` records an outcome for one item: filed (it matches an open issue, with its number), planned (it matches an open epic, with its number), duplicate, for the admin (it needs a new issue, a decision or a reply), not planned, or spam, with the room it belongs to and a note. It refuses an id that no triage run was given (`feedback_offer`). The triage lives in the room's `feedback_triage` table, keyed by the row's id, and a later triage of the same item replaces the earlier one. It posts no receipt, because a receipt lands in a room.
-- **Everywhere else.** The other runs know that feedback exists and can count it with `run_sql`. To act on an item, you tell an agent what it says.
-- **The Feedback page** (`/feedback`, linked beside Activity) lists what waits for triage, or everything, with each item's triage and, when the sender left one, a link to reply by email. It reads `GET /api/feedback` (`?open=1` for what waits), which takes the ids and counts from `admin_reader` and the text from the admin's session (`worker/feedback.ts`).
+- **`admin_reader` can't read the text.** It sees only `id`, `created_at`, `uid`, `kind` and `lang` of `feedback`, so `run_sql` can count feedback but never read a message, a page or an email. Feedback is the one place where a stranger writes straight to the crew, so its text must never reach a conversation that can act.
+- **Triage runs apart.** `startTriage` in `.flue/crew.ts` starts a run in a conversation of its own (`triage:<time>`), apart from O'Brien's `memory` conversation. `useTriageRun` in `.flue/agents/use-crew-member.ts` gives it only `triage_feedback` and the read-only GitHub tools, so it cannot post, remember, write a document or change GitHub.
+- **Triage.** `triage_feedback` records an outcome for one item: filed, planned, duplicate, for the admin, not planned, or spam, with the room it belongs to and a note. It refuses an id that no triage run was given (`feedback_offer`). The triage lives in the room's `feedback_triage` table, keyed by the row's id.
+- **The Feedback page** (`/feedback`, linked beside Activity) lists what waits for triage, or everything, with each item's triage.
 
 ### GitHub: milestones and epics
 
@@ -312,7 +314,7 @@ To set it up, once:
 
 3. **Install App** on your account, with **Only select repositories** set to `mhsnook/sunlo`. The installation id is the number at the end of the page's URL (`github.com/settings/installations/<id>`).
 4. In the repository, create the label `from-crew`, so the app does not depend on creating it.
-5. Set the secrets from `apps/admin`, then delete both `.pem` files:
+5. Set the secrets, then delete both `.pem` files:
 
    ```bash
    pnpm exec wrangler secret put GITHUB_APP_ID
@@ -353,7 +355,7 @@ To set it up, once:
    ```
 
 2. On GitHub, open the repository's **Settings › Webhooks › Add webhook**. Set **Payload URL** to `https://admin.sunlo.app/api/public/github/webhook`, **Content type** to `application/json`, and **Secret** to the secret. Under **Which events would you like to trigger this webhook?**, choose **Let me select individual events**, tick **Check runs**, **Issues** and **Pull requests**, and untick **Pushes**. Keep **Active** ticked, and add the webhook. GitHub sends a ping at once; **Recent Deliveries** should show it answered 200.
-3. Set the same secret on the Worker, from `apps/admin`:
+3. Set the same secret on the Worker:
 
    ```bash
    pnpm exec wrangler secret put GITHUB_WEBHOOK_SECRET
@@ -363,51 +365,41 @@ A preview runs no crons, and GitHub's webhook points at production only, so a pr
 
 ## Commands
 
-Run these from the repo root:
-
 ```bash
-pnpm admin:dev         # the app and the Worker, one Vite server at http://localhost:5174
-pnpm admin:check       # typecheck the app, and the Worker with .flue/
-pnpm admin:build       # production build: dist/client (the app) and dist/sunlo_admin (the Worker)
-pnpm test:unit         # includes worker/**/*.test.ts
+pnpm dev           # the app and the Worker, one Vite server at http://localhost:5174
+pnpm check         # typecheck the app, and the Worker with .flue/
+pnpm test          # unit tests
+pnpm lint          # oxlint, then eslint
+pnpm format        # oxfmt
+pnpm build         # production build: dist/client (the app) and dist/sunlo_admin (the Worker)
 ```
 
 `vite dev` runs the Worker in workerd through `@cloudflare/vite-plugin`, so the app, `/api`, the crew room's WebSocket and the agents share one origin, as in production.
 
-There is no deploy command: Cloudflare deploys on a merge to `main`.
-
 ## Local development
 
-The Worker reads `apps/admin/.dev.vars`, copied from `.dev.vars.example`. `SUPABASE_URL` and `SUPABASE_ANON_KEY` come from `supabase status`; `IMAGE_URL_SECRET` and `GITHUB_WEBHOOK_SECRET` are any string. The database connection is the Hyperdrive binding's `localConnectionString` in `wrangler.jsonc`, which the dev server uses in place of the production Hyperdrive config. It connects to local Supabase as `admin_reader` with the password `admin_reader`, and the migration creates that role with no password, so set one once:
+The Worker reads `.dev.vars`, copied from `.dev.vars.example`. The dev server has no Cloudflare Access in front of it, so `DEV_ADMIN_EMAIL` says who you are; the Worker honours it only for a request to `localhost`. `IMAGE_URL_SECRET` and `GITHUB_WEBHOOK_SECRET` are any string.
 
-```bash
-psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -c "alter role admin_reader password 'admin_reader'"
-```
+The database connection is the Hyperdrive binding's `localConnectionString` in `wrangler.jsonc`, which points at a local Sunlo Supabase as `admin_reader`. Without that database the crew room and the workspaces work, and the Activity page and `run_sql` fail.
 
-Roles belong to the Postgres cluster, not the database, so the password survives a `supabase db reset` as long as the local Supabase containers do. If the Worker reports a failed sign-in after a reset, run the command again. Never put the password in a seed file: `[db.seed]` loads every file in `supabase/seeds/` into preview and production databases too.
+The `AI` binding always runs remotely, so the dev server needs `wrangler login` (or `CLOUDFLARE_API_TOKEN`), and agent runs and CLEF bill to that account. Without a login, start it with `ADMIN_REMOTE_BINDINGS=false pnpm dev`. The room and the workspaces work. CLEF leaves every message in the room, and agent runs fail at the model call.
 
-The `AI` binding always runs remotely, so the dev server needs `wrangler login` (or `CLOUDFLARE_API_TOKEN`), and agent runs and CLEF bill to that account. Without a login, start it with `ADMIN_REMOTE_BINDINGS=false pnpm admin:dev`. The room, the workspaces and the stats work. CLEF leaves every message in the room, and agent runs fail at the model call.
+Browser Rendering starts a Chrome that miniflare downloads. As root, as in a container, Chrome needs `--no-sandbox`, which miniflare adds when `CI` is set: `CI=1 pnpm dev`.
 
 `worker/worker-configuration.d.ts` is generated by `wrangler types` on `pnpm install` and is not committed. Run `pnpm install` again after changing `wrangler.jsonc`. It does not know Flue's `FLUE_*` bindings, which `@flue/vite` adds at build time.
 
-## How it shares code
+## How the code is laid out
 
-- `@/…` resolves to the main app's `src/`, so `@/components/ui/button` and `@/lib/supabase-client` are the same files the main app uses.
-- `~/…` resolves to `apps/admin/src/`.
-- The main app must never import from `apps/admin`.
+- `src/` is the app, and `@/…` resolves to it. `src/components/ui/` is a shadcn-style kit copied from Sunlo.
 - `worker/` and `.flue/` are one TypeScript project (`tsconfig.worker.json`), and import nothing from `src/` except, in tests, the Zod schemas.
 - `shared/` holds what both sides need: the crew roster and the crew API's Zod schemas.
 
 ## Deploying
 
-Workers Builds (Cloudflare's Git integration) builds and deploys the `sunlo-admin` Worker on every push to `main`. A push to any other branch builds a [Worker Preview](https://developers.cloudflare.com/workers/previews/) instead, at `<branch>-sunlo-admin.<account subdomain>.workers.dev`, from the `previews` block in `wrangler.jsonc`. A preview has its own crew room and agents, reads the production database through the same read-only Hyperdrive config, signs admins in against production Supabase, and runs no crons. The dashboard settings are in `docs/deployment.md`, under "Cloudflare" › "Setup".
+Nothing deploys from this repository yet. The production Worker is still `sunlo-admin` at `admin.sunlo.app`, built from Sunlo's repository by Workers Builds. `wrangler.jsonc` here keeps that Worker's name, so a deploy from here would take over the same Worker and its Durable Objects, which hold the crew room's data.
 
-`wrangler.jsonc` serves `dist/client` as static assets with an SPA fallback and runs the Worker for `/api/*`, on the custom domain `admin.sunlo.app`. It has no `main`: `@flue/vite` generates the Worker entry, which serves `.flue/app.ts` and exports the room and agent Durable Objects. `vite build` also writes a redirect that points `wrangler deploy` at the built config, so the deploy command needs no flags. A new agent needs a new migration entry in `wrangler.jsonc`; never edit a deployed one. The `previews` block inherits nothing from the top level, so a new var or binding goes in both places. The custom domain needs the `sunlo.app` zone on the same Cloudflare account.
+`wrangler.jsonc` serves `dist/client` as static assets with an SPA fallback and runs the Worker for `/api/*`. It has no `main`: `@flue/vite` generates the Worker entry, which serves `.flue/app.ts` and exports the room and agent Durable Objects. `vite build` also writes a redirect that points `wrangler deploy` at the built config, so the deploy command needs no flags. A new agent needs a new migration entry in `wrangler.jsonc`; never edit a deployed one. The `previews` block inherits nothing from the top level, so a new var or binding goes in both places.
 
-The Worker reaches the database through [Hyperdrive](https://developers.cloudflare.com/hyperdrive/), bound as `HYPERDRIVE` in `wrangler.jsonc`. The Hyperdrive config holds the production connection string for `admin_reader`, so the Worker has no database secret of its own. Hyperdrive is required, not an optimisation: Supabase signs its database certificates with its own CA, which a Worker's TLS socket cannot verify, and from Cloudflare's network that handshake hangs rather than failing. Hyperdrive makes the TLS connection on the Worker's behalf. If the database stops answering, every `/api` route returns a 500 after 15 seconds instead of hanging, and the Worker logs the reason.
+The Worker reaches Sunlo's database through [Hyperdrive](https://developers.cloudflare.com/hyperdrive/), bound as `HYPERDRIVE` in `wrangler.jsonc`. The Hyperdrive config holds the production connection string for `admin_reader`, so the Worker has no database secret of its own. Hyperdrive is required, not an optimisation: Supabase signs its database certificates with its own CA, which a Worker's TLS socket cannot verify, and from Cloudflare's network that handshake hangs rather than failing. If the database stops answering, every route that reads it returns a 500 after 15 seconds instead of hanging, and the Worker logs the reason.
 
 GitHub issue filing needs three optional secrets, set with `wrangler secret put` or in the dashboard: `GITHUB_APP_ID`, `GITHUB_APP_INSTALLATION_ID` and `GITHUB_APP_PRIVATE_KEY` ("GitHub: milestones and epics", above). GitHub's webhook needs `GITHUB_WEBHOOK_SECRET` ("GitHub's running log", above). Signed image links need `IMAGE_URL_SECRET` ("Images", above).
-
-A pull request that touches only `apps/admin/` skips the `scenetest` job in `.github/workflows/test.yaml`, because it tests the main app and takes about twelve minutes; the `changes` job in that workflow decides. The delta checks in `.github/workflows/pr-checks.yaml` still run, and they typecheck the admin app. That is why the admin's test ids are registered in `apps/admin/TEST_IDS.md` rather than the main app's registry.
-
-On Workers Builds, `vite.config.ts` sets `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from `wrangler.jsonc`: `vars` on `main`, and `previews.vars` on any other branch. The app and the Worker therefore always point at the same Supabase project, and the dashboard needs no build variables. Do not deploy by hand: a local build reads the root `.env`, which points at local Supabase, and a local build with those two variables missing silently drops the Supabase SDK (`docs/deployment.md`, "Build Environment Footgun").

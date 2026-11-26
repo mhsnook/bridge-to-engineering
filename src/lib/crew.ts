@@ -57,7 +57,6 @@ import {
 } from '../../shared/crew'
 import { adminFetch, adminRequest } from './api'
 import { uploadOnce } from './images'
-import { accessToken } from './session'
 
 export const crewIcons: Record<CrewKey, LucideIcon> = {
 	'command-1': Star,
@@ -861,9 +860,6 @@ export function useCrewLive() {
 	useAgent<RoomStateType>({
 		agent: 'crew-room',
 		basePath: 'api/crew/live',
-		query: async () => ({ token: await accessToken() }),
-		// Shorter than the Supabase token's hour, so a reconnect gets a live one.
-		cacheTtl: 60_000,
 		onOpen: () => {
 			// Anything posted while the socket was down arrives in a fresh
 			// snapshot.

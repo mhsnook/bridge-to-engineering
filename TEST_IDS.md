@@ -1,13 +1,9 @@
-# Test IDs in the admin app
+# Test IDs
 
-The admin app puts `data-testid` on what a test would click or read, the
-same way the main app does (`scenetest/TEST_IDS.md` has the selector
-conventions). No test reads these yet: there are no admin scene specs, and
-the Worker's tests call functions. The ids are here so a scene can be
-written without first instrumenting the page, and so a pull request that
-only touches the admin app changes nothing outside `apps/admin/`.
-
-Register a new id here, not in the main app's registry.
+The app puts `data-testid` on what a test would click or read. No test reads
+these yet: the Worker's tests call functions. The ids are here so a browser
+test can be written without first instrumenting the page. Register a new id
+here.
 
 ## The activity dashboard at `/activity`
 

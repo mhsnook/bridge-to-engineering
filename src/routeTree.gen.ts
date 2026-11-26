@@ -9,18 +9,12 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as LoginRouteImport } from './routes/login'
 import { Route as AdminRouteImport } from './routes/_admin'
 import { Route as AdminIndexRouteImport } from './routes/_admin/index'
 import { Route as AdminFeedbackRouteImport } from './routes/_admin/feedback'
 import { Route as AdminActivityRouteImport } from './routes/_admin/activity'
 import { Route as AdminRoomRoomRouteImport } from './routes/_admin/room.$room'
 
-const LoginRoute = LoginRouteImport.update({
-  id: '/login',
-  path: '/login',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const AdminRoute = AdminRouteImport.update({
   id: '/_admin',
   getParentRoute: () => rootRouteImport,
@@ -48,13 +42,11 @@ const AdminRoomRoomRoute = AdminRoomRoomRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof AdminIndexRoute
-  '/login': typeof LoginRoute
   '/activity': typeof AdminActivityRoute
   '/feedback': typeof AdminFeedbackRoute
   '/room/$room': typeof AdminRoomRoomRoute
 }
 export interface FileRoutesByTo {
-  '/login': typeof LoginRoute
   '/activity': typeof AdminActivityRoute
   '/feedback': typeof AdminFeedbackRoute
   '/': typeof AdminIndexRoute
@@ -63,7 +55,6 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_admin': typeof AdminRouteWithChildren
-  '/login': typeof LoginRoute
   '/_admin/activity': typeof AdminActivityRoute
   '/_admin/feedback': typeof AdminFeedbackRoute
   '/_admin/': typeof AdminIndexRoute
@@ -71,13 +62,12 @@ export interface FileRoutesById {
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/login' | '/activity' | '/feedback' | '/room/$room'
+  fullPaths: '/' | '/activity' | '/feedback' | '/room/$room'
   fileRoutesByTo: FileRoutesByTo
-  to: '/login' | '/activity' | '/feedback' | '/' | '/room/$room'
+  to: '/activity' | '/feedback' | '/' | '/room/$room'
   id:
     | '__root__'
     | '/_admin'
-    | '/login'
     | '/_admin/activity'
     | '/_admin/feedback'
     | '/_admin/'
@@ -86,18 +76,10 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   AdminRoute: typeof AdminRouteWithChildren
-  LoginRoute: typeof LoginRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/login': {
-      id: '/login'
-      path: '/login'
-      fullPath: '/login'
-      preLoaderRoute: typeof LoginRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/_admin': {
       id: '/_admin'
       path: ''
@@ -154,7 +136,6 @@ const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   AdminRoute: AdminRouteWithChildren,
-  LoginRoute: LoginRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

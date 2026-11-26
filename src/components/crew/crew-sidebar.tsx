@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useRouteContext, useRouterState } from '@tanstack/react-router'
 import { BarChart3, LogOut, Menu, MessageSquareText } from 'lucide-react'
-import supabase from '@/lib/supabase-client'
+import { signOut } from '@/lib/session'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import {
@@ -41,9 +41,9 @@ const imagesNote = (count: number) =>
 	count === 1 ? 'an image' : `${count} images`
 
 export function CrewSidebar({ onNavigate }: { onNavigate?: () => void }) {
-	const { session } = useRouteContext({ from: '/_admin' })
-	const email = session.user.email ?? ''
-	const myAuthor = adminAuthor(session.user.id)
+	const { me } = useRouteContext({ from: '/_admin' })
+	const email = me.email
+	const myAuthor = adminAuthor(me.uid)
 	const { data: room } = useQuery(roomQuery())
 	const pathname = useRouterState({
 		select: (state) => state.location.pathname,
@@ -53,7 +53,7 @@ export function CrewSidebar({ onNavigate }: { onNavigate?: () => void }) {
 
 	return (
 		<nav aria-label="The crew" className="flex h-full flex-col">
-			<div className="px-5 py-4 font-semibold">Sunlo admin</div>
+			<div className="px-5 py-4 font-semibold">Bridge</div>
 			<ul className="flex-1 space-y-1 overflow-y-auto px-2">
 				<SidebarItem
 					avatar={<AgentAvatar agent="crew" />}
@@ -104,7 +104,7 @@ export function CrewSidebar({ onNavigate }: { onNavigate?: () => void }) {
 					variant="ghost"
 					size="icon"
 					aria-label="Sign out"
-					onClick={() => void supabase.auth.signOut()}
+					onClick={signOut}
 				>
 					<LogOut />
 				</Button>

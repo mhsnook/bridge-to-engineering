@@ -1,23 +1,31 @@
 import { Hono } from 'hono'
+import { parse as parseCookie } from 'hono/utils/cookie'
 import { HTTPException } from 'hono/http-exception'
 import { z } from 'zod'
+import { accessIdentity } from './access'
 import { withSql } from './db'
 import { activityOverview, userActivity } from './stats'
-import { supabaseFor } from './supabase'
 import { voiceRoutes } from './voice'
 
 export type AppEnv = {
 	Bindings: Env
 	Variables: {
-		// `name` is the admin's username, or their email when they have none.
 		admin: { uid: string; email: string; name: string }
-		// The admin's access token, for reads that go through their own RLS.
-		token: string
 	}
 }
 
-// Routes that answer without the admin's token.
+// Routes that answer without the admin. The Access application must let
+// this prefix through too (README.md, "Sign-in").
 export const PUBLIC_PREFIX = '/api/public/'
+
+// `vite dev` has no Access in front of it. DEV_ADMIN_EMAIL belongs in
+// .dev.vars only, and counts only for a request to this machine.
+function devAdmin(env: Env, url: URL) {
+	const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1'
+	return local && env.DEV_ADMIN_EMAIL
+		? { sub: 'dev', email: env.DEV_ADMIN_EMAIL }
+		: null
+}
 
 const DaysSchema = z.coerce.number().int().min(1).max(90)
 const LimitSchema = z.coerce.number().int().min(1).max(200)
@@ -43,46 +51,30 @@ export function createApi() {
 		)
 	})
 
-	// Every route needs a signed-in Sunlo user who is in admin_user, except
-	// those under /api/public/, which must each check a signature of their
-	// own (worker/images.ts). The anon key is a valid JWT too, so check the
-	// role claim, not only the signature.
+	// Every route needs the admin, except those under /api/public/, which must
+	// each check a signature of their own (worker/images.ts). Access lets only
+	// the admin reach this Worker; the token proves a request came through it.
 	app.use('*', async (c, next) => {
 		if (c.req.path.startsWith(PUBLIC_PREFIX)) return next()
-		// Browsers cannot set headers on a WebSocket, so the crew room's socket
-		// (/api/crew/live, opened by useAgent) sends the token as ?token=.
-		const token =
-			c.req.header('authorization')?.replace(/^Bearer\s+/i, '') ??
-			(c.req.path === '/api/crew/live' ? c.req.query('token') : undefined)
-		if (!token) return c.json({ error: 'Sign in to use this' }, 401)
-		// getClaims() throws, rather than returning `error`, on some malformed
-		// tokens (e.g. no `exp` claim).
-		const claims = await supabaseFor(c.env)
-			.auth.getClaims(token)
-			.then(({ data }) => data?.claims)
-			.catch(() => undefined)
-		if (claims?.role !== 'authenticated') {
-			return c.json({ error: 'Sign in to use this' }, 401)
-		}
-
-		const [{ is_admin, username }] = await withSql(
-			c.env.HYPERDRIVE,
-			15_000,
-			(sql) => sql<[{ is_admin: boolean; username: string | null }]>`
-				select
-					exists (
-						select 1 from public.admin_user where uid = ${claims.sub}
-					) as is_admin,
-					(select username from public.user_profile where uid = ${claims.sub}) as username`
-		)
-		if (!is_admin) {
-			return c.json({ error: 'This account is not an admin' }, 403)
-		}
-		const email = claims.email ?? claims.sub
-		c.set('admin', { uid: claims.sub, email, name: username ?? email })
-		c.set('token', token)
+		const dev = devAdmin(c.env, new URL(c.req.url))
+		const identity =
+			dev ??
+			(await accessIdentity(
+				c.env,
+				c.req.header('cf-access-jwt-assertion') ??
+					parseCookie(c.req.header('cookie') ?? '', 'CF_Authorization')
+						.CF_Authorization
+			))
+		if (!identity) return c.json({ error: 'Sign in to use this' }, 401)
+		c.set('admin', {
+			uid: identity.sub,
+			email: identity.email,
+			name: identity.email,
+		})
 		await next()
 	})
+
+	app.get('/me', (c) => c.json(c.get('admin')))
 
 	app.route('/voice', voiceRoutes)
 

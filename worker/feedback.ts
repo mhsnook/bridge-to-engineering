@@ -1,4 +1,3 @@
-import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Sql } from 'postgres'
 import { z } from 'zod'
 import type {
@@ -50,28 +49,13 @@ export async function feedbackMeta(sql: Sql, filter: FeedbackFilter) {
 	return { rows, untriaged }
 }
 
-const FeedbackTextSchema = z.object({
+export const FeedbackTextSchema = z.object({
 	id: z.string(),
 	message: z.string(),
 	page_url: z.string().nullable(),
 	contact_email: z.string().nullable(),
 })
 export type FeedbackTextType = z.infer<typeof FeedbackTextSchema>
-
-// `admin` must be a client signed in as an admin: RLS returns nothing to
-// anyone else.
-export async function feedbackTexts(
-	admin: SupabaseClient,
-	ids: Array<string>
-): Promise<Array<FeedbackTextType>> {
-	if (!ids.length) return []
-	const { data, error } = await admin
-		.from('feedback')
-		.select('id, message, page_url, contact_email')
-		.in('id', ids)
-	if (error) throw new Error(`Could not read feedback: ${error.message}`)
-	return z.array(FeedbackTextSchema).parse(data)
-}
 
 export function joinFeedback(
 	meta: Array<FeedbackMetaType>,

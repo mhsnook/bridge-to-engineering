@@ -1,24 +1,19 @@
 import { queryOptions } from '@tanstack/react-query'
-import supabase from '@/lib/supabase-client'
+import { z } from 'zod'
+import { adminFetch } from './api'
 
-export async function getSession() {
-	const { data } = await supabase.auth.getSession()
-	return data.session
-}
+const MeSchema = z.object({
+	uid: z.string(),
+	email: z.string(),
+	name: z.string(),
+})
 
-// Ends the session in this browser only, so the admin stays signed in on
-// their other devices.
-export const signOutHere = () => supabase.auth.signOut({ scope: 'local' })
-
-export const accessToken = async () => (await getSession())?.access_token ?? ''
-
-export const isAdminQuery = (uid: string) =>
+export const meQuery = () =>
 	queryOptions({
-		queryKey: ['admin', 'is-admin', uid],
-		queryFn: async () => {
-			const { data, error } = await supabase.rpc('is_admin')
-			if (error) throw error
-			return data
-		},
+		queryKey: ['admin', 'me'],
+		queryFn: async () => MeSchema.parse(await adminFetch('me')),
 		staleTime: Infinity,
 	})
+
+// Cloudflare Access ends the session and shows its own signed-out page.
+export const signOut = () => window.location.assign('/cdn-cgi/access/logout')

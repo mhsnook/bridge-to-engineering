@@ -1,13 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ActivityOverviewSchema, UserActivitySchema } from '../src/lib/stats'
 
-// stats.ts pulls in the browser Supabase client, which needs VITE_* vars.
-vi.mock('../../../src/lib/supabase-client', () => ({ default: {} }))
-
-const getClaims = vi.fn()
-vi.mock('@supabase/supabase-js', () => ({
-	createClient: () => ({ auth: { getClaims } }),
-}))
+const accessIdentity = vi.fn()
+vi.mock('./access', () => ({ accessIdentity }))
 
 const OVERVIEW = {
 	since: '2026-10-16T00:00:00+00:00',
@@ -68,17 +63,12 @@ const USER_ACTIVITY = {
 	],
 }
 
-let isAdmin = true
-let adminCheck: Promise<unknown> | undefined
 const end = vi.fn().mockResolvedValue(undefined)
 const queries: Array<{ text: string; values: Array<unknown> }> = []
 const sql = Object.assign(
 	(strings: TemplateStringsArray, ...values: Array<unknown>) => {
 		const text = strings.join('$')
 		queries.push({ text, values })
-		if (text.includes('public.admin_user')) {
-			return adminCheck ?? Promise.resolve([{ is_admin: isAdmin }])
-		}
 		if (text.includes("'most_active'")) {
 			return Promise.resolve([{ result: USER_ACTIVITY }])
 		}
@@ -96,8 +86,6 @@ const HYPERDRIVE_URL = 'postgresql://admin_reader:pw@hyperdrive.local/postgres'
 
 function makeEnv() {
 	return {
-		SUPABASE_URL: 'http://supabase.test',
-		SUPABASE_ANON_KEY: 'anon',
 		HYPERDRIVE: { connectionString: HYPERDRIVE_URL },
 	} as unknown as Env
 }
@@ -110,60 +98,60 @@ function get(
 ) {
 	return app.request(
 		path,
-		{ method, headers: token ? { authorization: `Bearer ${token}` } : {} },
+		{ method, headers: token ? { 'cf-access-jwt-assertion': token } : {} },
 		env
 	)
 }
 
 beforeEach(() => {
-	isAdmin = true
-	adminCheck = undefined
 	queries.length = 0
 	end.mockClear()
 	postgres.mockClear()
-	getClaims.mockReset()
-	getClaims.mockResolvedValue({
-		data: { claims: { role: 'authenticated', sub: 'user-1' } },
-		error: null,
-	})
+	accessIdentity.mockReset()
+	accessIdentity.mockImplementation((_env: Env, token?: string) =>
+		Promise.resolve(token ? { sub: 'user-1', email: 'em@example.test' } : null)
+	)
 })
 
 describe('auth', () => {
-	it('rejects a request with no token', async () => {
+	it('rejects a request that did not come through Access', async () => {
 		const res = await get('/api/activity-overview', makeEnv(), null)
 		expect(res.status).toBe(401)
 		expect(postgres).not.toHaveBeenCalled()
 	})
 
-	it('rejects the anon key', async () => {
-		getClaims.mockResolvedValue({
-			data: { claims: { role: 'anon' } },
-			error: null,
+	it('rejects a token Access did not sign', async () => {
+		accessIdentity.mockResolvedValue(null)
+		expect((await get('/api/activity-overview')).status).toBe(401)
+	})
+
+	it('reads the token from the cookie when the header is missing', async () => {
+		const res = await app.request(
+			'/api/me',
+			{ headers: { cookie: 'CF_Authorization=cookie-token' } },
+			makeEnv()
+		)
+		expect(res.status).toBe(200)
+		expect(accessIdentity).toHaveBeenCalledWith(
+			expect.anything(),
+			'cookie-token'
+		)
+	})
+
+	it('says who the admin is', async () => {
+		expect(await (await get('/api/me')).json()).toEqual({
+			uid: 'user-1',
+			email: 'em@example.test',
+			name: 'em@example.test',
 		})
-		expect((await get('/api/activity-overview')).status).toBe(401)
-		expect(postgres).not.toHaveBeenCalled()
 	})
 
-	it('rejects a token that makes verification throw', async () => {
-		getClaims.mockRejectedValue(new Error('Missing exp claim'))
-		expect((await get('/api/activity-overview')).status).toBe(401)
-	})
-
-	it('rejects a signed-in user who is not an admin', async () => {
-		isAdmin = false
-		const res = await get('/api/activity-overview')
-		expect(res.status).toBe(403)
-		expect(queries).toHaveLength(1)
-		expect(queries[0].values).toEqual(['user-1', 'user-1'])
-		expect(end).toHaveBeenCalledOnce()
-	})
-
-	it('answers 500 and closes the connection when the admin check throws', async () => {
-		adminCheck = Promise.reject(new Error('password authentication failed'))
-		const res = await get('/api/activity-overview')
-		expect(res.status).toBe(500)
-		expect(await res.json()).toEqual({ error: 'The admin API failed' })
-		expect(end).toHaveBeenCalledOnce()
+	it('takes DEV_ADMIN_EMAIL on localhost only', async () => {
+		const env = { ...makeEnv(), DEV_ADMIN_EMAIL: 'dev@example.test' } as Env
+		const local = await app.request('http://localhost:5174/api/me', {}, env)
+		expect(await local.json()).toMatchObject({ email: 'dev@example.test' })
+		const remote = await app.request('https://bridge.test/api/me', {}, env)
+		expect(remote.status).toBe(401)
 	})
 })
 
@@ -171,7 +159,7 @@ describe('GET /api/activity-overview', () => {
 	it.each(['0', '91', 'abc', '7.5'])('rejects days=%s', async (days) => {
 		const res = await get(`/api/activity-overview?days=${days}`)
 		expect(res.status).toBe(400)
-		expect(queries).toHaveLength(1)
+		expect(queries).toHaveLength(0)
 	})
 
 	it('returns the overview shape the app parses', async () => {
@@ -184,7 +172,6 @@ describe('GET /api/activity-overview', () => {
 			HYPERDRIVE_URL,
 			expect.objectContaining({ max: 1, fetch_types: false })
 		)
-		// The admin check and the overview each open and close a connection.
 		expect(end).toHaveBeenCalledTimes(postgres.mock.calls.length)
 	})
 })
@@ -203,31 +190,6 @@ describe('GET /api/user-activity', () => {
 	})
 })
 
-describe('GET /api/crew/live', () => {
-	it('rejects a socket with no token', async () => {
-		const res = await get('/api/crew/live', makeEnv(), null)
-		expect(res.status).toBe(401)
-		expect(postgres).not.toHaveBeenCalled()
-	})
-
-	it('reads the token from the query string, because a socket has no headers', async () => {
-		const res = await get('/api/crew/live?token=socket-token', makeEnv(), null)
-		// 404: worker/api.ts let it through, and only .flue/app.ts mounts it.
-		expect(res.status).toBe(404)
-		expect(getClaims).toHaveBeenCalledWith('socket-token')
-	})
-
-	it('ignores a query token on every other route', async () => {
-		const res = await get(
-			'/api/activity-overview?token=socket-token',
-			makeEnv(),
-			null
-		)
-		expect(res.status).toBe(401)
-		expect(getClaims).not.toHaveBeenCalled()
-	})
-})
-
 describe('/api/public', () => {
 	const open = createApi()
 	open.get('/public/ping', (c) => c.text('pong'))
@@ -236,7 +198,7 @@ describe('/api/public', () => {
 	it('answers a public route without a token', async () => {
 		const res = await open.request('/api/public/ping', {}, makeEnv())
 		expect(res.status).toBe(200)
-		expect(getClaims).not.toHaveBeenCalled()
+		expect(accessIdentity).not.toHaveBeenCalled()
 	})
 
 	it('still needs the admin everywhere else', async () => {
@@ -259,7 +221,7 @@ describe('/api/voice', () => {
 				method: 'POST',
 				body,
 				headers: {
-					authorization: 'Bearer user-token',
+					'cf-access-jwt-assertion': 'user-token',
 					'content-type': contentType,
 				},
 			},

@@ -74,7 +74,7 @@ function SubjectRoomPage() {
 // works there with them, where everything that needs the admin arrives as a
 // card.
 function SubjectRoom({ room }: { room: RoomKey }) {
-	const { session } = Route.useRouteContext()
+	const { me } = Route.useRouteContext()
 	const { data: thread } = useSuspenseQuery(threadQuery(room))
 	const { data: crewRoom } = useSuspenseQuery(roomQuery())
 	const [newSince] = useState(thread.seenAt)
@@ -83,7 +83,7 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 	const working = members.filter((key) => isWorking(crewRoom.statuses[key]))
 	const runs = useRunParts(thread.messages, members)
 	const liveSteps = runs.live.reduce((sum, run) => sum + run.steps.length, 0)
-	const myAuthor = adminAuthor(session.user.id)
+	const myAuthor = adminAuthor(me.uid)
 
 	return (
 		<div className="flex h-full min-h-0">
