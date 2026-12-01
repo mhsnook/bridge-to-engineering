@@ -16,6 +16,8 @@ To set it up, once:
 
 If either value is empty, the Worker refuses every request outside `/api/public/`.
 
+The Worker has no `workers.dev` address and no preview URLs (`workers_dev` and `preview_urls` are off in `wrangler.jsonc`), so the Access hostname is the only way in. Turn neither on without putting Access in front of it.
+
 The Worker reads the token itself instead of using `ctx.access`, because Workers with static assets do not receive it.
 
 ## On a phone
