@@ -17,6 +17,8 @@ import {
 	PainterStyleInputSchema,
 	roomKeys,
 	PlaceSchema,
+	READY_ROOM,
+	SharedPlaceSchema,
 	ProjectSchema,
 	RoutingSchema,
 } from '../shared/crew'
@@ -69,8 +71,14 @@ api.get('/crew/room', async (c) => {
 	// The app loads this first, so the room learns the origin it is served
 	// on, which the painter's signed links need.
 	const room = await roomFor()
+	const place = SharedPlaceSchema.safeParse(c.req.query('place') ?? READY_ROOM)
+	if (!place.success) return c.json({ error: 'No such room' }, 404)
 	return c.json({
-		...(await room.snapshot(c.get('admin').uid, new URL(c.req.url).origin)),
+		...(await room.snapshot(
+			c.get('admin').uid,
+			new URL(c.req.url).origin,
+			place.data
+		)),
 		githubRepo: (await room.githubProject())?.repo ?? null,
 	})
 })
@@ -137,6 +145,7 @@ api.post(
 	json(
 		AdminMessage.and(
 			z.object({
+				place: SharedPlaceSchema,
 				// The place the admin picked from the chip, or null for CLEF.
 				routing: RoutingSchema.nullable(),
 			})
@@ -150,6 +159,7 @@ api.post(
 		const images = await room.findImages(input.images)
 		if (!images) return c.json({ error: 'One of those images is gone' }, 400)
 		const { message, wake: wakes } = await room.postFromAdmin({
+			place: input.place,
 			uid: admin.uid,
 			name: admin.name,
 			body: input.body,
@@ -721,7 +731,7 @@ async function seeDeployLive(room: Awaited<ReturnType<typeof roomFor>>) {
 	}
 }
 
-// The room's copy of what is open on GitHub, for the Product room's details.
+// The room's copy of what is open on GitHub, for the details of the product manager's room.
 api.get('/crew/github', async (c) => {
 	return c.json(await (await roomFor()).githubLog())
 })

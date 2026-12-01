@@ -6,14 +6,10 @@ import { Button } from '@/components/ui/button'
 import { MessageScroller } from '@/components/ui/message-scroller'
 import {
 	adminAuthor,
-	associatesOf,
 	crew,
 	displayName,
-	handleOf,
 	isRoomKey,
 	placeOf,
-	principalOf,
-	roomMembers,
 	roomNames,
 	type RoomKey,
 } from '../../../shared/crew'
@@ -27,7 +23,7 @@ import {
 	threadQuery,
 	workspaceQuery,
 } from '@/lib/crew'
-import { RoomAvatar, WorkingMarker } from '@/components/crew/crew-parts'
+import { AgentAvatar, WorkingMarker } from '@/components/crew/crew-parts'
 import { LiveRuns, useRunParts } from '@/components/crew/run-steps'
 import { MobileSidebarButton } from '@/components/crew/crew-sidebar'
 import { SidePanelSlot } from '@/components/crew/side-panel'
@@ -47,15 +43,13 @@ export const Route = createFileRoute('/_admin/room/$room')({
 			context.queryClient.ensureQueryData(threadQuery(params.room)),
 			context.queryClient.ensureQueryData(roomQuery()),
 			context.queryClient.ensureQueryData(charterQuery(params.room)),
-			...(params.room === 'command'
+			...(params.room === 'command-1'
 				? [context.queryClient.ensureQueryData(commandQuery())]
 				: []),
-			...(params.room === crew['product-2'].room
+			...(params.room === 'product-2'
 				? [context.queryClient.ensureQueryData(painterStylesQuery())]
 				: []),
-			...roomMembers(params.room).map((agent) =>
-				context.queryClient.ensureQueryData(workspaceQuery(agent))
-			),
+			context.queryClient.ensureQueryData(workspaceQuery(params.room)),
 		]),
 	onEnter: ({ context, params }) =>
 		void markSeen(context.queryClient, placeOf(params.room), false),
@@ -79,7 +73,7 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 	const { data: crewRoom } = useSuspenseQuery(roomQuery())
 	const [newSince] = useState(thread.seenAt)
 	const details = useDetailsPanel()
-	const members = roomMembers(room)
+	const members = [room]
 	const working = members.filter((key) => isWorking(crewRoom.statuses[key]))
 	const runs = useRunParts(thread.messages, members)
 	const liveSteps = runs.live.reduce((sum, run) => sum + run.steps.length, 0)
@@ -90,13 +84,13 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 			<section className="@container flex min-w-0 flex-1 flex-col">
 				<header className="flex items-center gap-2 border-b px-4 py-3 @sm:gap-3">
 					<MobileSidebarButton />
-					<RoomAvatar room={room} />
+					<AgentAvatar agent={room} />
 					<div className="me-auto min-w-0">
 						<h1 className="truncate leading-tight font-semibold">
 							{roomNames[room]}
 						</h1>
 						<p className="text-muted-foreground truncate text-xs">
-							{members.map(displayName).join(' and ')}
+							{crew[room].title}
 						</p>
 					</div>
 					<Button
@@ -142,18 +136,16 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 }
 
 function EmptyThread({ room }: { room: RoomKey }) {
-	const principal = principalOf(room)
-	const associates = associatesOf(room)
 	return (
 		<div className="mx-auto max-w-md space-y-3 px-4 pt-[15dvh] text-center">
 			<div className="flex justify-center">
-				<RoomAvatar room={room} size="lg" />
+				<AgentAvatar agent={room} size="lg" />
 			</div>
-			<h2 className="text-xl font-semibold">The {roomNames[room]}</h2>
+			<h2 className="text-xl font-semibold">{roomNames[room]}</h2>
 			<p className="text-muted-foreground text-sm">
-				{crew[principal].active
-					? `${displayName(principal)} answers what you write here${associates.length ? `; write ${associates.map((key) => `@${handleOf(key)}`).join(' or ')} to ask ${associates.map(displayName).join(' or ')}` : ''}. Anything that needs you arrives here as a card.`
-					: `${displayName(principal)} has not started yet. What you write here waits until they do.`}
+				{crew[room].active
+					? `${displayName(room)} answers what you write here. Anything that needs you from them arrives here as a card.`
+					: `${displayName(room)} has not started yet. What you write here waits until they do.`}
 			</p>
 		</div>
 	)

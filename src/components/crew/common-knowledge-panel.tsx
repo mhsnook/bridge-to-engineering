@@ -12,7 +12,7 @@ import {
 import { EditableEntry } from './editable-entry'
 import { Section } from './workspace-parts'
 
-// The crew's charter, in the Common Room's details: the few things every
+// The crew's charter, in every shared room's details: the few things every
 // agent knows about the admin, such as their name and how to refer to them,
 // which each room's charter builds on. Only the admin writes here. The code
 // and the API still call it Common Knowledge; only what the admin sees says

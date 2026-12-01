@@ -5,12 +5,12 @@ import {
 } from '../../shared/crew'
 import { dayLabel } from './format'
 
-// The Common Room, which is not a room in `roomKeys`.
+// Any shared room, which is not a room in `roomKeys`.
 export const CREW = 'crew'
 export type DetailsRoom = RoomKey | typeof CREW
 
 // A room's details panel lists the Situation Report, which every agent
-// reads, and the room's own documents. The Common Room has no documents of
+// reads, and the room's own documents. A shared room has no documents of
 // its own, so it lists the Situation Report alone.
 const showsDocument = (room: DetailsRoom, document: DocumentSummaryType) =>
 	document.name === SITREP || document.room === room

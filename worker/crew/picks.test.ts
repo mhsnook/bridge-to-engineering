@@ -24,8 +24,8 @@ describe('paintingPickReports', () => {
 		error: null,
 	}
 
-	it('tells the agent where to look, and its room’s principal', () => {
-		const [painted, principal] = paintingPickReports({
+	it('tells the agent where to look', () => {
+		const [painted] = paintingPickReports({
 			agent: 'product-2',
 			title: 'The review screen',
 			painting,
@@ -37,9 +37,6 @@ describe('paintingPickReports', () => {
 		expect(painted.body).toContain(`${said}. It is image 41.`)
 		expect(painted.body).toContain('look_at_image')
 		expect(painted.body).toContain('Design document')
-		expect(principal.agent).toBe('product-1')
-		expect(principal.body).toContain(said)
-		expect(principal.body).toContain('propose_charter')
 	})
 
 	it('points at an SVG’s rendering', () => {
@@ -91,7 +88,7 @@ describe('pickReports', () => {
 			by: 'sam',
 		})
 		expect(principal.body).toContain(
-			"propose it for the Product room's charter with propose_charter"
+			'propose it for your charter with propose_charter'
 		)
 		expect(associate.body).not.toContain('propose_charter')
 	})
@@ -115,8 +112,8 @@ describe('sketchPickReports', () => {
 		frame: 'phone' as const,
 	}
 
-	it('tells the agent who drew it and its room’s principal', () => {
-		const [drew, principal] = sketchPickReports({
+	it('tells the agent who drew it', () => {
+		const [drew] = sketchPickReports({
 			agent: 'product-2',
 			title: 'The review screen',
 			sketch,
@@ -128,13 +125,10 @@ describe('sketchPickReports', () => {
 			agent: 'product-2',
 			body: `${said}. Its HTML is sketch 7.`,
 		})
-		expect(principal.agent).toBe('product-1')
-		expect(principal.body).toContain(said)
-		expect(principal.body).toContain('propose_charter')
 	})
 
-	it('names the flow step a picked version replaces, for both agents', () => {
-		const [drew, principal] = sketchPickReports({
+	it('names the flow step a picked version replaces', () => {
+		const [drew] = sketchPickReports({
 			agent: 'product-2',
 			title: 'Step 3, calmer',
 			sketch,
@@ -146,7 +140,6 @@ describe('sketchPickReports', () => {
 		expect(drew.body).toBe(
 			`${said}. Step 3 is now sketch 7; use that id in the flow's document.`
 		)
-		expect(principal.body).toContain(said)
 	})
 
 	it('says the step keeps its picture when that was the one picked', () => {

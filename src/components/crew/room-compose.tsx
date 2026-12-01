@@ -14,6 +14,7 @@ import {
 	fixedRouting,
 	mentionsEveryone,
 	type RoutingType,
+	type SharedPlaceType,
 } from '../../../shared/crew'
 import { usePostToRoom } from '@/lib/crew'
 import { VoiceControls } from './voice-controls'
@@ -23,11 +24,17 @@ import { RoutingMenu, routingNote } from './routing-menu'
 // While the admin types, the chip shows only what is certain: "..." stacks
 // and an @mention routes. Otherwise CLEF decides when the message is sent,
 // unless the admin picks a place from the chip first.
-export function RoomCompose({ myAuthor }: { myAuthor: string }) {
+export function RoomCompose({
+	place,
+	myAuthor,
+}: {
+	place: SharedPlaceType
+	myAuthor: string
+}) {
 	const [draft, setDraft] = useState('')
 	// The admin's own choice from the chip, which CLEF learns from.
 	const [override, setOverride] = useState<RoutingType | null>(null)
-	const post = usePostToRoom(myAuthor)
+	const post = usePostToRoom(place, myAuthor)
 	const draftImages = useDraftImages()
 
 	const text = draft.trim()

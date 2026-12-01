@@ -1,18 +1,17 @@
 import { defineTool, type ToolStep } from '@flue/runtime'
 import * as v from 'valibot'
 import {
-	crew,
 	crewKeys,
 	displayName,
 	documentHref,
 	resolveHandle,
-	principalOf,
 	handleOf,
 	placeOf,
-	COMMON_ROOM,
+	isSharedPlace,
+	projectOfPlace,
+	projectPlace,
+	READY_ROOM,
 	roomKeys,
-	roommatesOf,
-	roomNames,
 	roomOf,
 	type ActionType,
 	type CardType,
@@ -55,7 +54,28 @@ const defaultActions: Record<
 	],
 }
 
-// The tools every crew member has: talking in the Common Room and in its
+const SharedRoom = v.pipe(v.string(), v.trim(), v.maxLength(40))
+
+// "ready", or a project's key, as an agent names a shared room. A project
+// that is gone has no room to post in.
+async function sharedPlace(room: string) {
+	if (room === READY_ROOM) return READY_ROOM
+	const place = projectPlace(room)
+	const rooms = await (await roomFor()).sharedRooms()
+	if (
+		!isSharedPlace(place) ||
+		!rooms.some((shared) => shared.place === place)
+	) {
+		throw new Error(
+			`No shared room "${room}". Give "ready" or a project's key: ${rooms
+				.flatMap((shared) => projectOfPlace(shared.place) ?? [])
+				.join(', ')}.`
+		)
+	}
+	return place
+}
+
+// The tools every crew member has: talking in the shared rooms and in its
 // own room, bringing the admin cards, side-threads, and keeping its
 // workspace. In a side-thread's own run (`thread`), reply_in_thread answers
 // that thread, and pass_note is left out.
@@ -67,8 +87,6 @@ export function crewTools(
 	const name = displayName(agent)
 	const ownRoom = roomOf(agent)
 	const place = placeOf(ownRoom)
-	const room = roomNames[ownRoom]
-	const roommates = roommatesOf(agent)
 
 	// Writes a message, then wakes whoever it reaches, as durable steps, so a
 	// retried run neither posts twice nor wakes twice. A refusal is thrown to
@@ -91,7 +109,6 @@ export function crewTools(
 			body: string
 			card: CardType | null
 			place: PlaceType
-			otherView?: boolean
 		}
 	) {
 		const { message, wake: wakes } = await writeAndWake(
@@ -106,10 +123,11 @@ export function crewTools(
 	}
 
 	const postToCrew = defineTool({
-		name: 'post_to_common_room',
+		name: 'post_to_shared_room',
 		description:
-			'Post a message in the Common Room, where the admin and the other agents read it. Write @Name to address a crew member. Add `options` (2 or 3 short button labels, such as "Hide it" and "Show me") only when you need the admin to choose; their answer comes back to you.',
+			'Post a message in a shared room, where the admin and the other agents read it: `room` is "ready" for the Ready Room, or a project\'s key for that project\'s room. Answer a <shared-room-message> with its own `room`. Write @Name to address a crew member. Add `options` (2 or 3 short button labels, such as "Hide it" and "Show me") only when you need the admin to choose; their answer comes back to you.',
 		input: v.object({
+			room: SharedRoom,
 			body: Text,
 			options: v.optional(Options),
 		}),
@@ -127,35 +145,28 @@ export function crewTools(
 				output: await postAndWake(step, {
 					body: data.body,
 					card,
-					place: COMMON_ROOM,
+					place: await sharedPlace(data.room),
 				}),
 			}
 		},
 	})
 
-	const associate = crew[agent].role === 'associate'
-	const principal = displayName(principalOf(ownRoom))
 	const postToRoom = defineTool({
 		name: 'post_to_room',
-		description: `Post a message in the ${room}, where the admin talks with you${roommates.length ? ` and ${roommates.map(displayName).join(' and ')}` : ''}. Answer a <room-message> here.${roommates.length ? ` Write ${roommates.map((key) => `@${handleOf(key)}`).join(' or ')} to hand ${roommates.length === 1 ? 'them' : 'one of them'} the floor.` : ''}${associate ? ` Set otherView when ${principal} asked you in, and your answer differs from theirs: the app shows yours beside the message that asked you, and the admin goes with one of the two.` : ''}`,
-		// The room ignores otherView from a principal.
-		input: v.object({ body: Text, otherView: v.optional(v.boolean()) }),
+		description:
+			'Post a message in your own room, where the admin talks with you alone. Answer a <room-message> here.',
+		input: v.object({ body: Text }),
 		durable: true,
 		async run({ data, step }) {
 			return {
-				output: await postAndWake(step, {
-					body: data.body,
-					card: null,
-					place,
-					otherView: data.otherView,
-				}),
+				output: await postAndWake(step, { body: data.body, card: null, place }),
 			}
 		},
 	})
 
 	const proposeCharter = defineTool({
 		name: 'propose_charter',
-		description: `Propose an entry for the ${room}'s charter, its memory of the admin. A principle is about their philosophy, strategy or taste; a lesson is how they decide in a kind of situation ("When X, they prefer Y, because Z"). It counts only after they keep it, so never act on a proposal as if it were kept.`,
+		description: `Propose an entry for your own room's charter, its memory of the admin. A principle is about their philosophy, strategy or taste; a lesson is how they decide in a kind of situation ("When X, they prefer Y, because Z"). It counts only after they keep it, so never act on a proposal as if it were kept.`,
 		input: v.object({
 			kind: v.picklist(['principle', 'lesson']),
 			text: v.pipe(Text, v.maxLength(300)),
@@ -172,7 +183,7 @@ export function crewTools(
 
 	const bringToAdmin = defineTool({
 		name: 'bring_to_admin',
-		description: `Bring the admin a card in the ${room}: the short list they read instead of the whole Common Room. Kinds:
+		description: `Bring the admin a card in your own room: the short list they read instead of every shared room. Kinds:
 - decide: you need their call, and the matter is on hold until they answer. Give 2 or 3 short options, or leave them out for Yes and No.
 - confirm: you already acted in their stead, and ask whether that was right. Only for reversible actions that a kept charter entry or an earlier answer of theirs clearly covers.
 - know: worth knowing, nothing to answer. One or two sentences.
@@ -204,7 +215,7 @@ Their answer comes back to you.`,
 
 	const proposeChange = defineTool({
 		name: 'propose_change',
-		description: `Propose a change to your plan. The admin gets a "Change to the plan" card in the ${room} with Do it and Not yet. Do it saves the decision to your memory and adds the title as a to-do; Not yet saves that to your memory. Either way the answer comes back to you.`,
+		description: `Propose a change to your plan. The admin gets a "Change to the plan" card in your own room with Do it and Not yet. Do it saves the decision to your memory and adds the title as a to-do; Not yet saves that to your memory. Either way the answer comes back to you.`,
 		input: v.object({
 			title: v.pipe(Text, v.maxLength(120)),
 			why: v.pipe(Text, v.maxLength(600)),
@@ -235,13 +246,16 @@ Their answer comes back to you.`,
 	const readRoom = defineTool({
 		name: 'read_room',
 		description:
-			'Read the latest messages in the Common Room, oldest first, when the room context you were given is not enough.',
+			'Read the latest messages in a shared room, oldest first, when the room context you were given is not enough: `room` is "ready" for the Ready Room, or a project\'s key.',
 		input: v.object({
+			room: SharedRoom,
 			limit: v.optional(v.pipe(Id, v.minValue(1), v.maxValue(100)), 40),
 		}),
 		annotations: { readOnlyHint: true },
 		async run({ data }) {
-			return await (await roomFor()).recentRoom(data.limit)
+			return await (
+				await roomFor()
+			).recentRoom(await sharedPlace(data.room), data.limit)
 		},
 	})
 
@@ -279,7 +293,7 @@ Their answer comes back to you.`,
 
 	const readDocument = defineTool({
 		name: 'read_document',
-		description: `Read a room's document: its current Markdown, its revision, and the \`link\` target to write about it with. Leave out \`room\` for the ${room}'s own documents, which your <crew-context> lists.`,
+		description: `Read a room's document: its current Markdown, its revision, and the \`link\` target to write about it with. Leave out \`room\` for your own room's own documents, which your <crew-context> lists.`,
 		input: v.object({
 			name: v.pipe(Text, v.maxLength(80)),
 			room: v.optional(v.picklist(roomKeys)),
@@ -307,7 +321,7 @@ Their answer comes back to you.`,
 
 	const writeDocument = defineTool({
 		name: 'write_document',
-		description: `Save a new revision of one of the ${room}'s documents, or start a new one. \`markdown\` is the whole document, not a change to it. \`baseRevision\` is the revision you read and changed, or 0 for a document nobody has written. If someone saved a newer revision since you read it, nothing is saved: read it again, put your change into the current text, and save from the new revision. \`summary\` is one line on what changed, shown in the document's history.`,
+		description: `Save a new revision of one of your own room's documents, or start a new one. \`markdown\` is the whole document, not a change to it. \`baseRevision\` is the revision you read and changed, or 0 for a document nobody has written. If someone saved a newer revision since you read it, nothing is saved: read it again, put your change into the current text, and save from the new revision. \`summary\` is one line on what changed, shown in the document's history.`,
 		input: v.object({
 			name: v.pipe(Text, v.maxLength(80)),
 			markdown: Text,

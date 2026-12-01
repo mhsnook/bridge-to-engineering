@@ -13,9 +13,9 @@ import {
 } from '@/lib/stats'
 import { formatChange, formatCount } from '@/lib/format'
 import { DailyBarChart } from '@/components/daily-bar-chart'
-import { displayName, principalOf } from '../../../shared/crew'
+import { displayName } from '../../../shared/crew'
 
-// Sunlo's numbers, in the Common Room's details: the app's activity over the
+// Sunlo's numbers, in every shared room's details: the app's activity over the
 // chosen range, read by SQL in the Worker. The only details section built in
 // code rather than written by an agent.
 export function OverviewSection() {
@@ -53,8 +53,8 @@ export function OverviewSection() {
 					<Activity className="size-4" /> No health checks yet
 				</p>
 				<p className="text-muted-foreground mt-1 text-xs">
-					{displayName(principalOf('product'))} will report on the app, auth,
-					the database and search after each deploy, once it runs health checks.
+					{displayName('product-1')} will report on the app, auth, the database
+					and search after each deploy, once it runs health checks.
 				</p>
 			</section>
 			{overview.data ? (

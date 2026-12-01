@@ -2,15 +2,14 @@ import {
 	crew,
 	displayName,
 	everyoneTo,
-	principalOf,
 	resolveHandle,
 	type CrewKey,
 	type RoutingType,
 } from '../../shared/crew'
 
 // Who CLEF names when more than one agent could answer, or it cannot tell:
-// the Command room's principal, who passes it on.
-const fallback = principalOf('command')
+// the first officer, who passes it on.
+const fallback: CrewKey = 'command-1'
 
 export type ClefExample = {
 	text: string

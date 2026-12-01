@@ -5,6 +5,12 @@ these yet: the Worker's tests call functions. The ids are here so a browser
 test can be written without first instrumenting the page. Register a new id
 here.
 
+## Shared rooms
+
+| ID                  | What it marks                                                |
+| ------------------- | ------------------------------------------------------------ |
+| `shared-room-empty` | The text a shared room shows before anyone has written in it |
+
 ## Projects at `/projects`
 
 | ID                                | What it marks                                       |
@@ -34,11 +40,11 @@ here.
 | `admin-feedback-triage-button`          | "Triage now": starts a triage run                               |
 | `admin-feedback-empty`                  | Shown when the list is empty                                    |
 
-## The Common Room at `/`, and each subject's room at `/room/<room>`
+## The shared room at `/`, and each subject's room at `/room/<room>`
 
 | Selector                                                                                                             | Purpose                                                                                                         |
 | -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `crew-sidebar-item` + `data-key=<crew\|room>`                                                                        | Sidebar link to the Common Room or a subject's room                                                             |
+| `crew-sidebar-item` + `data-key=<place\|room>`                                                                       | Sidebar link to the shared room or a subject's room                                                             |
 | `crew-sidebar-unread`, `crew-sidebar-cards`                                                                          | A sidebar item's unread count, and its count of cards that wait on you                                          |
 | `crew-message-group` + `data-key=<message id>`                                                                       | Consecutive messages from one author                                                                            |
 | `crew-message` + `data-key=<message id>` (`data-pending` until the server has it)                                    | One message in the room                                                                                         |
@@ -100,10 +106,10 @@ here.
 | `crew-routing-option` + `data-key=<kind><agents>`                                                                    | One choice in a routing menu, e.g. `routeproduct-1`, `room`, `stack`                                            |
 | `crew-routing-everyone-option` + `data-key=<agent>`                                                                  | One agent's check in the menu of a message to everyone                                                          |
 | `crew-routing-correct`                                                                                               | The routing note under your own message; opens the menu to correct it                                           |
-| `details-button`, `details-panel` + `data-key=<room\|crew>`                                                          | The Details toggle in a room header, and its panel; `crew` is the Common Room                                   |
+| `details-button`, `details-panel` + `data-key=<room\|crew>`                                                          | The Details toggle in a room header, and its panel; `crew` is the shared room                                   |
 | `details-section` + `data-key=<documents\|charter\|weekly\|overview\|github\|painter-styles\|agent key>`             | One section of the details; on a phone, one fold of the accordion                                               |
 | `github-log`, `github-item` + `data-key=<number>`                                                                    | What is open on GitHub, in the Product room's details, and one issue or pull request                            |
-| `crew-overview`                                                                                                      | The Overview section, in the Common Room's details                                                              |
+| `crew-overview`                                                                                                      | The Overview section, in the shared room's details                                                              |
 | `room-document` + `data-key=<name>`                                                                                  | A document in the details; a link that opens it                                                                 |
 | `crew-document-link` + `data-key=<name>`                                                                             | A `doc:` link an agent wrote in a message or a document                                                         |
 | `crew-document-card` + `data-key=<name>`                                                                             | The card a `doc:` link shows on hover: the document's current name, room and revision                           |

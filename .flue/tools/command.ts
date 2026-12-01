@@ -4,18 +4,19 @@ import {
 	crewKeys,
 	displayName,
 	handleOf,
+	placeOf,
 	resolveHandle,
 } from '../../shared/crew'
 import type { RunKey } from '../../worker/crew/runs'
 import { requestReport, roomFor, wake } from '../crew'
 import { assertBlocks, Text } from './posting'
 
-// The weekly cycle, which the Command room's principal runs.
+// The weekly cycle, which the first officer runs.
 export function firstOfficerTools() {
 	const writeBrief = defineTool({
 		name: 'write_brief',
 		description:
-			"Post this week's brief in the Command room. Markdown: what happened, what is open with the admin, what you propose to change, and the agenda for the weekly meeting.",
+			"Post this week's brief in your own room. Markdown: what happened, what is open with the admin, what you propose to change, and the agenda for the weekly meeting.",
 		input: v.object({
 			title: v.pipe(Text, v.maxLength(140)),
 			body: v.pipe(Text, v.maxLength(12000)),
@@ -33,7 +34,7 @@ export function firstOfficerTools() {
 	const startMeeting = defineTool({
 		name: 'start_meeting',
 		description:
-			'Mark the weekly meeting as started, when the admin asks for it anywhere but the "Start the weekly meeting" button. Then open the meeting in the Command room with post_to_room.',
+			'Mark the weekly meeting as started, when the admin asks for it anywhere but the "Start the weekly meeting" button. Then open the meeting in your own room with post_to_room.',
 		input: v.object({}),
 		async run() {
 			const start = await (await roomFor()).recordMeetingStart()
@@ -42,15 +43,15 @@ export function firstOfficerTools() {
 			}
 			if (start.needsReport) await requestReport()
 			return start.needsReport
-				? `The meeting is marked as started, and ${displayName('command-2')} is writing the pre-meeting report. Open the meeting in the Command room.`
-				: 'The meeting is marked as started. Open it in the Command room.'
+				? `The meeting is marked as started, and ${displayName('command-2')} is writing the pre-meeting report. Open the meeting in your own room.`
+				: 'The meeting is marked as started. Open it in your own room.'
 		},
 	})
 
 	const closeMeeting = defineTool({
 		name: 'close_meeting',
 		description:
-			'End the weekly meeting with the admin, once they say it is done. Posts the minutes in the Common Room, then one message to each crew member you name, with their directive: the priority in a sentence, and any suggested edits as a short list, each marked as a command or a suggestion.',
+			'End the weekly meeting with the admin, once they say it is done. Posts the minutes in the Ready Room, then one message to each crew member you name, with their directive: the priority in a sentence, and any suggested edits as a short list, each marked as a command or a suggestion.',
 		input: v.object({
 			minutes: v.pipe(Text, v.maxLength(6000)),
 			directives: v.optional(
@@ -79,7 +80,7 @@ export function firstOfficerTools() {
 			await step.do('wake', () =>
 				wake(wakes, displayName('command-1')).then(() => true)
 			)
-			return 'The meeting is closed, and the minutes and directives are in the Common Room.'
+			return 'The meeting is closed, and the minutes and directives are in the Ready Room.'
 		},
 	})
 
@@ -114,7 +115,7 @@ export function scienceOfficerTools(thread: RunKey) {
 	const fileReport = defineTool({
 		name: 'file_report',
 		description:
-			"File the pre-meeting report for this week's meeting: the numbers behind each item on the brief's agenda, with charts or tables where they help, and the caveats. It shows in the Command room folded, with its title and opening lines, so lead with the finding. Use this whenever the admin asks for a pre-meeting briefing too, so the meeting does not ask for a second one.",
+			"File the pre-meeting report for this week's meeting: the numbers behind each item on the brief's agenda, with charts or tables where they help, and the caveats. It shows in the first officer's room folded, with its title and opening lines, so lead with the finding. Use this whenever the admin asks for a pre-meeting briefing too, so the meeting does not ask for a second one.",
 		input: v.object({
 			title: v.pipe(Text, v.maxLength(140)),
 			body: v.pipe(Text, v.maxLength(12000)),
@@ -133,7 +134,7 @@ export function scienceOfficerTools(thread: RunKey) {
 							agent: 'command-1',
 							body: `${displayName('command-2')} filed the pre-meeting report: "${data.title}". Read it in the thread and comment on what it means for the agenda.`,
 							messageId,
-							place: 'room:command',
+							place: placeOf('command-1'),
 						},
 					],
 					displayName('command-2')

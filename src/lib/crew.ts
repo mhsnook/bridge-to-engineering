@@ -8,21 +8,19 @@ import {
 	type QueryClient,
 } from '@tanstack/react-query'
 import {
-	Compass,
 	Cpu,
-	GraduationCap,
 	Languages,
-	Library,
 	Martini,
 	Palette,
-	Rocket,
 	Star,
 	Wrench,
 	type LucideIcon,
 } from 'lucide-react'
 import {
 	CharterEntrySchema,
-	COMMON_ROOM,
+	isSharedPlace,
+	READY_ROOM,
+	type SharedPlaceType,
 	CommandSchema,
 	CommonKnowledgeSchema,
 	CrewMessageSchema,
@@ -67,24 +65,22 @@ export const crewIcons: Record<CrewKey, LucideIcon> = {
 	'learnership-1': Martini,
 }
 
-export const roomIcons: Record<RoomKey, LucideIcon> = {
-	command: Rocket,
-	product: Compass,
-	library: Library,
-	learnership: GraduationCap,
-}
-
 // The route adds the repository GitHub's log follows, which a "#854" links
 // into.
 const RoomResponseSchema = RoomSnapshotSchema.extend({
 	githubRepo: z.string().nullable(),
 })
+type RoomResponseType = z.infer<typeof RoomResponseSchema>
 
-export const roomQuery = () =>
+// Every shared room's snapshot carries the room's synced state, so a caller
+// that only wants the state takes the Ready Room's.
+export const roomQuery = (place: SharedPlaceType = READY_ROOM) =>
 	queryOptions({
-		queryKey: ['crew', 'room'],
+		queryKey: ['crew', 'room', place],
 		queryFn: async () =>
-			RoomResponseSchema.parse(await adminFetch('crew/room')),
+			RoomResponseSchema.parse(
+				await adminFetch(`crew/room?place=${encodeURIComponent(place)}`)
+			),
 		// The live socket keeps this current.
 		staleTime: Infinity,
 	})
@@ -121,7 +117,7 @@ export const threadQuery = (room: RoomKey) =>
 		staleTime: Infinity,
 	})
 
-// The Command room's weekly meeting. The live socket keeps it current.
+// The weekly meeting. The live socket keeps it current.
 export const commandQuery = () =>
 	queryOptions({
 		queryKey: ['crew', 'command'],
@@ -585,9 +581,9 @@ function updateTimeline(
 		queryClient.setQueryData(threadQuery(room).queryKey, (thread) =>
 			thread ? { ...thread, ...change(thread) } : thread
 		)
-	} else {
-		queryClient.setQueryData(roomQuery().queryKey, (common) =>
-			common ? { ...common, ...change(common) } : common
+	} else if (isSharedPlace(place)) {
+		queryClient.setQueryData(roomQuery(place).queryKey, (shared) =>
+			shared ? { ...shared, ...change(shared) } : shared
 		)
 	}
 }
@@ -690,7 +686,7 @@ const postHandlers = <TInput>(
 
 // `myAuthor` is the admin's own author key, so the timeline draws the
 // pending message as theirs.
-export function usePostToRoom(myAuthor: string) {
+export function usePostToRoom(place: SharedPlaceType, myAuthor: string) {
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: async (input: {
@@ -702,14 +698,14 @@ export function usePostToRoom(myAuthor: string) {
 				CrewMessageSchema.parse(
 					await adminFetch('crew/messages', {
 						method: 'POST',
-						json: { body: input.body, images, routing: input.routing },
+						json: { place, body: input.body, images, routing: input.routing },
 					})
 				)
 			),
 		...postHandlers(queryClient, (input) =>
 			pendingMessage(
 				myAuthor,
-				COMMON_ROOM,
+				place,
 				input.body,
 				pendingImages(queryClient, input.images)
 			)
@@ -867,7 +863,7 @@ export function useCrewLive() {
 			// snapshot.
 			if (opened.current) {
 				for (const queryKey of [
-					roomQuery().queryKey,
+					['crew', 'room'],
 					['crew', 'thread'],
 					commandQuery().queryKey,
 					['crew', 'charter'],
@@ -884,8 +880,9 @@ export function useCrewLive() {
 			opened.current = true
 		},
 		onStateUpdate: (state) => {
-			queryClient.setQueryData(roomQuery().queryKey, (room) =>
-				room ? { ...room, ...state } : room
+			queryClient.setQueriesData<RoomResponseType>(
+				{ queryKey: ['crew', 'room'] },
+				(room) => (room ? { ...room, ...state } : room)
 			)
 		},
 		onMessage: ({ data }: MessageEvent) => {

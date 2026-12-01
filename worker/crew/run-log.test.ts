@@ -110,7 +110,7 @@ describe('RunLog', () => {
 		})
 		expect(run(main('m'))).toMatchObject({ outcome: 'working' })
 
-		post('answer', 'room:command')
+		post('answer', 'room:command-1')
 		log.settle(main('m'), 'done', null)
 		expect(run(main('m'))).toMatchObject({
 			outcome: 'done',
@@ -119,11 +119,11 @@ describe('RunLog', () => {
 	})
 
 	it('attaches a main run to its own message, not one from before it began', () => {
-		post('earlier', 'room')
+		post('earlier', 'ready')
 		log.start(main('m'), tick())
 		log.step(main('m'), toolStart('m-1'))
-		post('answer', 'room')
-		post('receipt', 'room', 1)
+		post('answer', 'ready')
+		post('receipt', 'ready', 1)
 		log.settle(main('m'), 'done', null)
 		expect(run(main('m'))?.messageId).toBe('answer')
 	})
@@ -131,7 +131,7 @@ describe('RunLog', () => {
 	it('falls back to the receipt, then to the trigger the run noted', () => {
 		log.start(main('a'), tick())
 		log.step(main('a'), toolStart('a-1'))
-		post('receipt', 'room', 1)
+		post('receipt', 'ready', 1)
 		log.noteTrigger('command-2', 'woke-a')
 		log.settle(main('a'), 'done', null)
 		expect(run(main('a'))?.messageId).toBe('receipt')
@@ -188,7 +188,7 @@ describe('RunLog', () => {
 		})
 		expect(pushed.map((r) => r.outcome)).toEqual(['failed'])
 
-		post('answer', 'room')
+		post('answer', 'ready')
 		log.step(main('next'), toolStart('next-1'))
 		log.settle(main('next'), 'done', null)
 		expect(run(main('next'))).toMatchObject({

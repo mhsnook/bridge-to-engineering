@@ -7,9 +7,7 @@ import {
 	isFlow,
 	meetingDue,
 	roomOfPlace,
-	principalOf,
 	placeOf,
-	roomNames,
 	roomOf,
 	type AdminChangeType,
 	type CharacterType,
@@ -111,12 +109,16 @@ export type BriefingInput = {
 	}
 	// The agent's own room's charter.
 	charter: Array<CharterEntryType>
-	// For the Command room's members only.
+	// For the first officer and the science officer only.
 	command: {
 		weekly: WeeklyType
 		meetingStartedAt: string | null
 	} | null
-	unread: { common: UnreadTimeline; own: UnreadTimeline }
+	// Every shared room, then the agent's own room.
+	unread: {
+		shared: Array<{ name: string; timeline: UnreadTimeline }>
+		own: UnreadTimeline
+	}
 }
 
 type Sitrep = Pick<DocumentSummaryType, 'id' | 'revision' | 'byName' | 'at'> & {
@@ -137,7 +139,7 @@ const adminChangesText = (changes: Array<AdminChangeType>) =>
 
 // The <crew-context> every run starts with.
 export function briefingText(input: BriefingInput) {
-	const room = roomNames[roomOf(input.agent)]
+	const room = 'your own room'
 	const sections = [
 		characterText(input.workspace.character),
 		`It is now ${stamp(input.now)}.`,
@@ -155,8 +157,8 @@ export function briefingText(input: BriefingInput) {
 		documentsText(room, input.documents),
 		cardsText(room, input.cards),
 		workspaceText(input.workspace),
-		unreadText('The Common Room', input.unread.common),
-		unreadText(`The ${room}`, input.unread.own)
+		...input.unread.shared.map((room) => unreadText(room.name, room.timeline)),
+		unreadText('Your own room', input.unread.own)
 	)
 	return sections.join('\n\n')
 }
@@ -184,11 +186,11 @@ export function threadBriefingText(input: ThreadBriefingInput) {
 		characterText(input.workspace.character),
 		`It is now ${stamp(input.now)}.`,
 		...adminChangesText(input.adminChanges),
-		`## You are in a side-thread\n\n${root.authorName} asked you for a favour in a side-thread in the ${room ? roomNames[room] : 'Common Room'}. You see only this thread, not the rest of any room's timeline.`,
+		`## You are in a side-thread\n\n${root.authorName} asked you for a favour in a side-thread in ${room ? `${displayName(room)}'s room` : 'a shared room'}. You see only this thread, not the rest of any room's timeline.`,
 		commonKnowledgeText(input.commonKnowledge),
 		projectsText(input.projects),
 		sitrepText(input.sitrep),
-		charterText(roomNames[roomOf(input.agent)], input.charter),
+		charterText('your own room', input.charter),
 		workspaceText(input.workspace),
 		`## The side-thread\n\n${timelineText([root, ...replies])}`,
 	].join('\n\n')
@@ -314,7 +316,7 @@ export function documentsText(
 			: 'not written yet'
 		return `- ${doc.name} (${documentHref(doc.id)}): ${written}`
 	})
-	return [`## The ${room}'s documents`, lines.join('\n') || '(none yet)'].join(
+	return [`## Documents in ${room}`, lines.join('\n') || '(none yet)'].join(
 		'\n\n'
 	)
 }
@@ -340,7 +342,7 @@ function cardsText(room: string, cards: BriefingInput['cards']) {
 		)
 		.join('\n')
 	return [
-		`## Cards in the ${room}`,
+		`## Cards in ${room}`,
 		`Waiting on the admin:\n${waiting || '(none)'}`,
 		`Recently answered:\n${answered || '(none)'}`,
 	].join('\n\n')
@@ -354,22 +356,22 @@ function charterText(room: string, charter: Array<CharterEntryType>) {
 			.map((entry) => `- [${entry.kind} ${entry.id}] ${entry.text}`)
 			.join('\n')
 	return [
-		`## The charter: what the admin has told the ${room} about themselves`,
+		`## The charter of ${room}: what the admin has told you about themselves`,
 		entries('kept') || '(nothing kept yet)',
 		'Proposed, waiting for the admin:',
 		entries('proposed') || '(none)',
 	].join('\n\n')
 }
 
-// The weekly cycle, which the Command room runs.
+// The weekly cycle, which the first officer runs.
 function commandText(
 	command: NonNullable<BriefingInput['command']>,
 	now: string
 ) {
 	const { weekly, meetingStartedAt } = command
-	const firstOfficer = displayName(principalOf('command'))
+	const firstOfficer = displayName('command-1')
 	const meeting = meetingStartedAt
-		? `The weekly meeting is in progress in the Command room: the admin started it at ${stamp(meetingStartedAt)}. Go through the agenda one item at a time, and call close_meeting with the minutes when it is done.`
+		? `The weekly meeting is in progress in your own room: the admin started it at ${stamp(meetingStartedAt)}. Go through the agenda one item at a time, and call close_meeting with the minutes when it is done.`
 		: meetingDue(weekly)
 			? `The weekly meeting is due: ${firstOfficer} wrote the brief at ${stamp(weekly.briefAt ?? now)}, and the admin has not met with ${firstOfficer} since. It comes before anything else. Something truly critical becomes item 1 of the meeting; it does not replace the meeting.`
 			: `The last weekly meeting was ${weekly.meetingAt ? stamp(weekly.meetingAt) : 'never'}.`
@@ -406,6 +408,6 @@ function workspaceText(workspace: WorkspaceType) {
 		`To-do:\n${todos || '(none)'}`,
 		`Memory:\n${memory || '(none)'}`,
 		`Open with the admin:\n${open || '(none)'}`,
-		`Your Common Room questions still waiting for an answer:\n${waiting || '(none)'}`,
+		`Your questions in the shared rooms still waiting for an answer:\n${waiting || '(none)'}`,
 	].join('\n\n')
 }

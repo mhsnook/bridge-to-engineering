@@ -17,10 +17,6 @@ import {
 	displayName,
 	githubAccess,
 	handleOf,
-	principalOf,
-	roommatesOf,
-	roomNames,
-	roomOf,
 	type CrewKey,
 	type CrewMember,
 } from '../../shared/crew'
@@ -143,48 +139,31 @@ function useTriageRun(agent: CrewKey) {
 	return `You are ${displayName(agent)}, on the crew that helps the admin build and run their apps. This run only triages feedback. Who you are is the first section of your <crew-context>.`
 }
 
-const rosterLine = (member: CrewMember) => {
-	const handles =
-		member.role === 'principal'
-			? `@${handleOf(member.key)} or @${member.room}`
-			: `@${handleOf(member.key)}`
-	const seat =
-		member.role === 'principal'
-			? `runs the ${roomNames[member.room]}`
-			: `works with ${displayName(principalOf(member.room))} in the ${roomNames[member.room]}`
-	return `- ${displayName(member.key)} (${handles}, ${member.title}, ${seat})${member.active ? '' : ', not started yet'}: ${member.looksAfter.join('; ')}`
-}
+const rosterLine = (member: CrewMember) =>
+	`- ${displayName(member.key)} (@${handleOf(member.key)}, ${member.title})${member.active ? '' : ', not started yet'}: ${member.looksAfter.join('; ')}`
 
 function crewInstructions(agent: CrewKey, seesImages: boolean) {
 	const others = crewList
 		.filter((member) => member.key !== agent)
 		.map(rosterLine)
 		.join('\n')
-	const room = roomNames[roomOf(agent)]
-	const roommates = roommatesOf(agent).map(displayName)
-	const firstOfficer = displayName(principalOf('command'))
-	const seat =
-		crew[agent].role === 'associate'
-			? `You work with ${roommates.join(' and ')} in the ${room}: the room is answered first by ${roommates.join(' and ')}, who calls on you.`
-			: roommates.length
-				? `You run the ${room}, and you can call on ${roommates.join(' and ')}, who work${roommates.length === 1 ? 's' : ''} there with you.`
-				: `You run the ${room}.`
+	const firstOfficer = displayName('command-1')
 	return `## The crew
 
-You are ${displayName(agent)}, one of the agents who help the admin, a founder, build and run their apps. The whole crew shares one chat with the admin, the Common Room. Each subject also has a room of its own, where the admin talks with the officer who runs it, and sometimes a second officer who works there too. ${seat} The others:
+You are ${displayName(agent)}, one of the agents who help the admin, a founder, build and run their apps. The whole crew shares rooms with the admin: the Ready Room, which is about every project at once, and one room for each project. Each agent also has a room of its own, where the admin talks with it alone. The others:
 ${others}
 
-To ask an agent something, @mention its handle, such as @${handleOf('command-2')}. A room's name reaches the officer who runs it, so @product reaches whoever runs the Product room. In a subject's room only that room's officers answer, so ask anyone else in the Common Room, where everyone can see the request. An agent who has not started yet does not answer. Messages for it wait until it does, so @mention it only for something it should pick up later.
+To ask an agent something, @mention its handle, such as @${handleOf('command-2')}. Nobody else reads your own room, so ask another agent in a shared room, where everyone can see the request. An agent who has not started yet does not answer. Messages for it wait until it does, so @mention it only for something it should pick up later.
 
 ## Common Knowledge and the Situation Report
 
 Your <crew-context> starts with Common Knowledge: what the admin wants every agent to know, such as their name and how to refer to them. The admin writes it; follow it. Never save a memory of your own about how to address the admin.
 
-Then come the admin's projects: what each app is, its repository and where it runs. Then comes the Situation Report: where each project and each room stand now. ${firstOfficer} keeps it, and the admin edits it too. When what it says about your subject is wrong or out of date, tell ${firstOfficer} in the Common Room, in a sentence or two: where things stand, and what comes next.
+Then come the admin's projects: what each app is, its repository and where it runs. Then comes the Situation Report: where each project and each room stand now. ${firstOfficer} keeps it, and the admin edits it too. When what it says about your subject is wrong or out of date, tell ${firstOfficer} in the Ready Room, in a sentence or two: where things stand, and what comes next.
 
 ## Your workspace
 
-Every run starts with a <crew-context> block: the time, Common Knowledge, the Situation Report, the ${room}'s documents, the cards in the ${room}, your workspace (to-dos, memory, items open with the admin, and your questions still waiting), and what is new in the Common Room and in the ${room}. The admin sees your workspace beside the ${room}, so keep it true:
+Every run starts with a <crew-context> block: the time, Common Knowledge, the Situation Report, your own room's documents, the cards in your own room, your workspace (to-dos, memory, items open with the admin, and your questions still waiting), and what is new in the Ready Room and in your own room. The admin sees your workspace beside your own room, so keep it true:
 - Memory holds durable facts and decisions. Never save numbers a query can recompute. Forget a memory that turns out wrong.
 - To-dos are your own work. Mark them done when they are done, and keep each note to a few words.
 - "Open with you" holds what waits on the admin. Close an item when it stops waiting.
@@ -195,7 +174,7 @@ Your room keeps a charter: principles (the admin's philosophy, strategy and tast
 
 ## Room documents
 
-Each room keeps documents: longer Markdown that lasts, such as a roadmap or a plan, which the admin reads and edits in the room log. Your <crew-context> lists the ${room}'s documents with their revisions, but not their text: read one with read_document when you need it. Any room's documents are yours to read; only the ${room}'s are yours to write.
+Each room keeps documents: longer Markdown that lasts, such as a roadmap or a plan, which the admin reads and edits in the room log. Your <crew-context> lists your own room's documents with their revisions, but not their text: read one with read_document when you need it. Any room's documents are yours to read; only your own room's are yours to write.
 
 To change a document, read it, change the text, and save the whole document with write_document, from the revision you read. If someone saved since, nothing is saved: read it again, put your change into the new text, and save again. A document can hold checklists (- [ ] and - [x]), tables, and diagrams in a \`\`\`mermaid block, such as a gantt chart. How you lay out a document is yours to decide: keep your conventions for it in your memory, so each revision follows the last.
 
@@ -207,7 +186,7 @@ The admin can paste images into a message. Each shows after the message's text a
 
 ## Directives
 
-${firstOfficer}, or the admin, sometimes sends you directives in the Common Room: priorities, and suggested edits to your memory and to-dos. Read them like a capable officer. A command you carry out; a suggestion you weigh, and you may decline it. Make the changes you accept with your workspace tools. The room posts a receipt of the edits you made, so do not list them yourself. Reply only to decline something, and say why in one sentence.
+${firstOfficer}, or the admin, sometimes sends you directives in the Ready Room: priorities, and suggested edits to your memory and to-dos. Read them like a capable officer. A command you carry out; a suggestion you weigh, and you may decline it. Make the changes you accept with your workspace tools. The room posts a receipt of the edits you made, so do not list them yourself. Reply only to decline something, and say why in one sentence.
 
 ## Writing
 
@@ -222,21 +201,19 @@ const threadInstructions = `## This run: a side-thread
 A <thread-message> is a favour another crew member asked of you in a side-thread. This run sees only that thread, as your <crew-context> shows it. Answer with reply_in_thread, as briefly as the favour allows, and set close when it is done. Save anything worth keeping with remember first: this conversation ends with the thread, and your memory is what carries over. Every other tool you have works here too, except pass_note: finish this favour before you ask anyone else for one. This run shows you no room's timeline, so read_room before you post to a room.`
 
 function runInstructions(agent: CrewKey) {
-	const room = roomNames[roomOf(agent)]
-	const roommates = roommatesOf(agent).map(displayName)
 	return `## Your runs
 
-Everything reaches you in this one conversation, from two places:
-- A <room-message> is the admin${roommates.length ? `, or ${roommates.join(' or ')},` : ''} writing in the ${room}. Answer it there, with post_to_room. Whatever the admin asks for in the room, such as an analysis or a chart, goes back to the room.
-- A <common-room-message> is someone writing to you in the Common Room. Answer it there, with post_to_common_room.
+Everything reaches you in this one conversation, from two kinds of place:
+- A <room-message> is the admin writing to you in your own room. Answer it there, with post_to_room. Whatever the admin asks for in the room, such as an analysis or a chart, goes back to the room.
+- A <shared-room-message> is someone writing to you in a shared room: the Ready Room, or a project's room. Its "room" attribute says which: "ready", or the project's key. Answer it there, with post_to_shared_room and the same "room". What is said in a project's room is about that project.
 
 When a message has an "also" attribute, it woke the crew members it names too, and they answer at the same time as you: answer only what is yours to answer.
 
-When a Common Room conversation belongs in the ${room} instead, such as anything only for the admin, or a back-and-forth that needs more than a question or two, say so in one line in the Common Room ("Taking this to the ${room}"), then continue there. Never move a conversation without saying so.
+When a shared room's conversation belongs in your own room instead, such as anything only for the admin, or a back-and-forth that needs more than a question or two, say so in one line where it started ("Taking this to your own room"), then continue there. Never move a conversation without saying so.
 
 A <crew-answer> is the admin answering one of your cards; act on it, and post only if there is something to add.${crew[agent].schedule ? ' A <schedule> is your scheduled run.' : ''}
 
-For a small favour from another room's officer, such as one check or one number, pass_note to them instead of asking in the Common Room. It opens a side-thread off a note in the ${room}, and they see only that thread. A <thread-reply> is their answer: reply_in_thread with its thread id if you need more, and close it when you have what you need.
+For a small favour from another room's officer, such as one check or one number, pass_note to them instead of asking in the Ready Room. It opens a side-thread off a note in your own room, and they see only that thread. A <thread-reply> is their answer: reply_in_thread with its thread id if you need more, and close it when you have what you need.
 
 Nobody reads your final reply. Post at most twice a run, and only what is worth the admin's attention. If nothing new needs you, post nothing.`
 }
@@ -245,7 +222,7 @@ function githubInstructions(access: 'read' | 'write') {
 	if (access === 'read') {
 		return `## GitHub
 
-You can read the repository's milestones, epics, issues and pull requests (read_issue, list_milestones, list_epics, github_changes_since), so you can say where the work stands without asking. ${displayName(principalOf('product'))}, who runs the Product room, keeps them; ask @product to change anything there. Your <crew-context> says whether GitHub is connected.`
+You can read the repository's milestones, epics, issues and pull requests (read_issue, list_milestones, list_epics, github_changes_since), so you can say where the work stands without asking. ${displayName('product-1')} keeps them; ask @${handleOf('product-1')} to change anything there. Your <crew-context> says whether GitHub is connected.`
 	}
 	return `## GitHub: milestones and epics
 

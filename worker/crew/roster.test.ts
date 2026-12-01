@@ -2,35 +2,25 @@ import { describe, expect, it } from 'vitest'
 import {
 	crew,
 	crewKeys,
-	crewList,
 	displayName,
 	EVERYONE_HANDLES,
 	handleOf,
 	PlaceSchema,
 	resolveHandle,
 	placeOf,
-	principalOf,
 	roomKeys,
-	roomMembers,
+	roomNames,
 	roomOf,
 	roomOfPlace,
 } from '../../shared/crew'
 
 describe('the roster', () => {
-	it('gives every room exactly one principal', () => {
-		for (const room of roomKeys) {
-			const principals = crewList.filter(
-				(member) => member.room === room && member.role === 'principal'
-			)
-			expect(principals).toHaveLength(1)
+	it('gives every agent a room of its own, named for it', () => {
+		expect(roomKeys).toEqual(crewKeys)
+		for (const agent of crewKeys) {
+			expect(roomOf(agent)).toBe(agent)
+			expect(roomNames[agent]).toContain(crew[agent].name)
 		}
-	})
-
-	it('seats command-2 with command-1 in the Command room, the principal first', () => {
-		expect(roomOf('command-2')).toBe('command')
-		expect(principalOf('command')).toBe('command-1')
-		expect(roomMembers('command')).toEqual(['command-1', 'command-2'])
-		expect(roomMembers('product')).toEqual(['product-1', 'product-2'])
 	})
 
 	it('puts the rank before the name', () => {
@@ -53,12 +43,13 @@ describe('the roster', () => {
 describe('places', () => {
 	it('round-trips a room through its place', () => {
 		for (const room of roomKeys) expect(roomOfPlace(placeOf(room))).toBe(room)
-		expect(roomOfPlace('room')).toBeNull()
+		expect(roomOfPlace('ready')).toBeNull()
 	})
 
-	it('refuses the places from before rooms', () => {
-		expect(PlaceSchema.safeParse('room:product').success).toBe(true)
-		expect(PlaceSchema.safeParse('bridge').success).toBe(false)
-		expect(PlaceSchema.safeParse('room:command-1').success).toBe(false)
+	it('refuses the places from before each agent had a room', () => {
+		expect(PlaceSchema.safeParse('room:product-1').success).toBe(true)
+		expect(PlaceSchema.safeParse('project:sunlo').success).toBe(true)
+		expect(PlaceSchema.safeParse('room').success).toBe(false)
+		expect(PlaceSchema.safeParse('room:product').success).toBe(false)
 	})
 })

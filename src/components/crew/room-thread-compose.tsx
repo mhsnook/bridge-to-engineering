@@ -4,11 +4,8 @@ import { Button } from '@/components/ui/button'
 import { ComposeBar } from '@/components/ui/compose-bar'
 import { toastError } from '@/components/ui/sonner'
 import {
-	associatesOf,
 	displayName,
-	handleOf,
 	meetingDue,
-	principalOf,
 	type RoomKey,
 	type WeeklyType,
 } from '../../../shared/crew'
@@ -17,7 +14,7 @@ import { VoiceControls } from './voice-controls'
 import { AttachImageButton, DraftImageStrip, useDraftImages } from './images'
 
 // The officer who runs the room answers unless the message names someone
-// who works there with them. In the Command room, while the weekly meeting
+// who works there with them. In the first officer's room, while the weekly meeting
 // is due and not yet started, one tap starts it.
 export function RoomThreadCompose({
 	room,
@@ -47,12 +44,9 @@ export function RoomThreadCompose({
 			}
 		)
 	}
-	const principal = principalOf(room)
-	const associates = associatesOf(room)
-
 	return (
 		<div className="mx-auto w-full max-w-3xl space-y-2 px-4 pt-2 pb-3">
-			{room === 'command' && !draft && <StartMeeting weekly={weekly} />}
+			{room === 'command-1' && !draft && <StartMeeting weekly={weekly} />}
 			<ComposeBar
 				value={draft}
 				onValueChange={setDraft}
@@ -72,7 +66,7 @@ export function RoomThreadCompose({
 						<VoiceControls setDraft={setDraft} />
 					</>
 				}
-				placeholder={`Message ${displayName(principal)}${associates.map((key) => `, or @${handleOf(key)}`).join('')}`}
+				placeholder={`Message ${displayName(room)}`}
 				inputTestId="room-compose-input"
 				sendTestId="room-compose-send"
 			/>

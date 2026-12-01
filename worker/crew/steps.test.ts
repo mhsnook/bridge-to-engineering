@@ -35,21 +35,19 @@ describe('clip', () => {
 
 describe('describeTool', () => {
 	it('names a query, and keeps the SQL to read in full', () => {
-		expect(describeTool('command-2', 'run_sql', { query: 'select 1' })).toEqual(
-			{
-				title: {
-					running: 'Running a query',
-					done: 'Ran a query',
-					failed: 'Failed to run a query',
-				},
-				detail: 'select 1',
-			}
-		)
+		expect(describeTool('run_sql', { query: 'select 1' })).toEqual({
+			title: {
+				running: 'Running a query',
+				done: 'Ran a query',
+				failed: 'Failed to run a query',
+			},
+			detail: 'select 1',
+		})
 	})
 
 	it('names the image an agent looked at, and keeps its question', () => {
 		expect(
-			describeTool('product-2', 'look_at_image', {
+			describeTool('look_at_image', {
 				id: 12,
 				question: 'What does a new learner read first?',
 			})
@@ -65,7 +63,7 @@ describe('describeTool', () => {
 
 	it('names the styles a painting is in, and keeps the brief', () => {
 		expect(
-			describeTool('product-2', 'paint', {
+			describeTool('paint', {
 				title: 'The review screen',
 				brief: 'One card, huge, centred.',
 				styles: ['Brutalist', 'Toy-like'],
@@ -81,32 +79,31 @@ describe('describeTool', () => {
 	})
 
 	it('names the document it read', () => {
+		expect(describeTool('read_document', { name: 'Roadmap' }).title.done).toBe(
+			'Read the Roadmap'
+		)
 		expect(
-			describeTool('product-1', 'read_document', { name: 'Roadmap' }).title.done
-		).toBe('Read the Roadmap')
-		expect(
-			describeTool('product-1', 'read_document', {
+			describeTool('read_document', {
 				name: 'Situation Report',
-				room: 'command',
+				room: 'command-1',
 			}).title.done
-		).toBe('Read the Situation Report in the Command room')
+		).toBe("Read the Situation Report in Cmdr Riker's room")
 	})
 
 	it("posts in the agent's own room", () => {
-		expect(
-			describeTool('product-1', 'post_to_room', { body: 'Done.' }).title.running
-		).toBe('Posting in the Product room')
+		expect(describeTool('post_to_room', { body: 'Done.' }).title.running).toBe(
+			'Posting in its own room'
+		)
 	})
 
 	it('names who a note goes to by display name', () => {
 		expect(
-			describeTool('command-1', 'pass_note', { to: 'data', body: 'A count?' })
-				.title.done
+			describeTool('pass_note', { to: 'data', body: 'A count?' }).title.done
 		).toBe('Passed a note to Data')
 	})
 
 	it('keeps a long key input to one short line', () => {
-		const title = describeTool('product-1', 'add_todo', {
+		const title = describeTool('add_todo', {
 			text: `Ship\nthe ${'very '.repeat(30)}long thing`,
 		}).title.done
 		expect(title.startsWith('Added a to-do: Ship the very')).toBe(true)
@@ -115,22 +112,18 @@ describe('describeTool', () => {
 	})
 
 	it('truncates the detail', () => {
-		const { detail } = describeTool('command-2', 'run_sql', {
+		const { detail } = describeTool('run_sql', {
 			query: 'select '.repeat(100),
 		})
 		expect(detail?.length).toBe(300)
 	})
 
 	it('reads a tool it does not know by its name', () => {
-		expect(describeTool('product-1', 'make_tea', {}).title.done).toBe(
-			'Used make tea'
-		)
+		expect(describeTool('make_tea', {}).title.done).toBe('Used make tea')
 	})
 
 	it('survives missing input', () => {
-		expect(describeTool('product-1', 'read_issue', undefined).title.done).toBe(
-			'Read issue'
-		)
+		expect(describeTool('read_issue', undefined).title.done).toBe('Read issue')
 	})
 })
 
@@ -151,7 +144,6 @@ describe('stepChange', () => {
 	it('turns a tool call into a step that starts and ends', () => {
 		expect(
 			stepChange(
-				'command-2',
 				observed({
 					type: 'tool_start',
 					toolName: 'run_sql',
@@ -168,7 +160,6 @@ describe('stepChange', () => {
 		})
 		expect(
 			stepChange(
-				'command-2',
 				observed({
 					type: 'tool',
 					toolName: 'run_sql',
@@ -190,7 +181,6 @@ describe('stepChange', () => {
 	it('leaves out tools the framework calls', () => {
 		expect(
 			stepChange(
-				'command-2',
 				observed({
 					type: 'tool_start',
 					toolName: 'finish',
@@ -204,7 +194,6 @@ describe('stepChange', () => {
 	it('keys thinking by its turn and block', () => {
 		expect(
 			stepChange(
-				'product-1',
 				observed({
 					type: 'thinking_end',
 					turnId: 'turn-4',
@@ -220,9 +209,7 @@ describe('stepChange', () => {
 	})
 
 	it('ignores every other event', () => {
-		expect(
-			stepChange('product-1', observed({ type: 'text_delta', text: 'Hi' }))
-		).toBeNull()
+		expect(stepChange(observed({ type: 'text_delta', text: 'Hi' }))).toBeNull()
 	})
 })
 

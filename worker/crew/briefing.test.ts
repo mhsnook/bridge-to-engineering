@@ -64,25 +64,34 @@ const input = (
 	cards: { waiting: [], answered: [] },
 	command: null,
 	unread: {
-		common: { since: true, messages: [] },
+		shared: [
+			{ name: 'The Ready Room', timeline: { since: true, messages: [] } },
+		],
 		own: { since: false, messages: [] },
 	},
 	...over,
 })
 
 describe('briefingText', () => {
-	it('names the Common Room and the agent’s own room', () => {
+	it('names each shared room and the agent’s own room', () => {
 		const text = briefingText(
 			input('product-1', {
 				unread: {
-					common: {
-						since: true,
-						messages: [message({ body: 'Morning, all', place: 'room' })],
-					},
+					shared: [
+						{
+							name: 'The Sunlo room',
+							timeline: {
+								since: true,
+								messages: [
+									message({ body: 'Morning, all', place: 'project:sunlo' }),
+								],
+							},
+						},
+					],
 					own: {
 						since: false,
 						messages: [
-							message({ body: 'How is onboarding?', place: 'room:product' }),
+							message({ body: 'How is onboarding?', place: 'room:product-1' }),
 						],
 					},
 				},
@@ -91,13 +100,13 @@ describe('briefingText', () => {
 		expect(text).toContain('It is now 2026-10-28 10:00 UTC.')
 		expect(text).toContain('- Call the admin Sam.')
 		expect(text).toContain(
-			'## The Common Room since your last run\n\n[2026-10-28 09:15 UTC] sam: Morning, all'
+			'## The Sunlo room since your last run\n\n[2026-10-28 09:15 UTC] sam: Morning, all'
 		)
 		expect(text).toContain(
-			'## The Product room, latest messages\n\n[2026-10-28 09:15 UTC] sam: How is onboarding?'
+			'## Your own room, latest messages\n\n[2026-10-28 09:15 UTC] sam: How is onboarding?'
 		)
-		expect(text.indexOf('## The Common Room')).toBeLessThan(
-			text.indexOf('## The Product room, latest')
+		expect(text.indexOf('## The Sunlo room')).toBeLessThan(
+			text.indexOf('## Your own room, latest')
 		)
 	})
 
@@ -105,13 +114,15 @@ describe('briefingText', () => {
 		const text = briefingText(
 			input('product-2', {
 				unread: {
-					common: { since: true, messages: [] },
+					shared: [
+						{ name: 'The Ready Room', timeline: { since: true, messages: [] } },
+					],
 					own: {
 						since: true,
 						messages: [
 							message({
 								body: 'This screen is cramped',
-								place: 'room:product',
+								place: 'room:product-1',
 								images: [
 									{ id: 12, width: 1280, height: 800 },
 									{ id: 13, width: 390, height: 844 },
@@ -119,7 +130,7 @@ describe('briefingText', () => {
 							}),
 							message({
 								body: '',
-								place: 'room:product',
+								place: 'room:product-1',
 								images: [{ id: 14, width: 800, height: 600 }],
 							}),
 						],
@@ -132,16 +143,16 @@ describe('briefingText', () => {
 		)
 	})
 
-	it('briefs an associate on the room it works in', () => {
+	it('briefs every agent on its own room', () => {
 		const text = briefingText(input('command-2'))
-		expect(text).toContain('## Cards in the Command room')
-		expect(text).toContain('## The Command room, latest messages')
+		expect(text).toContain('## Cards in your own room')
+		expect(text).toContain('## Your own room, latest messages')
 	})
 
 	it('marks a timeline with nothing new', () => {
 		const text = briefingText(input('product-1'))
 		expect(text).toContain(
-			'## The Common Room since your last run\n\n(nothing new)'
+			'## The Ready Room since your last run\n\n(nothing new)'
 		)
 	})
 
@@ -158,7 +169,7 @@ describe('briefingText', () => {
 					waiting: [
 						message({
 							body: 'Details',
-							place: 'room:product',
+							place: 'room:product-1',
 							author: 'product-1',
 							authorName: 'Product officer',
 							card,
@@ -167,7 +178,7 @@ describe('briefingText', () => {
 					answered: [
 						message({
 							body: 'Earlier',
-							place: 'room:product',
+							place: 'room:product-1',
 							card: { ...card, title: 'Hide the streak?' },
 							answer: { actionId: 'yes', label: 'Yes', by: 'sam', at: '' },
 						}),
@@ -181,23 +192,22 @@ describe('briefingText', () => {
 		expect(text).toContain('Recently answered:\n- Hide the streak?: "Yes"')
 	})
 
-	it("names the agent's own room on its charter, and gives the weekly cycle to the Command room only", () => {
+	it('gives the weekly cycle to the agent briefed with it only', () => {
 		const command: BriefingInput['command'] = {
 			weekly: { briefAt: null, meetingAt: null, timezone: 'Europe/Lisbon' },
 			meetingStartedAt: null,
 		}
 		const firstOfficer = briefingText(input('command-1', { command }))
-		expect(firstOfficer).toMatch(/## The charter: .*Command room/)
+		expect(firstOfficer).toContain('## The charter of your own room')
 		expect(firstOfficer).toContain('## The weekly cycle')
 		const product = briefingText(input('product-1', {}))
-		expect(product).toMatch(/## The charter: .*Product room/)
 		expect(product).not.toContain('## The weekly cycle')
 	})
 
 	it('marks a second view, and which one the admin went with', () => {
 		const second = message({
 			body: 'Slow down: the start flow asks too much at once.',
-			place: 'room:product',
+			place: 'room:product-1',
 			author: 'product-2',
 			authorName: 'Design officer',
 			otherViewOf: 'm1',
@@ -205,7 +215,9 @@ describe('briefingText', () => {
 		const text = briefingText(
 			input('product-1', {
 				unread: {
-					common: { since: true, messages: [] },
+					shared: [
+						{ name: 'The Ready Room', timeline: { since: true, messages: [] } },
+					],
 					own: {
 						since: true,
 						messages: [
@@ -251,10 +263,10 @@ describe('sitrepText', () => {
 
 describe('documentsText', () => {
 	it('lists each document with its link id, and not its text', () => {
-		const text = documentsText('Product room', [
+		const text = documentsText('your own room', [
 			{
 				id: 3,
-				room: 'product',
+				room: 'product-1',
 				name: 'Roadmap',
 				revision: 2,
 				byName: 'Product officer',
@@ -262,7 +274,7 @@ describe('documentsText', () => {
 			},
 			{
 				id: 4,
-				room: 'product',
+				room: 'product-1',
 				name: 'Launch checklist',
 				revision: 0,
 				byName: null,
@@ -270,16 +282,16 @@ describe('documentsText', () => {
 			},
 		])
 		expect(text).toContain(
-			"## The Product room's documents\n\n- Roadmap (doc:3): revision 2, saved by Product officer, 2026-10-28 07:01 UTC\n- Launch checklist (doc:4): not written yet"
+			'## Documents in your own room\n\n- Roadmap (doc:3): revision 2, saved by Product officer, 2026-10-28 07:01 UTC\n- Launch checklist (doc:4): not written yet'
 		)
 		expect(text).not.toContain('Link to a document')
 	})
 
 	it('comes before the room’s cards in the briefing', () => {
 		const text = briefingText(input('product-1'))
-		expect(text).toContain("## The Product room's documents\n\n(none yet)")
-		expect(text.indexOf("## The Product room's documents")).toBeLessThan(
-			text.indexOf('## Cards in the Product room')
+		expect(text).toContain('## Documents in your own room\n\n(none yet)')
+		expect(text.indexOf('## Documents in your own room')).toBeLessThan(
+			text.indexOf('## Cards in your own room')
 		)
 	})
 })
@@ -439,7 +451,7 @@ describe('projectsText', () => {
 describe('threadBriefingText', () => {
 	const root = message({
 		body: 'How far along is the November milestone?',
-		place: 'room:command',
+		place: 'room:command-1',
 		author: 'command-1',
 		authorName: 'First officer',
 		thread: { with: 'product-1', closedAt: null },
@@ -482,7 +494,7 @@ describe('threadBriefingText', () => {
 			replies: [
 				message({
 					body: 'About half done.',
-					place: 'room:command',
+					place: 'room:command-1',
 					author: 'product-1',
 					authorName: 'Product officer',
 					parent: root.id,
@@ -502,14 +514,14 @@ describe('threadBriefingText', () => {
 		expect(text).toContain('- [7] Milestones are named by month.')
 		expect(text).toContain('- [4] Finish the start flow')
 		expect(text).toContain(
-			'## The charter: what the admin has told the Product room about themselves'
+			'## The charter of your own room: what the admin has told you about themselves'
 		)
 		expect(text).toContain('- Call the admin Sam.')
 	})
 
 	it('shows the thread, and none of a room timeline', () => {
 		expect(text).toContain(
-			'asked you for a favour in a side-thread in the Command room'
+			"asked you for a favour in a side-thread in Cmdr Riker's room"
 		)
 		expect(text).toContain(
 			`First officer (a side-thread with ${displayName('product-1')}): How far along is the November milestone?`
@@ -558,7 +570,7 @@ describe('timelineText', () => {
 	it("ties the admin's note to the card they answered with it", () => {
 		const card = message({
 			body: 'An epic for onboarding',
-			place: 'room:product',
+			place: 'room:product-1',
 			author: 'product-1',
 			authorName: displayName('product-1'),
 			card: {
@@ -577,7 +589,7 @@ describe('timelineText', () => {
 		})
 		const note = message({
 			body: 'Shorter titles, please',
-			place: 'room:product',
+			place: 'room:product-1',
 		})
 		expect(timelineText([card, note])).toContain(
 			'sam (a note on the card "Keep new learners"): Shorter titles, please'
@@ -594,6 +606,6 @@ describe('triageBriefingText', () => {
 		})
 		expect(text).toContain('You are steady.')
 		expect(text).toContain('Call the admin Sam.')
-		expect(text).not.toMatch(/Common Room|Situation Report|since your last run/)
+		expect(text).not.toMatch(/Ready Room|Situation Report|since your last run/)
 	})
 })

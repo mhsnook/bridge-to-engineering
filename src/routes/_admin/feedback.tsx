@@ -67,7 +67,7 @@ function TriageButton({ disabled }: { disabled: boolean }) {
 		onSuccess: (count) =>
 			toastSuccess(
 				count
-					? `O'Brien is triaging ${count} items. Refresh in a few minutes to see the results.`
+					? `Miles is triaging ${count} items. Refresh in a few minutes to see the results.`
 					: 'Nothing waits for triage.'
 			),
 		onError: (error) => toastError(error.message),

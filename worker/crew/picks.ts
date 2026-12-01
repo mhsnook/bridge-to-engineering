@@ -1,10 +1,7 @@
 import { openingLines } from '../../shared/blocks'
 import { pickedLine } from './flows'
 import {
-	crew,
 	displayName,
-	principalOf,
-	roomNames,
 	stepLabel,
 	type CrewKey,
 	type PaintingType,
@@ -26,12 +23,11 @@ export function pickReports(input: {
 	const { original, other, chosen, by } = input
 	const [kept, passed] =
 		chosen === 'original' ? [original, other] : [other, original]
-	const room = roomNames[crew[original.agent].room]
 	const said = `${by} went with ${displayName(kept.agent)}'s view: "${openingLines(kept.body, 200)}" over ${displayName(passed.agent)}'s: "${openingLines(passed.body, 200)}".`
 	return [
 		{
 			agent: original.agent,
-			body: `${said} If the pick shows how they decide, propose it for the ${room}'s charter with propose_charter.`,
+			body: `${said} If the pick shows how they decide, propose it for your charter with propose_charter.`,
 		},
 		{ agent: other.agent, body: said },
 	]
@@ -40,28 +36,13 @@ export function pickReports(input: {
 // The labels of a card's options, in order: A, B, C.
 export const optionLabel = (index: number) => String.fromCharCode(65 + index)
 
-// The agent hears `said` and then `next`. The room's principal hears it too,
-// as it hears a pick between two views, with who made it.
+// The agent hears `said` and then `next`.
 function cardPickReports(input: {
 	agent: CrewKey
 	said: string
 	next: string
-	made: string
 }): Array<{ agent: CrewKey; body: string }> {
-	const { agent, said, next, made } = input
-	const room = crew[agent].room
-	const principal = principalOf(room)
-	return [
-		{ agent, body: `${said}. ${next}` },
-		...(principal === agent
-			? []
-			: [
-					{
-						agent: principal,
-						body: `${said}. ${displayName(agent)} ${made}. If the pick shows how they decide, propose it for the ${roomNames[room]}'s charter with propose_charter.`,
-					},
-				]),
-	]
+	return [{ agent: input.agent, body: `${input.said}. ${input.next}` }]
 }
 
 // The admin went with one of an agent's sketches. On a card of new versions
@@ -82,7 +63,6 @@ export function sketchPickReports(input: {
 		next: step
 			? pickedLine(step.index, sketch.id, step.kept)
 			: `Its HTML is sketch ${sketch.id}.`,
-		made: 'drew it',
 	})
 }
 
@@ -103,6 +83,5 @@ export function paintingPickReports(input: {
 		agent,
 		said: `${by} went with painting ${painting.label} of "${title}", in the ${painting.style} style`,
 		next: `${where} Look at it with look_at_image to see what they liked, keep that in your Design document or your memory, and carry it into your sketches within the brand.`,
-		made: 'had it painted',
 	})
 }

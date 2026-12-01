@@ -15,11 +15,10 @@ import {
 } from '@/components/ui/message'
 import { hasBlocks } from '../../../shared/blocks'
 import {
-	COMMON_ROOM,
+	isSharedPlace,
 	displayName,
 	GITHUB_AUTHOR,
 	isCrewKey,
-	roomNames,
 	roomOf,
 	speakerOf,
 	type CrewMessageType,
@@ -228,7 +227,7 @@ function AuthorGroup({
 									<Link
 										to="/room/$room"
 										params={{ room: roomOf(agent) }}
-										aria-label={`${displayName(agent)}, in the ${roomNames[roomOf(agent)]}`}
+										aria-label={displayName(agent)}
 									>
 										<AgentAvatar agent={agent} size="sm" />
 									</Link>
@@ -307,14 +306,14 @@ function AuthorGroup({
 									Note on “{noteOn.card?.title ?? noteOn.body}”
 								</MessageFooter>
 							)}
-							{mine && message.routing && message.place === 'room' && (
+							{mine && message.routing && isSharedPlace(message.place) && (
 								<MessageFooter>
 									<RoutingCorrection message={message} />
 								</MessageFooter>
 							)}
 							{mine &&
 								message.routing?.kind === 'stack' &&
-								message.place !== COMMON_ROOM && (
+								!isSharedPlace(message.place) && (
 									<MessageFooter>{routingNote(message.routing)}</MessageFooter>
 								)}
 						</MessageContent>
