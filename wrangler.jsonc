@@ -1,6 +1,6 @@
 {
 	"$schema": "./node_modules/wrangler/config-schema.json",
-	"name": "sunlo-admin",
+	"name": "ready-room",
 	// No "main": @flue/vite sets it to the generated Worker entry, which serves
 	// .flue/app.ts and exports the agent and crew Durable Objects.
 	"compatibility_date": "2026-10-01",
@@ -13,8 +13,9 @@
 		// Every other path is a static file and never runs the worker.
 		"run_worker_first": ["/api/*"],
 	},
-	// One way in: the custom domain, behind Cloudflare Access. A workers.dev
-	// or preview address would reach the Worker without Access in front.
+	// The custom domain and its previews (*.ready.emju.in) are the only ways
+	// in, all behind Cloudflare Access. A workers.dev address, production or
+	// preview, would reach the Worker without Access in front.
 	"workers_dev": false,
 	"preview_urls": false,
 	// Workers Logs: keeps each request and its console output in the dashboard
@@ -106,7 +107,8 @@
 		"AI_GATEWAY_ID": "sunlo-admin",
 	},
 	// Worker Previews: Workers Builds makes one per branch off main, at
-	// <branch>-sunlo-admin.<account subdomain>.workers.dev. Nothing in this block
+	// <preview name>.ready.emju.in, which the custom domain's Preview setting
+	// in the dashboard serves (not this file). Nothing in this block
 	// is inherited from the top level, so the vars and bindings are repeated.
 	// A preview gets its own CrewRoom and agents. vite.config.ts copies Flue's
 	// agent bindings in here at build time, so never list them. Crons do not

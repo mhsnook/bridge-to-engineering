@@ -109,7 +109,7 @@ const pull = (over: Record<string, unknown> = {}) => ({
 
 const run = (over: Record<string, unknown> = {}) => ({
 	id: 124996813730,
-	name: 'Workers Builds: sunlo-admin',
+	name: 'Workers Builds: ready-room',
 	head_sha: SHA,
 	status: 'completed',
 	conclusion: 'success',
@@ -252,7 +252,7 @@ describe('githubWebhook', () => {
 		).toEqual({
 			kind: 'deploy',
 			deploy: {
-				worker: 'sunlo-admin',
+				worker: 'ready-room',
 				sha: SHA,
 				outcome: 'deployed',
 				builtAt: '2026-11-01T23:13:35Z',
@@ -497,7 +497,7 @@ describe('the github_item table', () => {
 const deploy = (
 	over: Partial<Omit<GithubDeployType, 'liveAt'>> = {}
 ): Omit<GithubDeployType, 'liveAt'> => ({
-	worker: 'sunlo-admin',
+	worker: 'ready-room',
 	sha: SHA,
 	outcome: 'deployed',
 	builtAt: '2026-11-01T23:13:35Z',
@@ -531,7 +531,7 @@ describe('the github_deploy table', () => {
 		)
 		// The old commit's build runs again, after the newer build.
 		writeGithubDeploy(sql, deploy({ builtAt: '2026-11-01T23:50:00Z' }))
-		expect(markGithubDeployLive(sql, 'sunlo-admin', SHA, at)).toBe(true)
+		expect(markGithubDeployLive(sql, 'ready-room', SHA, at)).toBe(true)
 		expect(
 			githubDeploys(sql).map((row) => [row.sha, row.liveAt !== null])
 		).toEqual([
@@ -549,20 +549,20 @@ describe('the github_deploy table', () => {
 		)
 		writeGithubDeploy(sql, deploy({ worker: 'sunlo' }))
 		expect(workersAwaitingLive(sql, at).toSorted()).toEqual([
+			'ready-room',
 			'sunlo',
-			'sunlo-admin',
 		])
 		// The Worker still runs a commit the room has no build of.
-		expect(markGithubDeployLive(sql, 'sunlo-admin', 'f'.repeat(40), at)).toBe(
+		expect(markGithubDeployLive(sql, 'ready-room', 'f'.repeat(40), at)).toBe(
 			false
 		)
-		expect(markGithubDeployLive(sql, 'sunlo-admin', LATER, at)).toBe(true)
-		expect(markGithubDeployLive(sql, 'sunlo-admin', LATER, at)).toBe(false)
+		expect(markGithubDeployLive(sql, 'ready-room', LATER, at)).toBe(true)
+		expect(markGithubDeployLive(sql, 'ready-room', LATER, at)).toBe(false)
 		expect(workersAwaitingLive(sql, at)).toEqual(['sunlo'])
 		const live = githubDeploys(sql).filter((row) => row.liveAt)
 		expect(live.map((row) => [row.worker, row.sha])).toEqual([
-			['sunlo-admin', SHA],
-			['sunlo-admin', LATER],
+			['ready-room', SHA],
+			['ready-room', LATER],
 		])
 	})
 

@@ -78,7 +78,7 @@ type VoiceState = { playing: string | null; voiceReplies: boolean }
 
 const useVoice = create<VoiceState>()(
 	persist((): VoiceState => ({ playing: null, voiceReplies: false }), {
-		name: 'sunlo-admin-voice',
+		name: 'ready-room-voice',
 		partialize: (state) => ({ voiceReplies: state.voiceReplies }),
 	})
 )
