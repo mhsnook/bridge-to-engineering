@@ -33,7 +33,7 @@ describe('roomDocuments', () => {
 	})
 
 	it('leaves out a room that keeps nothing', () => {
-		expect(roomDocuments('command', [roadmap])).toEqual([])
+		expect(roomDocuments('library', [roadmap])).toEqual([])
 	})
 })
 
@@ -47,7 +47,7 @@ describe('documentLinkOptions', () => {
 	})
 
 	it('goes to the room that keeps a document from anywhere else', () => {
-		expect(documentLinkOptions('command', roadmap)).toEqual({
+		expect(documentLinkOptions('library', roadmap)).toEqual({
 			to: '/room/$room',
 			params: { room: 'product' },
 			search: { doc: roadmap.id },

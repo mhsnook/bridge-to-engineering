@@ -269,6 +269,10 @@ const OLD_AGENT_KEYS: Record<string, CrewKey> = {
 	data: 'command-2',
 	product: 'product-1',
 	geordi: 'product-1',
+	library: 'library-1',
+	hoshi: 'library-1',
+	growth: 'learnership-1',
+	guinan: 'learnership-1',
 }
 
 const SUNLO_DESCRIPTION =
@@ -2886,7 +2890,12 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			order by created_at, key`
 	}
 
-	saveProject(project: ProjectType) {
+	// False when `project` is new and its key is taken.
+	saveProject(project: ProjectType, isNew: boolean) {
+		const taken =
+			this.sql`select 1 from project where key = ${project.key}`.length > 0
+		if (isNew ? taken : !taken) return false
+		const followed = this.githubProject()?.repo
 		this.sql`
 			insert into project (key, name, repo, url, description, created_at)
 			values (${project.key}, ${project.name}, ${project.repo}, ${project.url}, ${project.description}, ${now()})
@@ -2895,12 +2904,27 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				repo = excluded.repo,
 				url = excluded.url,
 				description = excluded.description`
+		this.forgetGithubLogUnless(followed)
+		return true
 	}
 
 	removeProject(key: string) {
-		return (
+		const followed = this.githubProject()?.repo
+		const removed =
 			this.sql`delete from project where key = ${key} returning key`.length > 0
-		)
+		this.forgetGithubLogUnless(followed)
+		return removed
+	}
+
+	// The log holds one repository's items under their numbers, so it starts
+	// again when the repository it follows changes: the next hourly cron
+	// fills it from GitHub's API.
+	private forgetGithubLogUnless(followed: string | undefined) {
+		if (this.githubProject()?.repo === followed) return
+		this.sql`delete from github_item`
+		this.sql`delete from github_deploy`
+		this.ctx.storage.kv.delete(GITHUB_CHECKED_AT)
+		this.push({ type: 'github' })
 	}
 
 	// The project whose repository the GitHub log and the GitHub tools follow.
@@ -3184,11 +3208,11 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	async checkLiveDeploys() {
 		const sql = this.sql.bind(this)
 		const workers = workersAwaitingLive(sql)
-		const url = this.githubProject()?.url ?? null
+		const project = this.githubProject()
 		const answers = await Promise.all(
 			workers.map(async (worker) => ({
 				worker,
-				commit: await liveCommit(this.env, worker, url),
+				commit: await liveCommit(this.env, worker, project),
 			}))
 		)
 		let changed = false

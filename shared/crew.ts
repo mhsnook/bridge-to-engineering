@@ -5,12 +5,19 @@ import { z } from 'zod'
 
 // Each room is a subject. Its principal answers it first, and may call on
 // an associate, a second, more thorough voice that works in the same room.
-export const roomKeys = ['command', 'product'] as const
+export const roomKeys = [
+	'command',
+	'product',
+	'library',
+	'learnership',
+] as const
 export type RoomKey = (typeof roomKeys)[number]
 
 export const roomNames: Record<RoomKey, string> = {
 	command: 'Command room',
 	product: 'Product room',
+	library: 'Library room',
+	learnership: 'Learnership room',
 }
 
 // Each agent's key is its seat: its room, then 1 for the principal and 2 on
@@ -21,6 +28,8 @@ export const crewKeys = [
 	'command-2',
 	'product-1',
 	'product-2',
+	'library-1',
+	'learnership-1',
 ] as const
 export type CrewKey = (typeof crewKeys)[number]
 
@@ -105,6 +114,35 @@ export const crew: Record<CrewKey, CrewMember> = {
 		schedule: null,
 		active: true,
 	},
+	'library-1': {
+		key: 'library-1',
+		name: 'Hoshi',
+		rank: null,
+		title: 'Learning content',
+		room: 'library',
+		role: 'principal',
+		looksAfter: [
+			'The phrase library: duplicates, near-duplicates and gaps',
+			'The phrase requests space, playlists and the template language',
+			'How learners and phrases spread across languages',
+			'When to hire a native-speaking translator',
+			'Comments, requests and phrases people write',
+			'Personal data that people post by mistake',
+		],
+		schedule: null,
+		active: false,
+	},
+	'learnership-1': {
+		key: 'learnership-1',
+		name: 'Guinan',
+		rank: null,
+		title: 'Growth and retention',
+		room: 'learnership',
+		role: 'principal',
+		looksAfter: ['Signups, invites and where new people come from'],
+		schedule: null,
+		active: false,
+	},
 }
 
 // An app the admin builds. `key` is how tools and links name it; `repo` is
@@ -120,7 +158,7 @@ export const ProjectSchema = z.object({
 		.regex(/^[\w.-]+\/[\w.-]+$/, 'owner/name')
 		.nullable(),
 	url: z.url({ protocol: /^https?$/ }).nullable(),
-	description: z.string().trim().max(2000),
+	description: z.string().trim().max(600),
 })
 export type ProjectType = z.infer<typeof ProjectSchema>
 

@@ -62,12 +62,14 @@ function lazyGithub(): GithubClient {
 		return github
 	}
 	return new Proxy({} as GithubClient, {
-		get:
-			(_, method: keyof GithubClient) =>
-			async (...args: Array<unknown>) =>
-				((await client())[method] as (...args: Array<unknown>) => unknown)(
-					...args
-				),
+		// `then` must stay undefined, or awaiting the client would never settle.
+		get: (_, method: keyof GithubClient | 'then' | symbol) =>
+			typeof method === 'symbol' || method === 'then'
+				? undefined
+				: async (...args: Array<unknown>) =>
+						((await client())[method] as (...args: Array<unknown>) => unknown)(
+							...args
+						),
 	})
 }
 

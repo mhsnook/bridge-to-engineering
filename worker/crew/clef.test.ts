@@ -24,10 +24,10 @@ describe('the fixed CLEF rules', () => {
 	})
 
 	it('finds crew mentions by name, in roster order, ignoring case and strangers', () => {
-		const design = handleOf('product-2').toUpperCase()
+		const learnership = handleOf('learnership-1').toUpperCase()
 		expect(
-			mentionedCrew(`@${design} and @${handleOf('command-2')}, ask @em`)
-		).toEqual(['command-2', 'product-2'])
+			mentionedCrew(`@${learnership} and @${handleOf('command-2')}, ask @em`)
+		).toEqual(['command-2', 'learnership-1'])
 	})
 
 	it('reads a seat key as its agent', () => {
@@ -35,9 +35,9 @@ describe('the fixed CLEF rules', () => {
 	})
 
 	it('reads a room’s name as the officer who runs it', () => {
-		expect(mentionedCrew('@Product and @command')).toEqual([
-			'command-1',
+		expect(mentionedCrew('@Library and @product')).toEqual([
 			'product-1',
+			'library-1',
 		])
 		expect(
 			mentionedCrew(`@command, and @${handleOf('command-1')} again`)
@@ -52,8 +52,8 @@ describe('the fixed CLEF rules', () => {
 			'product-1',
 		])
 		expect(
-			mentionedCrew(`@${handleOf('product-2')}'s view, and @command’s`)
-		).toEqual(['command-1', 'product-2'])
+			mentionedCrew(`@${handleOf('product-2')}'s view, and @library’s`)
+		).toEqual(['product-2', 'library-1'])
 	})
 
 	it.each(['@channel', '@crew', '@everyone', '@all', '@All:', "@everyone's"])(
@@ -231,12 +231,13 @@ describe('routeTo and everyoneTo', () => {
 		])
 	})
 
-	it('leave a message for nobody in the room', () => {
-		expect(everyoneTo([], 'model')).toEqual({
+	it('leave a message for planned agents only in the room', () => {
+		expect(everyoneTo(['library-1'], 'model')).toEqual({
 			kind: 'room',
 			agents: [],
 			by: 'model',
 		})
+		expect(everyoneTo([], 'model').kind).toBe('room')
 	})
 
 	it('name agents as a list', () => {

@@ -11,6 +11,8 @@ const voices: Record<CrewKey, Speaker> = {
 	'command-2': 'arcas',
 	'product-1': 'apollo',
 	'product-2': 'thalia',
+	'library-1': 'minerva',
+	'learnership-1': 'phoebe',
 }
 
 // Push-to-talk clips are seconds long; this only stops a runaway upload.

@@ -93,10 +93,21 @@ api.get('/projects', async (c) =>
 	c.json({ projects: await (await roomFor()).projects() })
 )
 
-// Adds a project, or replaces the one with this key.
-api.put('/projects', json(ProjectSchema, 'Send a project'), async (c) => {
-	await (await roomFor()).saveProject(c.req.valid('json'))
-	return c.json({ ok: true })
+api.post('/projects', json(ProjectSchema, 'Send a project'), async (c) => {
+	const added = await (await roomFor()).saveProject(c.req.valid('json'), true)
+	return added
+		? c.json({ ok: true })
+		: c.json({ error: 'A project already has this key' }, 409)
+})
+
+api.put('/projects/:key', json(ProjectSchema, 'Send a project'), async (c) => {
+	const project = c.req.valid('json')
+	const saved =
+		project.key === c.req.param('key') &&
+		(await (await roomFor()).saveProject(project, false))
+	return saved
+		? c.json({ ok: true })
+		: c.json({ error: 'No such project' }, 404)
 })
 
 api.delete('/projects/:key', async (c) => {
@@ -675,6 +686,7 @@ api.post('/public/github/webhook', async (c) => {
 	} catch {
 		return c.json({ error: 'The body is not JSON' }, 400)
 	}
+	if (c.req.header('x-github-event') === 'ping') return c.json({ ok: true })
 	const room = await roomFor()
 	const project = await room.githubProject()
 	if (!project) return c.body(null, 204)

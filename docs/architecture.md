@@ -4,7 +4,7 @@ This is the model behind the admin crew: what a room, a seat and a run are, wher
 
 ## Seats and rooms
 
-- **A room is a subject**: Command and Product (`roomKeys` in `shared/crew.ts`).
+- **A room is a subject**: Command, Product, Library and Learnership (`roomKeys` in `shared/crew.ts`).
 - **A project is an app the admin builds**, a row of the room's `project` table. A room is not a project's: the same rooms and the same crew work on every project, and each agent's character says nothing about any one app. What an agent knows about a project comes from its briefing. The Common Room is the all-hands thread above them.
 - **An agent is a seat** in a room: the room's key, then 1 for the principal and 2 for an associate (`product-1`, `product-2`). The principal answers the room first and can always call the associate in. The roster, with each seat's display name, rank and status, is `crew` in `shared/crew.ts`.
 - **The code names agents only by key.** A display name such as "O'Brien" is text that the app and the prompts read, so it can change without a migration. An agent answers to its name as a handle (`@obrien`) and to its key (`@product-1`), and a room's key reaches its principal (`@product`).

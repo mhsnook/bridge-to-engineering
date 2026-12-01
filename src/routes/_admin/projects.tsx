@@ -60,7 +60,7 @@ const blank = { key: '', name: '', repo: '', url: '', description: '' }
 // One project's fields, or the form that adds one when `project` is null.
 // A project's key is its address, so it is set once.
 function ProjectForm({ project }: { project: ProjectType | null }) {
-	const save = useSaveProject()
+	const save = useSaveProject(!project)
 	const remove = useRemoveProject()
 	const [draft, setDraft] = useState(() =>
 		project

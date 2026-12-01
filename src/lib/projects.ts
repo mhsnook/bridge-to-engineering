@@ -25,10 +25,15 @@ const useProjectsChanged = () => {
 	return () => queryClient.invalidateQueries({ queryKey: ['admin'] })
 }
 
-export const useSaveProject = () =>
+export const useSaveProject = (isNew: boolean) =>
 	useMutation({
 		mutationFn: (project: ProjectType) =>
-			adminFetch('projects', { method: 'PUT', json: project }),
+			isNew
+				? adminFetch('projects', { method: 'POST', json: project })
+				: adminFetch(`projects/${project.key}`, {
+						method: 'PUT',
+						json: project,
+					}),
 		onSuccess: useProjectsChanged(),
 	})
 
