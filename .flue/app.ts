@@ -499,10 +499,11 @@ api.post('/crew/meeting', async (c) => {
 })
 
 api.get('/crew/export', async (c) => {
-	const out = await (await roomFor()).keepsakes()
-	const day = out.exported_at.slice(0, 10)
-	return c.json(out, 200, {
-		'content-disposition': `attachment; filename="ready-room-${day}.json"`,
+	const at = new Date().toISOString()
+	const text = await (await roomFor()).keepsakes(at)
+	return c.body(text, 200, {
+		'content-type': 'application/yaml; charset=utf-8',
+		'content-disposition': `attachment; filename="ready-room-${at.slice(0, 10)}.yaml"`,
 	})
 })
 

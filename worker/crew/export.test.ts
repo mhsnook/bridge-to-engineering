@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
-import { keepsakes } from './export'
+import { parse } from 'yaml'
+import { keepsakes, keepsakesYaml } from './export'
 import type { Sql } from './paintings'
 
 function room() {
@@ -39,21 +40,40 @@ describe('the keepsakes export', () => {
 				(1, 1, 'old plan', 's', 'command-1', 'Riker', '2026-11-01'),
 				(1, 2, 'new plan', 's', 'command-1', 'Riker', '2026-11-02');
 		`)
-		const { document } = keepsakes(sql, '2026-12-01')
-		expect(document).toMatchObject([
-			{ name: 'Empty', revision: 0, text: null },
-			{ name: 'Roadmap', revision: 2, text: 'new plan' },
+		expect(keepsakes(sql, '2026-12-01').documents).toEqual([
+			{ room: 'command', name: 'Empty' },
+			{
+				room: 'command',
+				name: 'Roadmap',
+				text: 'new plan',
+				by_name: 'Riker',
+				at: '2026-11-02',
+			},
 		])
 	})
 
-	it('keeps memories and leaves messages out', () => {
+	it('files memories under their agent, and leaves messages out', () => {
 		const { db, sql } = room()
 		db.exec(`
 			insert into memory values (1, 'product-1', 'Ships on Fridays', '2026-11-01');
 			insert into message values ('m1', 'hello');
 		`)
 		const out = keepsakes(sql, '2026-12-01')
-		expect(out.memory).toMatchObject([{ text: 'Ships on Fridays' }])
+		const product1 = out.agents.find((agent) => agent.agent === 'product-1')
+		expect(product1?.memory).toEqual([
+			{ text: 'Ships on Fridays', at: '2026-11-01' },
+		])
 		expect(out).not.toHaveProperty('message')
+	})
+
+	it('writes YAML that reads back the same, with long text as a block', () => {
+		const { db, sql } = room()
+		db.exec(`
+			insert into common_knowledge values (1, 'Line one.
+Line two.', '2026-11-01');
+		`)
+		const text = keepsakesYaml(sql, '2026-12-01')
+		expect(text).toContain('  - |-\n    Line one.\n    Line two.')
+		expect(parse(text)).toEqual(keepsakes(sql, '2026-12-01'))
 	})
 })

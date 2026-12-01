@@ -144,7 +144,7 @@ import { RunLog, type RunLogKey } from './run-log'
 import { mainRunPosted, settledStatus, type PostRow, type RunKey } from './runs'
 import type { StepChange } from './steps'
 import { planReply } from './threads'
-import { keepsakes } from './export'
+import { keepsakesYaml } from './export'
 import type { FeedbackOutcome, FeedbackTriageType } from '../../shared/feedback'
 import { withSql } from '../db'
 
@@ -2980,8 +2980,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return project?.repo ? { ...project, repo: project.repo } : null
 	}
 
-	keepsakes() {
-		return keepsakes(this.sql.bind(this), now())
+	keepsakes(at: string) {
+		return keepsakesYaml(this.sql.bind(this), at)
 	}
 
 	commonKnowledge(): Array<CommonKnowledgeType> {
