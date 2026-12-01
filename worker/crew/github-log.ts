@@ -390,16 +390,24 @@ export const VersionFile = z.object({
 	commit: z.string().regex(/^[0-9a-f]{40}$/),
 })
 
-// The commit each Worker runs, by its Workers Builds name, or null for a
-// Worker the room cannot ask or that does not answer. The admin app reads its
-// own file through ASSETS, which serves the version this code belongs to.
-export async function liveCommit(env: Env, worker: string) {
+// This Worker's name on Workers Builds (wrangler.jsonc).
+const OWN_WORKER = 'sunlo-admin'
+
+// The commit a Worker runs, by its Workers Builds name, or null for a Worker
+// that does not answer. This app reads its own file through ASSETS, which
+// serves the version this code belongs to. Any other Worker is taken to be
+// the project's app, at `projectUrl`.
+export async function liveCommit(
+	env: Env,
+	worker: string,
+	projectUrl: string | null
+) {
 	try {
 		const response =
-			worker === 'sunlo-admin'
+			worker === OWN_WORKER
 				? await env.ASSETS.fetch('http://localhost/version.json')
-				: worker === 'sunlo'
-					? await fetch(new URL('/version.json', env.SUNLO_URL), {
+				: projectUrl
+					? await fetch(new URL('/version.json', projectUrl), {
 							cache: 'no-store',
 							signal: AbortSignal.timeout(LIVE_FETCH_MS),
 						})

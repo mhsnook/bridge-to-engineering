@@ -45,6 +45,7 @@ import {
 	type CharterEntryType,
 	type CommandType,
 	type CommonKnowledgeType,
+	type ProjectType,
 	type CrewKey,
 	type CrewMessageType,
 	type DocumentSummaryType,
@@ -268,11 +269,10 @@ const OLD_AGENT_KEYS: Record<string, CrewKey> = {
 	data: 'command-2',
 	product: 'product-1',
 	geordi: 'product-1',
-	library: 'library-1',
-	hoshi: 'library-1',
-	growth: 'learnership-1',
-	guinan: 'learnership-1',
 }
+
+const SUNLO_DESCRIPTION =
+	'A language-learning app: spaced-repetition flashcards (FSRS) in decks, one per language; a community phrase library with translations; phrase requests, where learners ask for phrases and others answer; playlists; and friend chat.'
 
 const noOpenCards = () =>
 	Object.fromEntries(roomKeys.map((room) => [room, 0])) as Record<
@@ -631,6 +631,16 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				updated_at text not null,
 				closed_at text
 			);
+			-- The apps the admin builds. The GitHub log above holds one
+			-- repository: the oldest project's that has one (githubProject).
+			create table if not exists project (
+				key text primary key,
+				name text not null,
+				repo text,
+				url text,
+				description text not null default '',
+				created_at text not null
+			);
 			-- Each webhook delivery's X-GitHub-Delivery, so a redelivery posts
 			-- nothing twice.
 			create table if not exists github_delivery (
@@ -688,6 +698,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			() => this.addSketchImageIds(),
 			() => this.addRunErrors(),
 			() => this.addGithubLines(),
+			() => this.seedSunloProject(),
 		]
 		if (version < migrations.length) {
 			for (const migrate of migrations.slice(version)) migrate()
@@ -695,6 +706,14 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			this
 				.sql`insert into schema_version (version) values (${migrations.length})`
 		}
+	}
+
+	// The room served one app, named in wrangler.jsonc, before it kept
+	// projects. Its GitHub log and its documents are that app's.
+	private seedSunloProject() {
+		this.sql`
+			insert or ignore into project (key, name, repo, url, description, created_at)
+			values ('sunlo', 'Sunlo', 'mhsnook/sunlo', 'https://sunlo.app', ${SUNLO_DESCRIPTION}, ${now()})`
 	}
 
 	// State saved before the open-card counts existed lacks them, and state
@@ -1386,6 +1405,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			agent,
 			adminChanges: this.takeAdminChanges(agent),
 			commonKnowledge: this.commonKnowledge(),
+			projects: this.projects(),
 			sitrep: this.sitrep(),
 			charter: this.charter(roomOf(agent)),
 			workspace: this.workspace(agent),
@@ -1606,11 +1626,13 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			agent,
 			adminChanges: this.takeAdminChanges(agent),
 			commonKnowledge: this.commonKnowledge(),
+			projects: this.projects(),
 			sitrep: this.sitrep(),
 			documents: this.documents(room),
 			github: githubAccess[agent]
 				? {
 						access: githubAccess[agent],
+						repo: this.githubProject()?.repo ?? null,
 						connected: githubConfigured(this.env),
 						log: this.githubLog(),
 					}
@@ -2662,12 +2684,15 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				error: personalDataRefusal('Not filed', found),
 			}
 		}
-		const github = githubFor(this.env)
+		const project = this.githubProject()
+		const github = project && githubFor(this.env, project.repo)
 		if (!github) {
 			return {
 				ok: false,
 				status: 503,
-				error: 'GitHub is not connected: the GitHub App is not set up',
+				error: project
+					? 'GitHub is not connected: the GitHub App is not set up'
+					: 'No project has a repository yet',
 			}
 		}
 		const result = await github.file(input.draft)
@@ -2853,6 +2878,35 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					place: COMMON_ROOM,
 				}).wake
 		)
+	}
+
+	projects(): Array<ProjectType> {
+		return this.sql<ProjectType>`
+			select key, name, repo, url, description from project
+			order by created_at, key`
+	}
+
+	saveProject(project: ProjectType) {
+		this.sql`
+			insert into project (key, name, repo, url, description, created_at)
+			values (${project.key}, ${project.name}, ${project.repo}, ${project.url}, ${project.description}, ${now()})
+			on conflict (key) do update set
+				name = excluded.name,
+				repo = excluded.repo,
+				url = excluded.url,
+				description = excluded.description`
+	}
+
+	removeProject(key: string) {
+		return (
+			this.sql`delete from project where key = ${key} returning key`.length > 0
+		)
+	}
+
+	// The project whose repository the GitHub log and the GitHub tools follow.
+	githubProject(): (ProjectType & { repo: string }) | null {
+		const project = this.projects().find((project) => project.repo)
+		return project?.repo ? { ...project, repo: project.repo } : null
 	}
 
 	commonKnowledge(): Array<CommonKnowledgeType> {
@@ -3105,7 +3159,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		await this.checkLiveDeploys()
 		const kv = this.ctx.storage.kv
 		if (kv.get(GITHUB_CHECKED_AT)) return false
-		const github = githubFor(this.env)
+		const project = this.githubProject()
+		const github = project && githubFor(this.env, project.repo)
 		if (!github) return false
 		const started = now()
 		const since = daysBefore(Date.now(), GITHUB_CLOSED_DAYS)
@@ -3115,7 +3170,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		])
 		const sql = this.sql.bind(this)
 		for (const data of pages.flatMap((page) => page.items)) {
-			const item = githubItemOf(data, this.env.GITHUB_REPO)
+			const item = githubItemOf(data, project.repo)
 			if (item) writeGithubItem(sql, item)
 		}
 		kv.put(GITHUB_CHECKED_AT, started)
@@ -3129,10 +3184,11 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	async checkLiveDeploys() {
 		const sql = this.sql.bind(this)
 		const workers = workersAwaitingLive(sql)
+		const url = this.githubProject()?.url ?? null
 		const answers = await Promise.all(
 			workers.map(async (worker) => ({
 				worker,
-				commit: await liveCommit(this.env, worker),
+				commit: await liveCommit(this.env, worker, url),
 			}))
 		)
 		let changed = false

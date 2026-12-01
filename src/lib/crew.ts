@@ -10,10 +10,6 @@ import {
 import {
 	Compass,
 	Cpu,
-	GraduationCap,
-	Languages,
-	Library,
-	Martini,
 	Palette,
 	Rocket,
 	Star,
@@ -63,20 +59,18 @@ export const crewIcons: Record<CrewKey, LucideIcon> = {
 	'command-2': Cpu,
 	'product-1': Wrench,
 	'product-2': Palette,
-	'library-1': Languages,
-	'learnership-1': Martini,
 }
 
 export const roomIcons: Record<RoomKey, LucideIcon> = {
 	command: Rocket,
 	product: Compass,
-	library: Library,
-	learnership: GraduationCap,
 }
 
 // The route adds the repository GitHub's log follows, which a "#854" links
 // into.
-const RoomResponseSchema = RoomSnapshotSchema.extend({ githubRepo: z.string() })
+const RoomResponseSchema = RoomSnapshotSchema.extend({
+	githubRepo: z.string().nullable(),
+})
 
 export const roomQuery = () =>
 	queryOptions({

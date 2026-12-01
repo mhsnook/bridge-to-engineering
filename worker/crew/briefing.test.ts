@@ -11,6 +11,7 @@ import {
 	GITHUB_BRIEFING_ITEMS,
 	githubLogText,
 	githubText,
+	projectsText,
 	sitrepText,
 	threadBriefingText,
 	timelineText,
@@ -46,6 +47,7 @@ const input = (
 	now: '2026-10-28T10:00:00Z',
 	agent,
 	commonKnowledge: [{ id: 1, text: 'Call the admin Sam.', at: '' }],
+	projects: [],
 	sitrep: null,
 	documents: [],
 	github: null,
@@ -235,7 +237,7 @@ describe('sitrepText', () => {
 			at: '2026-10-27T14:02:00Z',
 		})
 		expect(text).toBe(
-			'## The Situation Report: where Sunlo and each room stand now\n\nRetention first this month.\n\n**Product room**: onboarding.\n\n(Revision 4, saved by First officer, 2026-10-27 14:02 UTC. Link to it as [the Situation Report](doc:1).)'
+			'## The Situation Report: where each project and each room stand now\n\nRetention first this month.\n\n**Product room**: onboarding.\n\n(Revision 4, saved by First officer, 2026-10-27 14:02 UTC. Link to it as [the Situation Report](doc:1).)'
 		)
 	})
 
@@ -283,18 +285,22 @@ describe('documentsText', () => {
 })
 
 const noLog = { items: [], deploys: [], deploysSince: '', checkedAt: null }
+const sunlo = { repo: 'mhsnook/sunlo' }
 
 describe('githubText', () => {
 	it('tells an agent with GitHub tools whether it has them', () => {
 		expect(
-			githubText({ access: 'write', connected: true, log: noLog })
+			githubText({ ...sunlo, access: 'write', connected: true, log: noLog })
 		).toContain("you keep mhsnook/sunlo's milestones and epics")
 		expect(
-			githubText({ access: 'write', connected: false, log: noLog })
+			githubText({ ...sunlo, access: 'write', connected: false, log: noLog })
 		).toContain('you have no GitHub tools')
 		expect(
-			githubText({ access: 'read', connected: true, log: noLog })
+			githubText({ ...sunlo, access: 'read', connected: true, log: noLog })
 		).toContain('read-only')
+		expect(
+			githubText({ repo: null, access: 'write', connected: true, log: noLog })
+		).toContain('No project has a repository yet')
 	})
 
 	it('leaves the section out for an agent without GitHub tools', () => {
@@ -302,7 +308,7 @@ describe('githubText', () => {
 		expect(
 			briefingText(
 				input('product-1', {
-					github: { access: 'write', connected: false, log: noLog },
+					github: { ...sunlo, access: 'write', connected: false, log: noLog },
 				})
 			)
 		).toContain('## GitHub')
@@ -378,6 +384,7 @@ describe('githubLogText', () => {
 			briefingText(
 				input('command-1', {
 					github: {
+						repo: 'mhsnook/sunlo',
 						access: 'read',
 						connected: true,
 						log: {
@@ -393,6 +400,42 @@ describe('githubLogText', () => {
 	})
 })
 
+describe('projectsText', () => {
+	it('tells every agent what each app is, its repository and where it runs', () => {
+		const text = briefingText(
+			input('product-2', {
+				projects: [
+					{
+						key: 'sunlo',
+						name: 'Sunlo',
+						repo: 'mhsnook/sunlo',
+						url: 'https://sunlo.app',
+						description: 'A language-learning app.',
+					},
+					{
+						key: 'bridge',
+						name: 'Bridge',
+						repo: null,
+						url: null,
+						description: '',
+					},
+				],
+			})
+		)
+		expect(text).toContain('### Sunlo (`sunlo`)\n\nA language-learning app.')
+		expect(text).toContain(
+			'Repository: mhsnook/sunlo. Runs at: https://sunlo.app.'
+		)
+		expect(text).toContain(
+			'### Bridge (`bridge`)\n\nRepository: none yet. Runs at: nowhere yet.'
+		)
+	})
+
+	it('says so when there are none', () => {
+		expect(projectsText([])).toContain('has not added one yet')
+	})
+})
+
 describe('threadBriefingText', () => {
 	const root = message({
 		body: 'How far along is the November milestone?',
@@ -405,6 +448,7 @@ describe('threadBriefingText', () => {
 		now: '2026-10-29T10:00:00Z',
 		agent: 'product-1',
 		commonKnowledge: [{ id: 1, text: 'Call the admin Sam.', at: '' }],
+		projects: [],
 		sitrep: null,
 		charter: [],
 		adminChanges: [{ what: 'deleted your memory: "Old plan"', at: '' }],

@@ -5,19 +5,12 @@ import { z } from 'zod'
 
 // Each room is a subject. Its principal answers it first, and may call on
 // an associate, a second, more thorough voice that works in the same room.
-export const roomKeys = [
-	'command',
-	'product',
-	'library',
-	'learnership',
-] as const
+export const roomKeys = ['command', 'product'] as const
 export type RoomKey = (typeof roomKeys)[number]
 
 export const roomNames: Record<RoomKey, string> = {
 	command: 'Command room',
 	product: 'Product room',
-	library: 'Library room',
-	learnership: 'Learnership room',
 }
 
 // Each agent's key is its seat: its room, then 1 for the principal and 2 on
@@ -28,8 +21,6 @@ export const crewKeys = [
 	'command-2',
 	'product-1',
 	'product-2',
-	'library-1',
-	'learnership-1',
 ] as const
 export type CrewKey = (typeof crewKeys)[number]
 
@@ -108,42 +99,30 @@ export const crew: Record<CrewKey, CrewMember> = {
 		role: 'associate',
 		looksAfter: [
 			'Reimagining screens: several mockups that differ on purpose, for the admin to pick from',
-			'How Sunlo looks and feels, and how much it asks of people at once',
+			'How each app looks and feels, and how much it asks of people at once',
 			'A design review before user-facing work is filed for building',
 		],
 		schedule: null,
 		active: true,
 	},
-	'library-1': {
-		key: 'library-1',
-		name: 'Hoshi',
-		rank: null,
-		title: 'Learning content',
-		room: 'library',
-		role: 'principal',
-		looksAfter: [
-			'The phrase library: duplicates, near-duplicates and gaps',
-			'The phrase requests space, playlists and the template language',
-			'How learners and phrases spread across languages',
-			'When to hire a native-speaking translator',
-			'Comments, requests and phrases people write',
-			'Personal data that people post by mistake',
-		],
-		schedule: null,
-		active: false,
-	},
-	'learnership-1': {
-		key: 'learnership-1',
-		name: 'Guinan',
-		rank: null,
-		title: 'Growth and retention',
-		room: 'learnership',
-		role: 'principal',
-		looksAfter: ['Signups, invites and where new people come from'],
-		schedule: null,
-		active: false,
-	},
 }
+
+// An app the admin builds. `key` is how tools and links name it; `repo` is
+// owner/name on GitHub; `url` is where it runs. The description is what every
+// agent reads about it at the top of every run.
+export const ProjectSchema = z.object({
+	key: z
+		.string()
+		.regex(/^[a-z0-9][a-z0-9-]{0,39}$/, 'Lowercase letters, digits and dashes'),
+	name: z.string().trim().min(1).max(80),
+	repo: z
+		.string()
+		.regex(/^[\w.-]+\/[\w.-]+$/, 'owner/name')
+		.nullable(),
+	url: z.url({ protocol: /^https?$/ }).nullable(),
+	description: z.string().trim().max(2000),
+})
+export type ProjectType = z.infer<typeof ProjectSchema>
 
 export const crewList = crewKeys.map((key) => crew[key])
 
@@ -891,7 +870,7 @@ export type CommonKnowledgeType = z.infer<typeof CommonKnowledgeSchema>
 // The longest text the voice model reads in one request.
 export const MAX_SPEECH_CHARS = 2000
 
-// The Situation Report is the Command room's document on where Sunlo and each
+// The Situation Report is the Command room's document on where each project and each
 // room stand now. command-1 and the admin write it, and every agent reads the
 // whole of it at the top of every run, so it has a cap of its own.
 export const SITREP = 'Situation Report'

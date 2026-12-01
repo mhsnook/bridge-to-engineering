@@ -36,13 +36,30 @@ const FrameInput = v.picklist(['phone', 'desktop'])
 const frameLine = (frame: Frame) =>
 	`${frame} (${frames[frame].width}×${frames[frame].height})`
 
-// A path is a page of the app, on production unless the path is a URL.
-const resolveUrl = (target: string) => {
-	const url = new URL(target, env.SUNLO_URL)
-	if (url.protocol !== 'https:' && url.protocol !== 'http:') {
-		throw new Error(`Give an http(s) URL or a path such as /learn: ${target}`)
+// A whole URL is taken as it is. A path is a page of a project's app, where
+// it runs: the project named, or the only one that runs anywhere.
+async function resolveUrl(target: string, projectKey: string | undefined) {
+	if (URL.canParse(target)) {
+		const { protocol, href } = new URL(target)
+		if (protocol !== 'https:' && protocol !== 'http:') {
+			throw new Error(`Give an http(s) URL or a path such as /learn: ${target}`)
+		}
+		return href
 	}
-	return url.href
+	const running = (await (await roomFor()).projects()).filter(
+		(project) => project.url
+	)
+	const project = projectKey
+		? running.find((project) => project.key === projectKey)
+		: running.length === 1
+			? running[0]
+			: undefined
+	if (!project?.url) {
+		throw new Error(
+			`Say which project's app ${target} is a page of, with \`project\`: ${running.map((project) => project.key).join(', ') || 'none runs anywhere yet, so give a whole URL'}.`
+		)
+	}
+	return new URL(target, project.url).href
 }
 
 // The design officer's tools: looking at the app, and drawing mockups the
@@ -50,9 +67,10 @@ const resolveUrl = (target: string) => {
 export function designTools(agent: CrewKey) {
 	const lookAtScreen = defineTool({
 		name: 'look_at_screen',
-		description: `Look at a screen and answer a question about it: a page of the app, or one of your sketches. Give \`url\` as a path on ${env.SUNLO_URL}, such as /learn, or a whole URL, such as a pull request's preview; or give \`sketch\` instead. The browser is signed out, so you see what a visitor sees. Each look renders one viewport of each frame you ask for: phone is 390×844, desktop is 1440×900. Ask a pointed question, such as "What does a new visitor read first?"; the answer is what you saw, in words.`,
+		description: `Look at a screen and answer a question about it: a page of the app, or one of your sketches. Give \`url\` as a path of a project's app, such as /learn, with \`project\` as that project's key from your <crew-context>, or as a whole URL, such as a pull request's preview; or give \`sketch\` instead. The browser is signed out, so you see what a visitor sees. Each look renders one viewport of each frame you ask for: phone is 390×844, desktop is 1440×900. Ask a pointed question, such as "What does a new visitor read first?"; the answer is what you saw, in words.`,
 		input: v.object({
 			url: v.optional(v.pipe(Text, v.maxLength(2000))),
+			project: v.optional(v.pipe(Text, v.maxLength(40))),
 			sketch: v.optional(Id),
 			frames: v.optional(v.array(FrameInput), ['phone']),
 			question: v.pipe(Text, v.maxLength(1000)),
@@ -78,7 +96,7 @@ export function designTools(agent: CrewKey) {
 				]
 				what = `sketch ${data.sketch} (${sketch.label}: ${sketch.idea}), in the ${frameLine(sketch.frame)} frame`
 			} else if (data.url) {
-				const url = resolveUrl(data.url)
+				const url = await resolveUrl(data.url, data.project)
 				const wanted: Array<Frame> = data.frames.length
 					? [...new Set(data.frames)]
 					: ['phone']
@@ -105,7 +123,7 @@ export function designTools(agent: CrewKey) {
 
 	const sketchScreens = defineTool({
 		name: 'sketch_screens',
-		description: `Draw mockups for the admin and post them as one card in your room. Each sketch is a whole HTML document you write: inline CSS, real Sunlo text and data (never lorem ipsum), and no scripts. Web fonts from Google Fonts load. The browser renders one viewport of the frame: phone is 390×844, desktop is 1440×900, so lay the screen out to fit it.
+		description: `Draw mockups for the admin and post them as one card in your room. Each sketch is a whole HTML document you write: inline CSS, the app's real text and data (never lorem ipsum), and no scripts. Web fonts from Google Fonts load. The browser renders one viewport of the frame: phone is 390×844, desktop is 1440×900, so lay the screen out to fit it.
 
 \`layout\` says what the sketches are to each other:
 - "flow": the screens someone passes through, in order, numbered 1, 2, 3 on the card (up to ${MAX_FLOW_STEPS}). Give each step's \`idea\` (what this screen is for) and \`action\` (what the person does here to reach the next screen; leave it out on the last). The admin approves steps, asks for a step to be drawn again, or asks for a step to be expanded into a sub-flow.

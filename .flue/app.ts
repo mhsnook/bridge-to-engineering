@@ -17,6 +17,7 @@ import {
 	PainterStyleInputSchema,
 	roomKeys,
 	PlaceSchema,
+	ProjectSchema,
 	RoutingSchema,
 } from '../shared/crew'
 import { restoreSummary } from '../worker/crew/documents'
@@ -70,7 +71,7 @@ api.get('/crew/room', async (c) => {
 	const room = await roomFor()
 	return c.json({
 		...(await room.snapshot(c.get('admin').uid, new URL(c.req.url).origin)),
-		githubRepo: c.env.GITHUB_REPO,
+		githubRepo: (await room.githubProject())?.repo ?? null,
 	})
 })
 
@@ -87,6 +88,23 @@ const noFeedbackReader = () => {
 }
 api.get('/feedback', noFeedbackReader)
 api.post('/feedback/triage', noFeedbackReader)
+
+api.get('/projects', async (c) =>
+	c.json({ projects: await (await roomFor()).projects() })
+)
+
+// Adds a project, or replaces the one with this key.
+api.put('/projects', json(ProjectSchema, 'Send a project'), async (c) => {
+	await (await roomFor()).saveProject(c.req.valid('json'))
+	return c.json({ ok: true })
+})
+
+api.delete('/projects/:key', async (c) => {
+	const removed = await (await roomFor()).removeProject(c.req.param('key'))
+	return removed
+		? c.json({ ok: true })
+		: c.json({ error: 'No such project' }, 404)
+})
 
 api.get('/crew/runs', async (c) => {
 	return c.json(await (await roomFor()).runs())
@@ -629,7 +647,8 @@ api.get('/public/images/:id', numericId('No such image'), async (c) => {
 	})
 })
 
-// GitHub's webhook for mhsnook/sunlo's issues and pull requests (README,
+// GitHub's webhook for the issues and pull requests of the project the
+// GitHub log follows (README,
 // "GitHub's running log"). worker/api.ts lets /api/public/ through without a
 // token; the X-Hub-Signature-256 HMAC is the check, so a Worker without
 // GITHUB_WEBHOOK_SECRET refuses every delivery.
@@ -656,14 +675,16 @@ api.post('/public/github/webhook', async (c) => {
 	} catch {
 		return c.json({ error: 'The body is not JSON' }, 400)
 	}
+	const room = await roomFor()
+	const project = await room.githubProject()
+	if (!project) return c.body(null, 204)
 	const result = githubWebhook(
 		c.req.header('x-github-event'),
 		payload,
-		c.env.GITHUB_REPO
+		project.repo
 	)
 	if (result.kind === 'ping') return c.json({ ok: true })
 	if (result.kind === 'ignore') return c.body(null, 204)
-	const room = await roomFor()
 	const taken = await room.githubDelivery(delivery, result)
 	if (
 		taken &&

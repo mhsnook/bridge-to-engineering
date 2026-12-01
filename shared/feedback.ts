@@ -19,7 +19,7 @@ export const feedbackKindLabels: Record<FeedbackKind, string> = {
 export const feedbackRoomOf: Record<FeedbackKind, RoomKey> = {
 	bug: 'product',
 	feature: 'product',
-	library: 'library',
+	library: 'product',
 }
 
 export const feedbackOutcomes = [

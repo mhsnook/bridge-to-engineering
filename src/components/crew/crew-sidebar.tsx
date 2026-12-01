@@ -1,7 +1,13 @@
 import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useRouteContext, useRouterState } from '@tanstack/react-router'
-import { BarChart3, LogOut, Menu, MessageSquareText } from 'lucide-react'
+import {
+	BarChart3,
+	FolderGit2,
+	LogOut,
+	Menu,
+	MessageSquareText,
+} from 'lucide-react'
 import { signOut } from '@/lib/session'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -81,10 +87,17 @@ export function CrewSidebar({ onNavigate }: { onNavigate?: () => void }) {
 				))}
 			</ul>
 			<div className="flex items-center gap-2 border-t px-4 py-3 text-sm">
-				<AdminAvatar name={email} />
-				<span className="text-muted-foreground min-w-0 flex-1 truncate">
-					{email}
+				<span title={email} className="me-auto">
+					<AdminAvatar name={email} />
 				</span>
+				<Link
+					to="/projects"
+					onClick={onNavigate}
+					data-testid="projects-link"
+					className="text-muted-foreground hover:text-foreground flex items-center gap-1"
+				>
+					<FolderGit2 className="size-4" /> Projects
+				</Link>
 				<Link
 					to="/activity"
 					onClick={onNavigate}

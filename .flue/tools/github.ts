@@ -14,6 +14,7 @@ import {
 	DRAFTS_PER_RUN,
 	EDITS_PER_RUN,
 	findPersonalData,
+	githubConfigured,
 	githubFor,
 	personalDataRefusal,
 	publishedText,
@@ -43,19 +44,38 @@ export function githubTools(
 	access: 'read' | 'write',
 	thread: RunKey
 ) {
-	const github = githubFor(env)
-	if (!github) return []
+	if (!githubConfigured(env)) return []
+	const github = lazyGithub()
 	const read = readTools(github)
 	return access === 'write'
 		? [...read, ...writeTools(agent, thread, github)]
 		: read
 }
 
+// An agent module cannot wait on the room, so the tools are defined before
+// the repository is known. Each call asks the room for it.
+function lazyGithub(): GithubClient {
+	const client = async () => {
+		const project = await (await roomFor()).githubProject()
+		const github = project && githubFor(env, project.repo)
+		if (!github) throw new Error('No project has a repository yet.')
+		return github
+	}
+	return new Proxy({} as GithubClient, {
+		get:
+			(_, method: keyof GithubClient) =>
+			async (...args: Array<unknown>) =>
+				((await client())[method] as (...args: Array<unknown>) => unknown)(
+					...args
+				),
+	})
+}
+
 function readTools(github: GithubClient) {
 	const readIssue = defineTool({
 		name: 'read_issue',
 		description:
-			'Read one issue or pull request on mhsnook/sunlo: its title, state, labels, milestone, body and latest comments.',
+			'Read one issue or pull request on the repository: its title, state, labels, milestone, body and latest comments.',
 		input: v.object({ number: IssueNumber }),
 		annotations: { readOnlyHint: true },
 		async run({ data }) {
@@ -66,7 +86,7 @@ function readTools(github: GithubClient) {
 	const listMilestones = defineTool({
 		name: 'list_milestones',
 		description:
-			'List the milestones on mhsnook/sunlo, with their descriptions, due dates and how many of their issues are open and closed.',
+			'List the milestones on the repository, with their descriptions, due dates and how many of their issues are open and closed.',
 		input: v.object({
 			state: v.optional(v.picklist(['open', 'all']), 'open'),
 		}),
@@ -79,7 +99,7 @@ function readTools(github: GithubClient) {
 	const listEpics = defineTool({
 		name: 'list_epics',
 		description:
-			'List the open epics on mhsnook/sunlo: the issues labelled "epic", with their milestones. Read one with read_issue for its checklist.',
+			'List the open epics on the repository: the issues labelled "epic", with their milestones. Read one with read_issue for its checklist.',
 		input: v.object({}),
 		annotations: { readOnlyHint: true },
 		async run() {
@@ -90,7 +110,7 @@ function readTools(github: GithubClient) {
 	const githubChanges = defineTool({
 		name: 'github_changes_since',
 		description:
-			'List every issue and pull request on mhsnook/sunlo updated since a time, newest first, including closed ones and merged pull requests.',
+			'List every issue and pull request on the repository updated since a time, newest first, including closed ones and merged pull requests.',
 		input: v.object({
 			since: v.pipe(v.string(), v.isoTimestamp()),
 		}),
@@ -179,7 +199,7 @@ function writeTools(agent: CrewKey, thread: RunKey, github: GithubClient) {
 	const draftIssue = defineTool({
 		name: 'draft_issue',
 		description:
-			'Draft a new issue on mhsnook/sunlo, usually an epic: label it "epic", give it a checklist of PR-sized steps, and put it in a milestone. The admin gets a card in your room; they can edit the draft, then file it, and you hear back with the issue number. `why` is one or two sentences for the admin, shown on the card.',
+			'Draft a new issue on the repository, usually an epic: label it "epic", give it a checklist of PR-sized steps, and put it in a milestone. The admin gets a card in your room; they can edit the draft, then file it, and you hear back with the issue number. `why` is one or two sentences for the admin, shown on the card.',
 		input: v.object({
 			title: Title,
 			body: Body,
@@ -194,7 +214,7 @@ function writeTools(agent: CrewKey, thread: RunKey, github: GithubClient) {
 				: null
 			if (data.milestone && !milestone) {
 				throw new Error(
-					`mhsnook/sunlo has no milestone ${data.milestone}. Check list_milestones, or draft the milestone first.`
+					`The repository has no milestone ${data.milestone}. Check list_milestones, or draft the milestone first.`
 				)
 			}
 			return await draft(step, {
@@ -214,7 +234,7 @@ function writeTools(agent: CrewKey, thread: RunKey, github: GithubClient) {
 	const draftMilestone = defineTool({
 		name: 'draft_milestone',
 		description:
-			'Draft a new milestone on mhsnook/sunlo. The admin gets a card in your room, can edit it, and files it; you hear back with its number. `dueOn` is YYYY-MM-DD.',
+			'Draft a new milestone on the repository. The admin gets a card in your room, can edit it, and files it; you hear back with its number. `dueOn` is YYYY-MM-DD.',
 		input: v.object({
 			title: Title,
 			description: Description,
@@ -238,7 +258,7 @@ function writeTools(agent: CrewKey, thread: RunKey, github: GithubClient) {
 	const draftComment = defineTool({
 		name: 'draft_comment',
 		description:
-			'Draft a comment on an issue or pull request on mhsnook/sunlo. The admin gets a card in your room, can edit it, and files it.',
+			'Draft a comment on an issue or pull request on the repository. The admin gets a card in your room, can edit it, and files it.',
 		input: v.object({
 			issue: IssueNumber,
 			body: Body,
@@ -256,7 +276,7 @@ function writeTools(agent: CrewKey, thread: RunKey, github: GithubClient) {
 	const editIssue = defineTool({
 		name: 'edit_issue',
 		description:
-			'Change an issue on mhsnook/sunlo directly: its title, its whole body (such as an epic with a checklist item ticked), its labels (the full list), its milestone (null takes it out), or its state. Read it first with read_issue, so you edit the current text. The room lists the change in your run receipt.',
+			'Change an issue on the repository directly: its title, its whole body (such as an epic with a checklist item ticked), its labels (the full list), its milestone (null takes it out), or its state. Read it first with read_issue, so you edit the current text. The room lists the change in your run receipt.',
 		input: v.object({
 			number: IssueNumber,
 			title: v.optional(Title),
@@ -281,7 +301,7 @@ function writeTools(agent: CrewKey, thread: RunKey, github: GithubClient) {
 	const editMilestone = defineTool({
 		name: 'edit_milestone',
 		description:
-			'Change a milestone on mhsnook/sunlo directly: its title, description, due date (YYYY-MM-DD) or state. The room lists the change in your run receipt.',
+			'Change a milestone on the repository directly: its title, description, due date (YYYY-MM-DD) or state. The room lists the change in your run receipt.',
 		input: v.object({
 			number: IssueNumber,
 			title: v.optional(Title),

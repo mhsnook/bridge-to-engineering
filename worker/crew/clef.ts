@@ -33,7 +33,7 @@ export function clefPrompt(
 		)
 		.join('\n')
 	const routeExample = active.find((key) => key !== fallback) ?? fallback
-	const system = `You route messages in a team chat between the founder of Sunlo, a language-learning app, and AI agents.
+	const system = `You route messages in a team chat between a founder who builds several apps and AI agents.
 
 For each message, decide one thing:
 - "route": the message asks a question, gives an instruction, or needs an answer now. Name the one agent who should answer. If more than one could, or you cannot tell who, name "${fallback}": ${crew[fallback].title.toLowerCase()} to the founder, who passes it on.
