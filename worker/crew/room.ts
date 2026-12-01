@@ -87,7 +87,7 @@ import {
 	type UnreadTimeline,
 	triageBriefingText,
 } from './briefing'
-import { clefPrompt, parseClefReply, type ClefExample } from './clef'
+import { clefRequest, readClefReply, type ClefExample } from './clef'
 import { answeredEntry, CHARTER_ACTIONS, editedEntry } from './charter'
 import { checkSave, startingDocuments, type SavedDocument } from './documents'
 import { openingLines } from '../../shared/blocks'
@@ -1069,8 +1069,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	// CLEF: a trailing "..." always stacks, an @mention always routes, and
-	// otherwise a small model decides between waking agents and leaving the
-	// message in the room. It learns from every correction the admin makes.
+	// otherwise Cloudflare's Clef decision model decides between waking agents
+	// and leaving the message in the room. It learns from every correction the admin makes.
 	// An @everyone also wakes anyone it @mentions by name, whatever CLEF says.
 	async classify(text: string): Promise<RoutingType> {
 		const fixed = fixedRouting(text)
@@ -1098,20 +1098,19 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				})
 			)
 		try {
+			const model = this.env.CLEF_MODEL
 			const reply = await this.env.AI.run(
-				this.env.CLEF_MODEL,
-				{
-					messages: clefPrompt(text, activeCrew, examples, everyone),
-					max_tokens: 100,
-					temperature: 0,
-				},
+				model,
+				clefRequest(
+					model.split('/').at(-1) ?? model,
+					text,
+					activeCrew,
+					examples,
+					everyone
+				),
 				{ gateway: { id: this.env.AI_GATEWAY_ID } }
 			)
-			return parseClefReply(
-				'response' in reply ? reply.response : undefined,
-				activeCrew,
-				everyone
-			)
+			return readClefReply(reply, activeCrew, everyone)
 		} catch (error) {
 			console.error('CLEF could not classify a message', error)
 			// Leaving it in the room wakes nobody, so a CLEF failure costs a

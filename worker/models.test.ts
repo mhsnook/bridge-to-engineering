@@ -23,8 +23,8 @@ describe('bindingModelId', () => {
 		for (const id of [
 			'anthropic/claude-opus-5',
 			'anthropic/claude-opus-5.5',
-			'@cf/moonshotai/kimi-k2.7-code',
-			'@cf/deepseek-ai/deepseek-v4-pro-0813',
+			'@cf/zai-org/glm-5.3',
+			'@cf/deepseek-ai/deepseek-v4.1-flash-1017',
 			'black-forest-labs/flux-3-image-klein',
 			'openai/gpt-5-5',
 		]) {
