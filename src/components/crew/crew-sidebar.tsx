@@ -60,7 +60,7 @@ export function CrewSidebar({ onNavigate }: { onNavigate?: () => void }) {
 	})
 	return (
 		<nav aria-label="The crew" className="flex h-full flex-col">
-			<div className="px-5 py-4 font-semibold">Bridge</div>
+			<div className="px-5 py-4 font-semibold">Ready Room</div>
 			<div className="flex-1 space-y-3 overflow-y-auto px-2">
 				<ul className="space-y-1">
 					<SharedRoomItem
