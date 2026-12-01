@@ -101,8 +101,9 @@
 		// takes images. The binding only takes anthropic/claude-opus-5.5, so
 		// .flue/app.ts rewrites the id on every call (worker/models.ts).
 		"MODEL_PRODUCT_2": "anthropic/claude-opus-5-5",
-		// The small model CLEF uses to decide whether a message wakes an agent.
-		"CLEF_MODEL": "@cf/meta/llama-3.1-8b-instruct-fast",
+		// The Clef decision model CLEF asks whether a message wakes an agent
+		// (worker/crew/clef.ts). @cf/cloudflare/clef-flash is the faster one.
+		"CLEF_MODEL": "@cf/cloudflare/clef",
 		// Every model call goes through this AI Gateway, so the admin's usage
 		// stays apart from the app's (sunlo-app). It must exist in the
 		// dashboard; only `default` is created on demand.
@@ -123,7 +124,7 @@
 			"MODEL_COMMAND_2": "@cf/zai-org/glm-5.3",
 			"MODEL_PRODUCT_1": "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
 			"MODEL_PRODUCT_2": "anthropic/claude-opus-5-5",
-			"CLEF_MODEL": "@cf/meta/llama-3.1-8b-instruct-fast",
+			"CLEF_MODEL": "@cf/cloudflare/clef",
 			"AI_GATEWAY_ID": "sunlo-admin",
 		},
 		"durable_objects": {
