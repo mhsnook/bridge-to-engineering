@@ -4,8 +4,6 @@ import {
 	displayName,
 	handleOf,
 	roomNames,
-	roomOf,
-	type CrewKey,
 	type RunStepType,
 } from '../../shared/crew'
 
@@ -90,7 +88,6 @@ const theDocument = (name: string | null) =>
 // What a tool call did, in words: the tool's name as a phrase, with its key
 // input, and the input worth reading in full, such as the SQL.
 export function describeTool(
-	agent: CrewKey,
 	tool: string,
 	input: unknown
 ): { title: StepTitle; detail: string | null } {
@@ -124,7 +121,7 @@ export function describeTool(
 			)
 		case 'post_to_room':
 			return step(
-				['Posting', 'Posted', 'post', `in the ${roomNames[roomOf(agent)]}`],
+				['Posting', 'Posted', 'post', 'in its own room'],
 				detail('body')
 			)
 		case 'reply_in_thread':
@@ -180,7 +177,7 @@ export function describeTool(
 			const room = text(args, 'room')
 			const where =
 				room && room in roomNames
-					? ` in the ${roomNames[room as keyof typeof roomNames]}`
+					? ` in ${displayName(room as keyof typeof roomNames)}'s room`
 					: ''
 			return step([
 				'Reading',
@@ -415,17 +412,14 @@ export function errorText(result: unknown): string | null {
 
 // The step change one Flue event makes, or null for an event that is not a
 // step: only tools the model called, and its thinking.
-export function stepChange(
-	agent: CrewKey,
-	event: FlueObservation
-): StepChange | null {
+export function stepChange(event: FlueObservation): StepChange | null {
 	switch (event.type) {
 		case 'tool_start': {
 			if (event.origin && event.origin !== 'model') return null
 			return {
 				type: 'tool-start',
 				id: event.toolCallId,
-				...describeTool(agent, event.toolName, event.args),
+				...describeTool(event.toolName, event.args),
 				at: event.timestamp,
 			}
 		}
@@ -434,7 +428,7 @@ export function stepChange(
 			return {
 				type: 'tool-end',
 				id: event.toolCallId,
-				title: describeTool(agent, event.toolName, undefined).title,
+				title: describeTool(event.toolName, undefined).title,
 				failed: event.isError,
 				error: event.isError ? errorText(event.result) : null,
 				ms: event.durationMs,

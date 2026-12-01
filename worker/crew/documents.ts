@@ -1,8 +1,8 @@
-import { documentMax, SITREP, type RoomKey } from '../../shared/crew'
+import { documentMax, SITREP } from '../../shared/crew'
 
-// The documents every room starts with, at revision 0. Their principals
-// write the first revisions; agents can start more.
-export const startingDocuments: Array<{ room: RoomKey; name: string }> = [
+// The documents the room started with, at revision 0, under the rooms there
+// were then. A later migration moves them to the agents' own rooms.
+export const startingDocuments: Array<{ room: string; name: string }> = [
 	{ room: 'command', name: SITREP },
 	{ room: 'command', name: 'Business plan and status' },
 	{ room: 'product', name: 'Roadmap' },

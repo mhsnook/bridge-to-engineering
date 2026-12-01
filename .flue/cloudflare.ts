@@ -24,7 +24,7 @@ export default {
 			await deliver(
 				'command-1',
 				'weekly.brief',
-				"Write this week's brief with write_brief. The weekly meeting with the admin is due once the brief is in the Command room.",
+				"Write this week's brief with write_brief. The weekly meeting with the admin is due once the brief is in your own room.",
 				attributes
 			)
 		}

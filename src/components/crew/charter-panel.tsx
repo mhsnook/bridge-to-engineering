@@ -5,8 +5,6 @@ import { Input } from '@/components/ui/input'
 import { toastError, toastSuccess } from '@/components/ui/sonner'
 import {
 	displayName,
-	principalOf,
-	roomNames,
 	type CharterEntryType,
 	type RoomKey,
 } from '../../../shared/crew'
@@ -31,7 +29,7 @@ export function CharterPanel({ room }: { room: RoomKey }) {
 	return (
 		<section className="space-y-3" data-testid="charter-panel" data-key={room}>
 			<h2 className="text-muted-foreground text-sm font-semibold">
-				The charter: what the {roomNames[room]} knows about you · {kept.length}
+				The charter: what {displayName(room)} knows about you · {kept.length}
 			</h2>
 			{kept.length ? (
 				<ul className="space-y-2">
@@ -41,9 +39,8 @@ export function CharterPanel({ room }: { room: RoomKey }) {
 				</ul>
 			) : (
 				<p className="text-muted-foreground text-sm">
-					Nothing yet. {displayName(principalOf(room))} proposes principles and
-					lessons as it learns how you decide, and they land here when you keep
-					them.
+					Nothing yet. {displayName(room)} proposes principles and lessons as it
+					learns how you decide, and they land here when you keep them.
 				</p>
 			)}
 			{proposed.length > 0 && (

@@ -22,9 +22,8 @@ import {
 	type CardType,
 	type CrewKey,
 	type CrewMessageType,
-	type RoomKey,
 } from '../../../shared/crew'
-import { crewIcons, roomIcons, useAnswerCard } from '@/lib/crew'
+import { crewIcons, useAnswerCard } from '@/lib/crew'
 import { RefLink } from './ref-links'
 import { parseRef } from '@/lib/refs'
 
@@ -46,16 +45,6 @@ export function AgentAvatar({
 			className={className}
 		/>
 	)
-}
-
-export function RoomAvatar({
-	room,
-	size = 'md',
-}: {
-	room: RoomKey
-	size?: AvatarSize
-}) {
-	return <IconAvatar icon={roomIcons[room]} size={size} />
 }
 
 function IconAvatar({

@@ -185,7 +185,7 @@ function MergeTicks({
 	)
 }
 
-// The Product room's details: open pull requests, then what closed lately,
+// The details of the product manager's room: open pull requests, then what closed lately,
 // then open issues.
 export function GithubLogSection() {
 	const { data: log } = useSuspenseQuery(githubLogQuery())

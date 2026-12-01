@@ -20,22 +20,20 @@ import {
 import {
 	adminAuthor,
 	crew,
-	displayName,
 	isSharedPlace,
-	principalOf,
 	projectOfPlace,
 	projectPlace,
 	READY_ROOM,
 	roomKeys,
-	roomMembers,
 	roomNames,
+	type CrewKey,
 	type CrewMessageType,
 	type RoomKey,
 	type SharedPlaceType,
 } from '../../../shared/crew'
 import { isNewFor, isWorking, roomQuery, threadQuery } from '@/lib/crew'
 import { projectsQuery } from '@/lib/projects'
-import { AdminAvatar, AgentAvatar, RoomAvatar } from './crew-parts'
+import { AdminAvatar, AgentAvatar } from './crew-parts'
 import { shortWhen } from '@/lib/format'
 
 // Zero until the admin first opens the timeline: a room they have never
@@ -60,10 +58,6 @@ export function CrewSidebar({ onNavigate }: { onNavigate?: () => void }) {
 	const pathname = useRouterState({
 		select: (state) => state.location.pathname,
 	})
-	// Sunlo's subject rooms from before there were projects. A room whose
-	// officer never started held nothing.
-	const legacy = roomKeys.filter((room) => crew[principalOf(room)].active)
-
 	return (
 		<nav aria-label="The crew" className="flex h-full flex-col">
 			<div className="px-5 py-4 font-semibold">Bridge</div>
@@ -89,11 +83,11 @@ export function CrewSidebar({ onNavigate }: { onNavigate?: () => void }) {
 						/>
 					))}
 				</SidebarSection>
-				<SidebarSection title="Legacy">
-					{legacy.map((room) => (
-						<SubjectRoomItem
+				<SidebarSection title="Direct messages">
+					{roomKeys.map((room) => (
+						<AgentRoomItem
 							key={room}
-							room={room}
+							agent={room}
 							here={pathname === `/room/${room}`}
 							myAuthor={myAuthor}
 							onNavigate={onNavigate}
@@ -194,36 +188,33 @@ function SharedRoomItem({
 	)
 }
 
-function SubjectRoomItem({
-	room,
+function AgentRoomItem({
+	agent,
 	here,
 	myAuthor,
 	onNavigate,
 }: {
-	room: RoomKey
+	agent: CrewKey
 	here: boolean
 	myAuthor: string
 	onNavigate?: () => void
 }) {
 	const { data: crewRoom } = useQuery(roomQuery())
-	const { data: thread } = useQuery(threadQuery(room))
+	const { data: thread } = useQuery(threadQuery(agent))
 	const last = thread?.messages.at(-1)
-	const members = roomMembers(room)
-	const principal = principalOf(room)
-	const working = members.filter((key) => isWorking(crewRoom?.statuses[key]))
-	const active = crew[principal].active
+	const { active } = crew[agent]
 	return (
 		<SidebarItem
-			avatar={<RoomAvatar room={room} />}
-			name={roomNames[room]}
+			avatar={<AgentAvatar agent={agent} />}
+			name={roomNames[agent]}
 			preview={
-				working.length
-					? `${working.map(displayName).join(' and ')} working…`
+				isWorking(crewRoom?.statuses[agent])
+					? 'Working…'
 					: last
 						? previewOf(last, myAuthor)
 						: active
-							? members.map(displayName).join(' and ')
-							: `${displayName(principal)} has not started yet`
+							? crew[agent].title
+							: 'Has not started yet'
 			}
 			when={last?.at}
 			unread={
@@ -231,9 +222,9 @@ function SubjectRoomItem({
 					? 0
 					: unreadCount(thread.messages, thread.seenAt, myAuthor)
 			}
-			cards={crewRoom?.openCards?.[room] ?? 0}
+			cards={crewRoom?.openCards?.[agent] ?? 0}
 			dim={!active}
-			target={room}
+			target={agent}
 			onNavigate={onNavigate}
 		/>
 	)

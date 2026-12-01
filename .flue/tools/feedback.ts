@@ -1,12 +1,6 @@
 import { defineTool } from '@flue/runtime'
 import * as v from 'valibot'
-import {
-	displayName,
-	principalOf,
-	roomKeys,
-	roomNames,
-	type CrewKey,
-} from '../../shared/crew'
+import { displayName, roomKeys, type CrewKey } from '../../shared/crew'
 import {
 	feedbackKinds,
 	feedbackOutcomeLabels,
@@ -65,7 +59,7 @@ export function feedbackTools(agent: CrewKey) {
 
 const ownerOf = (kind: (typeof feedbackKinds)[number]) => {
 	const room = feedbackRoomOf[kind]
-	return `${roomNames[room]} (${displayName(principalOf(room))})`
+	return displayName(room)
 }
 
 export const FEEDBACK_NOTES = `## This run: triaging feedback

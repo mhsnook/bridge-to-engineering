@@ -1,6 +1,7 @@
 import { Agent } from 'agents'
 import {
 	adminAuthor,
+	isRoomKey,
 	isSharedPlace,
 	projectPlace,
 	READY_ROOM,
@@ -35,8 +36,6 @@ import {
 	isFlow,
 	stepLabel,
 	type MessagePlaceType,
-	principalOf,
-	roomMembers,
 	roomOf,
 	SITREP,
 	SKETCHES_PER_HOUR,
@@ -257,7 +256,6 @@ const AGENT_WAKES_PER_HOUR = 6
 // A room's principal and associate may talk back and forth this many turns
 // in a row before the admin says something; a discussion longer than that
 // waits.
-const ROOM_TURNS = 8
 const SNAPSHOT_MESSAGES = 200
 const CLEF_EXAMPLES_SHOWN = 20
 
@@ -276,6 +274,17 @@ const OLD_AGENT_KEYS: Record<string, CrewKey> = {
 	hoshi: 'library-1',
 	growth: 'learnership-1',
 	guinan: 'learnership-1',
+}
+
+// Where each agent's messages went before the agents had rooms of their
+// own, for the migrations that ran then.
+const OLD_ROOM_OF: Record<string, string> = {
+	'command-1': 'room:command',
+	'command-2': 'room:command',
+	'product-1': 'room:product',
+	'product-2': 'room:product',
+	'library-1': 'room:library',
+	'learnership-1': 'room:learnership',
 }
 
 const SUNLO_DESCRIPTION =
@@ -708,6 +717,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			() => this.addGithubLines(),
 			() => this.seedSunloProject(),
 			() => this.moveCommonRoomToSunlo(),
+			() => this.giveEachAgentItsRoom(),
 		]
 		if (version < migrations.length) {
 			for (const migrate of migrations.slice(version)) migrate()
@@ -731,14 +741,52 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		this.renamePlace('room', projectPlace('sunlo'))
 	}
 
-	// State saved before the open-card counts existed lacks them, and state
-	// saved before the seat keys holds statuses under the old keys.
+	// There was a room per subject, Command and Product, each with a principal
+	// and an associate. Each agent now has a room of its own, under its own
+	// key: a subject's room becomes its principal's, with everything said
+	// there, and its associate starts an empty one.
+	private giveEachAgentItsRoom() {
+		const principals = {
+			command: 'command-1',
+			product: 'product-1',
+			library: 'library-1',
+			learnership: 'learnership-1',
+		} as const
+		const associates = { command: 'command-2', product: 'product-2' } as const
+		for (const [room, principal] of Object.entries(principals)) {
+			this.renamePlace(`room:${room}`, placeOf(principal))
+			this.sql`update charter set room = ${principal} where room = ${room}`
+			this.sql`update document set room = ${principal} where room = ${room}`
+		}
+		for (const [room, associate] of Object.entries(associates)) {
+			const principal = principals[room as keyof typeof associates]
+			// A document goes with whoever started it, so the associate can
+			// still write the ones it kept.
+			this.sql`
+				update document set room = ${associate}
+				where room = ${principal} and id in (
+					select document from document_revision
+					where revision = 1 and by = ${associate})`
+			// The charter is what the admin told the room, so both keep it.
+			this.sql`
+				insert into charter (room, kind, text, why, status, at, kept_at)
+				select ${associate}, kind, text, why, status, at, kept_at
+				from charter where room = ${principal} and status = 'kept'`
+		}
+	}
+
+	// State saved before the open-card counts existed lacks them, state saved
+	// before the seat keys holds statuses under the old keys, and state saved
+	// before the agents' own rooms counts cards under the old rooms.
 	onStart() {
 		const saved: Partial<RoomStateType> = this.state
 		const stale = Object.keys(this.state.statuses).some(
 			(key) => !isCrewKey(key)
 		)
-		if (!saved.openCards || stale) {
+		const oldRooms = Object.keys(saved.openCards ?? {}).some(
+			(room) => !isRoomKey(room)
+		)
+		if (!saved.openCards || stale || oldRooms) {
 			this.setState({
 				statuses: Object.fromEntries(
 					Object.entries(this.state.statuses).filter(([key]) => isCrewKey(key))
@@ -784,7 +832,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const dmAuthors = this.sql<{ author: string }>`
 			select distinct author from message where place = 'dm'`
 		for (const { author } of dmAuthors) {
-			const place = isCrewKey(author) ? placeOf(roomOf(author)) : 'room'
+			const place = isCrewKey(author) ? OLD_ROOM_OF[author] : 'room'
 			this.sql`
 				update message set place = ${place}
 				where place = 'dm' and author = ${author}`
@@ -949,7 +997,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				.sql`insert or ignore into document (room, name) values (${room}, ${name})`
 		}
 		const row = this.sql<SitrepRow>`select * from situation_report`[0]
-		const sitrep = this.findDocument('command', SITREP)
+		// This migration predates the agents' own rooms; a later one renames
+		// the room.
+		const sitrep = this.findDocument('command' as RoomKey, SITREP)
 		if (row && sitrep?.revision === 0) {
 			this.sql`
 				insert into document_revision (document, revision, text, summary, by, by_name, at)
@@ -959,7 +1009,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		this.sql`drop table situation_report`
 	}
 
-	private renamePlace(from: string, to: PlaceType) {
+	private renamePlace(from: string, to: string) {
 		this.sql`update message set place = ${to} where place = ${from}`
 		this.sql`update or replace cursor set place = ${to} where place = ${from}`
 		this.sql`update or replace seen set place = ${to} where place = ${from}`
@@ -1108,10 +1158,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return { message, wake }
 	}
 
-	// The admin writing in a subject's room. It goes to the principal unless
-	// it names the room's associate; a crew member from another room is not
-	// woken here, so the principal hears it and takes it to the Ready Room.
-	// A trailing "..." waits for the next message, as in the Ready Room.
+	// The admin writing in an agent's own room. It wakes that agent and
+	// nobody else. A trailing "..." waits for the next message, as in a
+	// shared room.
 	postToRoom(input: {
 		uid: string
 		name: string
@@ -1122,10 +1171,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const place = placeOf(input.room)
 		const author = adminAuthor(input.uid)
 		const routing =
-			fixedRouting(input.body, roomMembers(input.room)) ??
-			(mentionsEveryone(input.body)
-				? everyoneTo(roomMembers(input.room), 'rule')
-				: routeTo([principalOf(input.room)], 'rule'))
+			fixedRouting(input.body, [input.room]) ?? routeTo([input.room], 'rule')
 		const stacked = routing.agents.length
 			? this.stackedBodies(author, place)
 			: []
@@ -1195,17 +1241,13 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return { ok: true, message, wake }
 	}
 
-	// An agent posts in the Ready Room or in its own room. Its @mentions wake
-	// agents there: in a subject's room only that room's members answer, and
-	// the principal carries anything for another room to the Ready Room.
+	// An agent posts in a shared room or in its own room. Its @mentions wake
+	// agents in a shared room only: its own room is between it and the admin.
 	postFromAgent(input: {
 		agent: CrewKey
 		body: string
 		card: CardType | null
 		place: PlaceType
-		// An associate's answer that differs from its principal's message
-		// that asked it in.
-		otherView?: boolean
 	}): { message: CrewMessageType; wake: Array<Wake> } {
 		const message = this.insert({
 			author: input.agent,
@@ -1214,9 +1256,6 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			routing: null,
 			card: input.card,
 			place: input.place,
-			otherViewOf: input.otherView
-				? this.otherViewTarget(input.agent, input.place)
-				: null,
 		})
 		const placeRoom = roomOfPlace(input.place)
 		if (input.card) {
@@ -1225,16 +1264,11 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		}
 		const reachable = mentionedCrew(input.body).filter(
 			(agent) =>
-				agent !== input.agent &&
-				crew[agent].active &&
-				(placeRoom === null || roomOf(agent) === placeRoom)
+				agent !== input.agent && crew[agent].active && placeRoom === null
 		)
 		const wake: Array<Wake> = []
 		for (const agent of reachable) {
-			const roommates = roomOf(agent) === roomOf(input.agent)
-			if (roommates ? !this.roomTurnLeft(input.place) : !this.takeAgentWake()) {
-				continue
-			}
+			if (!this.takeAgentWake()) continue
 			wake.push({
 				agent,
 				body: input.body,
@@ -1333,7 +1367,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			wake: [
 				{
 					agent: helper,
-					body: `${displayName(asker)} asks you, in a side-thread in the ${roomNames[roomOf(asker)]}: ${input.body}`,
+					body: `${displayName(asker)} asks you, in a side-thread in their own room: ${input.body}`,
 					messageId: message.id,
 					place,
 					thread: { root: message.id, to: 'helper' },
@@ -1637,7 +1671,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// What an agent should wake up knowing: its workspace, the cards in its
 	// room, everything new in the Ready Room and in its room since its last
-	// finished run, and, in the Command room, the charter and the weekly
+	// finished run, and, for the first officer and the science officer, the weekly
 	// cycle. Called once for each message a run receives: messages that
 	// reach a busy agent join its run.
 	agentContext(agent: CrewKey, messageId: string | null): string {
@@ -1674,7 +1708,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				answered: this.answeredCards(place),
 			},
 			command:
-				room === 'command'
+				agent === 'command-1' || agent === 'command-2'
 					? {
 							weekly: this.weekly(),
 							meetingStartedAt: this.meetingStartedAt(),
@@ -2838,7 +2872,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return {
 			...this.postToRoom({
 				...input,
-				room: 'command',
+				room: 'command-1',
 				body: "Let's have our weekly meeting.",
 				images: [],
 			}),
@@ -2868,7 +2902,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		}
 	}
 
-	// command-2's pre-meeting report: a folded card in the Command room, and the
+	// command-2's pre-meeting report: a folded card in the first officer's room, and the
 	// one report for this week's meeting.
 	fileReport(input: { title: string; body: string }) {
 		const messageId = this.bringToAdmin({
@@ -3029,7 +3063,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// Read in full by every agent at the top of every run.
 	sitrep(): DocumentType | null {
-		const sitrep = this.findDocument('command', SITREP)
+		const sitrep = this.findDocument('command-1', SITREP)
 		return sitrep && this.document(sitrep.id)
 	}
 
@@ -3045,7 +3079,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const names = this.documents(room).map((doc) => `"${doc.name}"`)
 		return {
 			ok: false,
-			error: `The ${roomNames[room]} has no document named "${name}". ${names.length ? `It keeps ${names.join(', ')}.` : 'It keeps none yet.'}`,
+			error: `${displayName(room)}'s room has no document named "${name}". ${names.length ? `It keeps ${names.join(', ')}.` : 'It keeps none yet.'}`,
 		}
 	}
 
@@ -3071,7 +3105,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				return {
 					ok: false,
 					status: 409,
-					error: `Nothing was saved: "${name}" belongs to the ${roomNames[elsewhere]}, and only its officers write it. Ask @${elsewhere} in the Ready Room.`,
+					error: `Nothing was saved: "${name}" belongs to ${displayName(elsewhere)}'s room, and only ${displayName(elsewhere)} writes it. Ask @${handleOf(elsewhere)} in a shared room.`,
 				}
 			}
 		}
@@ -3171,7 +3205,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// ---- GitHub's log -------------------------------------------------------
 
-	// One verified webhook delivery. Its line in the Product room has no
+	// One verified webhook delivery. Its line in the project's room has no
 	// routing, so it wakes nobody. False for a delivery the room has seen.
 	githubDelivery(
 		delivery: string,
@@ -3185,14 +3219,15 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			writeGithubDeploy(sql, result.deploy)
 		} else {
 			writeGithubItem(sql, result.item)
-			if (result.event) {
+			const project = this.githubProject()
+			if (result.event && project) {
 				this.insert({
 					author: GITHUB_AUTHOR,
 					authorName: 'GitHub',
 					body: githubEventLine(result.event),
 					routing: null,
 					card: null,
-					place: placeOf(roomOf('product-1')),
+					place: projectPlace(project.key),
 					github: result.event,
 				})
 			}
@@ -3603,23 +3638,6 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		})
 	}
 
-	// The message an associate's other view answers: the latest message this
-	// run received from its principal, in this timeline. Null for a
-	// principal, or when its principal did not ask it in.
-	private otherViewTarget(agent: CrewKey, place: PlaceType) {
-		const principal = principalOf(roomOf(agent))
-		if (principal === agent) return null
-		return (
-			this.sql<{ id: string }>`
-				select message.id from run_message
-				join message on message.id = run_message.message_id
-				where run_message.agent = ${agent}
-					and message.author = ${principal} and message.place = ${place}
-				order by message.at desc
-				limit 1`[0]?.id ?? null
-		)
-	}
-
 	private messageById(id: string): CrewMessageType | null {
 		const row = this.sql<MessageRow>`select * from message where id = ${id}`[0]
 		return row ? toMessage(row) : null
@@ -3666,25 +3684,6 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	private openCardsChanged() {
 		this.setState({ ...this.state, openCards: this.countOpenCards() })
-	}
-
-	// True while a room's principal and associate have spoken fewer than
-	// ROOM_TURNS times in a row in this timeline since the admin last wrote
-	// there.
-	// Only the admin's and the crew's messages count, and receipts are not
-	// turns.
-	private roomTurnLeft(place: PlaceType) {
-		const recent = this.sql<{
-			author: string
-		}>`
-			select author from message
-			where place = ${place} and receipt = 0
-				and (author like 'admin:%' or author in (select value from json_each(${CREW_KEYS})))
-			order by at desc, id desc
-			limit ${ROOM_TURNS}`
-		return (
-			recent.length < ROOM_TURNS || recent.some((row) => !isCrewKey(row.author))
-		)
 	}
 
 	private push(event: RoomEvent) {

@@ -110,7 +110,7 @@ describe('RunLog', () => {
 		})
 		expect(run(main('m'))).toMatchObject({ outcome: 'working' })
 
-		post('answer', 'room:command')
+		post('answer', 'room:command-1')
 		log.settle(main('m'), 'done', null)
 		expect(run(main('m'))).toMatchObject({
 			outcome: 'done',

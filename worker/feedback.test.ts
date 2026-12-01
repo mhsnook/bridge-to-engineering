@@ -27,7 +27,7 @@ const text = (id: string, email: string | null): FeedbackTextType => ({
 const triage = (feedbackId: string): FeedbackTriageType => ({
 	feedback_id: feedbackId,
 	outcome: 'filed',
-	room: 'product',
+	room: 'product-1',
 	issue: 880,
 	note: null,
 	agent: 'product-1',

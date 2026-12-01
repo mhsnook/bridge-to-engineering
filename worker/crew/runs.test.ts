@@ -6,7 +6,9 @@ const THREAD = 'mhw1-abcd1234'
 describe('mainRunPosted', () => {
 	it('counts a post in a room', () => {
 		expect(
-			mainRunPosted('product-1', [{ place: 'room:product', threadAsker: null }])
+			mainRunPosted('product-1', [
+				{ place: 'room:product-1', threadAsker: null },
+			])
 		).toBe(true)
 	})
 

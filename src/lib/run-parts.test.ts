@@ -34,7 +34,7 @@ const message = (
 	routing: null,
 	card: null,
 	answer: null,
-	place: 'room:product',
+	place: 'room:product-1',
 	corrected: null,
 	receipt: false,
 	otherViewOf: null,

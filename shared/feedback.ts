@@ -17,9 +17,9 @@ export const feedbackKindLabels: Record<FeedbackKind, string> = {
 
 // The room that triages a kind of feedback unless an agent hands it on.
 export const feedbackRoomOf: Record<FeedbackKind, RoomKey> = {
-	bug: 'product',
-	feature: 'product',
-	library: 'library',
+	bug: 'product-1',
+	feature: 'product-1',
+	library: 'library-1',
 }
 
 export const feedbackOutcomes = [

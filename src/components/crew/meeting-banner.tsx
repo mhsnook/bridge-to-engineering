@@ -2,25 +2,25 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useMatchRoute } from '@tanstack/react-router'
 import { CalendarClock } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { displayName, meetingDue, principalOf } from '../../../shared/crew'
+import { displayName, meetingDue } from '../../../shared/crew'
 import { commandQuery, roomQuery } from '@/lib/crew'
 import { dayLabel } from '@/lib/format'
 
 // The weekly meeting's standing invitation. It shows from the moment the
 // weekly brief lands until the meeting closes, wherever the admin is. The
-// meeting itself happens in the Command room.
+// meeting itself happens in the first officer's room.
 export function MeetingBanner() {
 	const { data: room } = useQuery(roomQuery())
 	const { data: command } = useQuery(commandQuery())
 	const matchRoute = useMatchRoute()
 	const inCommand = !!matchRoute({
 		to: '/room/$room',
-		params: { room: 'command' },
+		params: { room: 'command-1' },
 	})
 	if (inCommand || !room?.weekly.briefAt || !meetingDue(room.weekly)) {
 		return null
 	}
-	const firstOfficer = displayName(principalOf('command'))
+	const firstOfficer = displayName('command-1')
 	return (
 		<aside
 			aria-label="Weekly meeting"
@@ -36,7 +36,7 @@ export function MeetingBanner() {
 			<Button size="sm" asChild>
 				<Link
 					to="/room/$room"
-					params={{ room: 'command' }}
+					params={{ room: 'command-1' }}
 					data-testid="crew-go-to-meeting"
 				>
 					{command?.meetingStartedAt

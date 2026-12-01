@@ -3,26 +3,10 @@ import { z } from 'zod'
 // The crew roster and the shapes the crew API sends. Imported by the Worker
 // (worker/, .flue/) and by the app (src/), so it holds no runtime-specific code.
 
-// Each room is a subject. Its principal answers it first, and may call on
-// an associate, a second, more thorough voice that works in the same room.
-export const roomKeys = [
-	'command',
-	'product',
-	'library',
-	'learnership',
-] as const
-export type RoomKey = (typeof roomKeys)[number]
-
-export const roomNames: Record<RoomKey, string> = {
-	command: 'Command room',
-	product: 'Product room',
-	library: 'Library room',
-	learnership: 'Learnership room',
-}
-
-// Each agent's key is its seat: its room, then 1 for the principal and 2 on
-// for associates. Roster order, which is also the order the app lists the
-// crew in.
+// An agent's key is opaque and never changes: it names the agent's Durable
+// Object class and its rows in the room. The keys come from the rooms the
+// crew once shared (Command, Product). Roster order, which is also the order
+// the app lists the crew in.
 export const crewKeys = [
 	'command-1',
 	'command-2',
@@ -33,6 +17,21 @@ export const crewKeys = [
 ] as const
 export type CrewKey = (typeof crewKeys)[number]
 
+// Each agent has a room of its own, where the admin talks with it alone and
+// where its cards, documents and charter live. The room's key is the
+// agent's.
+export const roomKeys = crewKeys
+export type RoomKey = CrewKey
+
+export const roomNames: Record<RoomKey, string> = {
+	'command-1': 'Riker, Command',
+	'command-2': 'Data, Data',
+	'product-1': 'Miles, Product',
+	'product-2': 'Keiko, Design',
+	'library-1': 'Hoshi, Library',
+	'learnership-1': 'Guinan, Learners',
+}
+
 export type CrewMember = {
 	key: CrewKey
 	// What the app and the other agents call it. The code never does.
@@ -40,8 +39,6 @@ export type CrewMember = {
 	// Before the name in the display name, as in "Cmdr". Null for none.
 	rank: string | null
 	title: string
-	room: RoomKey
-	role: 'principal' | 'associate'
 	// Shown under the title, and read by CLEF to decide who a message is for.
 	looksAfter: Array<string>
 	// null for an agent that does not run on a schedule.
@@ -57,8 +54,6 @@ export const crew: Record<CrewKey, CrewMember> = {
 		name: 'Riker',
 		rank: 'Cmdr',
 		title: 'First officer',
-		room: 'command',
-		role: 'principal',
 		looksAfter: [
 			"The admin's wishes, priorities and judgement, in the charter they keep together",
 			'Where agents overlap or disagree',
@@ -73,8 +68,6 @@ export const crew: Record<CrewKey, CrewMember> = {
 		name: 'Data',
 		rank: null,
 		title: 'Science officer',
-		room: 'command',
-		role: 'associate',
 		looksAfter: [
 			'Questions that need numbers, careful analysis or several thinking steps',
 			'Charts and explorers built from the database',
@@ -88,8 +81,6 @@ export const crew: Record<CrewKey, CrewMember> = {
 		name: 'Miles',
 		rank: null,
 		title: 'Product manager',
-		room: 'product',
-		role: 'principal',
 		looksAfter: [
 			'The product plan for the next six weeks',
 			'Retention, and how new people get started',
@@ -104,8 +95,6 @@ export const crew: Record<CrewKey, CrewMember> = {
 		name: 'Keiko',
 		rank: null,
 		title: 'Design',
-		room: 'product',
-		role: 'associate',
 		looksAfter: [
 			'Reimagining screens: several mockups that differ on purpose, for the admin to pick from',
 			'How each app looks and feels, and how much it asks of people at once',
@@ -119,8 +108,6 @@ export const crew: Record<CrewKey, CrewMember> = {
 		name: 'Hoshi',
 		rank: null,
 		title: 'Learning content',
-		room: 'library',
-		role: 'principal',
 		looksAfter: [
 			'The phrase library: duplicates, near-duplicates and gaps',
 			'The phrase requests space, playlists and the template language',
@@ -137,8 +124,6 @@ export const crew: Record<CrewKey, CrewMember> = {
 		name: 'Guinan',
 		rank: null,
 		title: 'Growth and retention',
-		room: 'learnership',
-		role: 'principal',
 		looksAfter: ['Signups, invites and where new people come from'],
 		schedule: null,
 		active: false,
@@ -172,27 +157,7 @@ export const displayName = (agent: CrewKey) => {
 export const isRoomKey = (value: string): value is RoomKey =>
 	(roomKeys as ReadonlyArray<string>).includes(value)
 
-export const roomOf = (agent: CrewKey): RoomKey => crew[agent].room
-
-export const principalOf = (room: RoomKey): CrewKey =>
-	crewKeys.find(
-		(key) => crew[key].room === room && crew[key].role === 'principal'
-	)!
-
-export const associatesOf = (room: RoomKey): Array<CrewKey> =>
-	crewKeys.filter(
-		(key) => crew[key].room === room && crew[key].role === 'associate'
-	)
-
-// The principal first, then its associates.
-export const roomMembers = (room: RoomKey): Array<CrewKey> => [
-	principalOf(room),
-	...associatesOf(room),
-]
-
-// Everyone else who works in the agent's room.
-export const roommatesOf = (agent: CrewKey): Array<CrewKey> =>
-	roomMembers(roomOf(agent)).filter((key) => key !== agent)
+export const roomOf = (agent: CrewKey): RoomKey => agent
 
 // A shared room is one the whole crew reads, where CLEF decides who a
 // message wakes: the Ready Room, which is about every project at once, and
@@ -248,13 +213,10 @@ export const handleOf = (agent: CrewKey) =>
 
 const APOSTROPHE = /['’]/
 
-// A crew member answers to its handle and to its key, and a room's name is a
-// handle for its principal, so "product" reaches whoever runs the Product
-// room. A name with an apostrophe in it and a possessive both resolve, so
-// "o'brien" and "keiko's" each reach someone.
+// A crew member answers to its handle and to its key. A possessive resolves
+// too, so "keiko's" reaches Keiko.
 export function resolveHandle(handle: string): CrewKey | null {
 	const name = handle.toLowerCase()
-	if (isRoomKey(name)) return principalOf(name)
 	if (isCrewKey(name)) return name
 	const joined = name.replace(new RegExp(APOSTROPHE, 'g'), '')
 	const named = crewKeys.find((key) => handleOf(key) === joined)
@@ -427,7 +389,7 @@ export const GithubItemSchema = z.object({
 })
 export type GithubItemType = z.infer<typeof GithubItemSchema>
 
-// One line in the Product room for an issue or a pull request that opened,
+// One line in the project's room for an issue or a pull request that opened,
 // closed, merged or reopened on GitHub. The title is anyone's text on a
 // public repository: the app shows it as plain text only.
 export const GithubEventSchema = GithubItemSchema.pick({
@@ -721,7 +683,7 @@ export type PaintingType = z.infer<typeof PaintingSchema>
 //   (acted in their stead; was that right?), know (nothing to answer) and
 //   escalate (needs more than the crew has), and charter (a proposed entry
 //   for the room's charter, `ref`)
-// - In the Command room only: brief (the weekly brief) and report
+// - In the first officer's room only: brief (the weekly brief) and report
 //   (command-2's pre-meeting report)
 // - github: a draft for GitHub (`draft`), which "File it" publishes
 // - sketches: product-2's mockups (`sketches`). As options, one action for
@@ -919,7 +881,7 @@ export type CommonKnowledgeType = z.infer<typeof CommonKnowledgeSchema>
 // The longest text the voice model reads in one request.
 export const MAX_SPEECH_CHARS = 2000
 
-// The Situation Report is the Command room's document on where each project and each
+// The Situation Report is the first officer's document on where each project and each
 // room stand now. command-1 and the admin write it, and every agent reads the
 // whole of it at the top of every run, so it has a cap of its own.
 export const SITREP = 'Situation Report'
@@ -998,7 +960,7 @@ export const RoomThreadSchema = z.object({
 })
 export type RoomThreadType = z.infer<typeof RoomThreadSchema>
 
-// What only the Command room has: the weekly meeting.
+// What only the first officer's room has: the weekly meeting.
 export const CommandSchema = z.object({
 	// Set while this week's meeting is under way.
 	meetingStartedAt: z.string().nullable(),

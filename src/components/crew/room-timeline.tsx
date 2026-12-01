@@ -19,7 +19,6 @@ import {
 	displayName,
 	GITHUB_AUTHOR,
 	isCrewKey,
-	roomNames,
 	roomOf,
 	speakerOf,
 	type CrewMessageType,
@@ -228,7 +227,7 @@ function AuthorGroup({
 									<Link
 										to="/room/$room"
 										params={{ room: roomOf(agent) }}
-										aria-label={`${displayName(agent)}, in the ${roomNames[roomOf(agent)]}`}
+										aria-label={displayName(agent)}
 									>
 										<AgentAvatar agent={agent} size="sm" />
 									</Link>

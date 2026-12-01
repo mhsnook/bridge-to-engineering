@@ -731,7 +731,7 @@ async function seeDeployLive(room: Awaited<ReturnType<typeof roomFor>>) {
 	}
 }
 
-// The room's copy of what is open on GitHub, for the Product room's details.
+// The room's copy of what is open on GitHub, for the details of the product manager's room.
 api.get('/crew/github', async (c) => {
 	return c.json(await (await roomFor()).githubLog())
 })

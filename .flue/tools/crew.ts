@@ -1,12 +1,10 @@
 import { defineTool, type ToolStep } from '@flue/runtime'
 import * as v from 'valibot'
 import {
-	crew,
 	crewKeys,
 	displayName,
 	documentHref,
 	resolveHandle,
-	principalOf,
 	handleOf,
 	placeOf,
 	isSharedPlace,
@@ -14,8 +12,6 @@ import {
 	projectPlace,
 	READY_ROOM,
 	roomKeys,
-	roommatesOf,
-	roomNames,
 	roomOf,
 	type ActionType,
 	type CardType,
@@ -91,8 +87,6 @@ export function crewTools(
 	const name = displayName(agent)
 	const ownRoom = roomOf(agent)
 	const place = placeOf(ownRoom)
-	const room = roomNames[ownRoom]
-	const roommates = roommatesOf(agent)
 
 	// Writes a message, then wakes whoever it reaches, as durable steps, so a
 	// retried run neither posts twice nor wakes twice. A refusal is thrown to
@@ -115,7 +109,6 @@ export function crewTools(
 			body: string
 			card: CardType | null
 			place: PlaceType
-			otherView?: boolean
 		}
 	) {
 		const { message, wake: wakes } = await writeAndWake(
@@ -158,29 +151,22 @@ export function crewTools(
 		},
 	})
 
-	const associate = crew[agent].role === 'associate'
-	const principal = displayName(principalOf(ownRoom))
 	const postToRoom = defineTool({
 		name: 'post_to_room',
-		description: `Post a message in the ${room}, where the admin talks with you${roommates.length ? ` and ${roommates.map(displayName).join(' and ')}` : ''}. Answer a <room-message> here.${roommates.length ? ` Write ${roommates.map((key) => `@${handleOf(key)}`).join(' or ')} to hand ${roommates.length === 1 ? 'them' : 'one of them'} the floor.` : ''}${associate ? ` Set otherView when ${principal} asked you in, and your answer differs from theirs: the app shows yours beside the message that asked you, and the admin goes with one of the two.` : ''}`,
-		// The room ignores otherView from a principal.
-		input: v.object({ body: Text, otherView: v.optional(v.boolean()) }),
+		description:
+			'Post a message in your own room, where the admin talks with you alone. Answer a <room-message> here.',
+		input: v.object({ body: Text }),
 		durable: true,
 		async run({ data, step }) {
 			return {
-				output: await postAndWake(step, {
-					body: data.body,
-					card: null,
-					place,
-					otherView: data.otherView,
-				}),
+				output: await postAndWake(step, { body: data.body, card: null, place }),
 			}
 		},
 	})
 
 	const proposeCharter = defineTool({
 		name: 'propose_charter',
-		description: `Propose an entry for the ${room}'s charter, its memory of the admin. A principle is about their philosophy, strategy or taste; a lesson is how they decide in a kind of situation ("When X, they prefer Y, because Z"). It counts only after they keep it, so never act on a proposal as if it were kept.`,
+		description: `Propose an entry for your own room's charter, its memory of the admin. A principle is about their philosophy, strategy or taste; a lesson is how they decide in a kind of situation ("When X, they prefer Y, because Z"). It counts only after they keep it, so never act on a proposal as if it were kept.`,
 		input: v.object({
 			kind: v.picklist(['principle', 'lesson']),
 			text: v.pipe(Text, v.maxLength(300)),
@@ -197,7 +183,7 @@ export function crewTools(
 
 	const bringToAdmin = defineTool({
 		name: 'bring_to_admin',
-		description: `Bring the admin a card in the ${room}: the short list they read instead of every shared room. Kinds:
+		description: `Bring the admin a card in your own room: the short list they read instead of every shared room. Kinds:
 - decide: you need their call, and the matter is on hold until they answer. Give 2 or 3 short options, or leave them out for Yes and No.
 - confirm: you already acted in their stead, and ask whether that was right. Only for reversible actions that a kept charter entry or an earlier answer of theirs clearly covers.
 - know: worth knowing, nothing to answer. One or two sentences.
@@ -229,7 +215,7 @@ Their answer comes back to you.`,
 
 	const proposeChange = defineTool({
 		name: 'propose_change',
-		description: `Propose a change to your plan. The admin gets a "Change to the plan" card in the ${room} with Do it and Not yet. Do it saves the decision to your memory and adds the title as a to-do; Not yet saves that to your memory. Either way the answer comes back to you.`,
+		description: `Propose a change to your plan. The admin gets a "Change to the plan" card in your own room with Do it and Not yet. Do it saves the decision to your memory and adds the title as a to-do; Not yet saves that to your memory. Either way the answer comes back to you.`,
 		input: v.object({
 			title: v.pipe(Text, v.maxLength(120)),
 			why: v.pipe(Text, v.maxLength(600)),
@@ -307,7 +293,7 @@ Their answer comes back to you.`,
 
 	const readDocument = defineTool({
 		name: 'read_document',
-		description: `Read a room's document: its current Markdown, its revision, and the \`link\` target to write about it with. Leave out \`room\` for the ${room}'s own documents, which your <crew-context> lists.`,
+		description: `Read a room's document: its current Markdown, its revision, and the \`link\` target to write about it with. Leave out \`room\` for your own room's own documents, which your <crew-context> lists.`,
 		input: v.object({
 			name: v.pipe(Text, v.maxLength(80)),
 			room: v.optional(v.picklist(roomKeys)),
@@ -335,7 +321,7 @@ Their answer comes back to you.`,
 
 	const writeDocument = defineTool({
 		name: 'write_document',
-		description: `Save a new revision of one of the ${room}'s documents, or start a new one. \`markdown\` is the whole document, not a change to it. \`baseRevision\` is the revision you read and changed, or 0 for a document nobody has written. If someone saved a newer revision since you read it, nothing is saved: read it again, put your change into the current text, and save from the new revision. \`summary\` is one line on what changed, shown in the document's history.`,
+		description: `Save a new revision of one of your own room's documents, or start a new one. \`markdown\` is the whole document, not a change to it. \`baseRevision\` is the revision you read and changed, or 0 for a document nobody has written. If someone saved a newer revision since you read it, nothing is saved: read it again, put your change into the current text, and save from the new revision. \`summary\` is one line on what changed, shown in the document's history.`,
 		input: v.object({
 			name: v.pipe(Text, v.maxLength(80)),
 			markdown: Text,

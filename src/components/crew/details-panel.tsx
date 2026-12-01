@@ -19,9 +19,6 @@ import {
 	crew,
 	crewKeys,
 	displayName,
-	principalOf,
-	roomMembers,
-	roomNames,
 	roomOf,
 	type CrewKey,
 	type DocumentSummaryType,
@@ -57,7 +54,7 @@ import { Empty, Section, TodoList } from './workspace-parts'
 import { SidePanel, useSidePanel } from './side-panel'
 
 const roomTitle = (room: DetailsRoom) =>
-	room === CREW ? 'the crew' : `the ${roomNames[room]}`
+	room === CREW ? 'the crew' : displayName(room)
 
 // Beside a timeline, the same sections for every room: its documents, with
 // the Situation Report pinned first since every agent reads it; its charter
@@ -77,7 +74,7 @@ export function DetailsPanel({
 	const { doc } = useSearch({ from: '/_admin' })
 	const open = documents.find((item) => item.id === doc)
 	const closeDocument = useCloseDocument()
-	const members = room === CREW ? crewKeys : roomMembers(room)
+	const members = room === CREW ? crewKeys : [room]
 
 	if (open) {
 		return (
@@ -119,7 +116,7 @@ export function DetailsPanel({
 			content:
 				room === CREW ? <CrewCharterSection /> : <CharterPanel room={room} />,
 		},
-		...(room === 'command'
+		...(room === 'command-1'
 			? [
 					{
 						key: 'weekly',
@@ -155,7 +152,7 @@ export function DetailsPanel({
 					},
 				]
 			: []),
-		...(room === crew['product-2'].room
+		...(room === 'product-2'
 			? [
 					{
 						key: 'painter-styles',
@@ -382,14 +379,7 @@ function ProfileCard({ agent }: { agent: CrewKey }) {
 			<div className="flex items-center gap-3 p-4">
 				<AgentAvatar agent={agent} />
 				<div className="min-w-0">
-					<h3 className="font-semibold">
-						{name}
-						{member.role === 'associate' && (
-							<span className="text-muted-foreground ms-2 text-xs font-normal">
-								works with {displayName(principalOf(member.room))}
-							</span>
-						)}
-					</h3>
+					<h3 className="font-semibold">{name}</h3>
 					<p className="text-muted-foreground text-xs">
 						{member.title}
 						{member.schedule ? ` · ${member.schedule}` : ''}

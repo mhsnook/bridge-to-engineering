@@ -8,14 +8,10 @@ import {
 	type QueryClient,
 } from '@tanstack/react-query'
 import {
-	Compass,
 	Cpu,
-	GraduationCap,
 	Languages,
-	Library,
 	Martini,
 	Palette,
-	Rocket,
 	Star,
 	Wrench,
 	type LucideIcon,
@@ -67,13 +63,6 @@ export const crewIcons: Record<CrewKey, LucideIcon> = {
 	'product-2': Palette,
 	'library-1': Languages,
 	'learnership-1': Martini,
-}
-
-export const roomIcons: Record<RoomKey, LucideIcon> = {
-	command: Rocket,
-	product: Compass,
-	library: Library,
-	learnership: GraduationCap,
 }
 
 // The route adds the repository GitHub's log follows, which a "#854" links
@@ -128,7 +117,7 @@ export const threadQuery = (room: RoomKey) =>
 		staleTime: Infinity,
 	})
 
-// The Command room's weekly meeting. The live socket keeps it current.
+// The weekly meeting. The live socket keeps it current.
 export const commandQuery = () =>
 	queryOptions({
 		queryKey: ['crew', 'command'],

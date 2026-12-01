@@ -85,7 +85,7 @@ observe((event) => {
 		)
 		return
 	}
-	const change = stepChange(agent, event)
+	const change = stepChange(event)
 	const submission = event.submissionId
 	if (!change || !submission) return
 	record((room) => room.recordStep({ agent, thread, submission }, change))
