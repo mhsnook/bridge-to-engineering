@@ -757,16 +757,21 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			this.renamePlace(`room:${room}`, placeOf(principal))
 			this.sql`update charter set room = ${principal} where room = ${room}`
 			this.sql`update document set room = ${principal} where room = ${room}`
+			this
+				.sql`update feedback_triage set room = ${principal} where room = ${room}`
 		}
 		for (const [room, associate] of Object.entries(associates)) {
 			const principal = principals[room as keyof typeof associates]
 			// A document goes with whoever started it, so the associate can
-			// still write the ones it kept.
+			// still write the ones it kept. The ones every room started with
+			// stay: the code reads the Situation Report from the first officer.
 			this.sql`
 				update document set room = ${associate}
-				where room = ${principal} and id in (
-					select document from document_revision
-					where revision = 1 and by = ${associate})`
+				where room = ${principal}
+					and name not in (select value from json_each(${JSON.stringify(startingDocuments.map((doc) => doc.name))}))
+					and id in (
+						select document from document_revision
+						where revision = 1 and by = ${associate})`
 			// The charter is what the admin told the room, so both keep it.
 			this.sql`
 				insert into charter (room, kind, text, why, status, at, kept_at)
@@ -2088,6 +2093,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// with no actions (know, brief, report) has nothing to answer.
 	bringToAdmin(input: {
 		author: CrewKey
+		// The author's own room, unless the card belongs somewhere else.
+		place?: PlaceType
 		kind: CardType['kind']
 		title: string
 		body: string
@@ -2117,7 +2124,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				...(input.paintings ? { paintings: input.paintings } : {}),
 				...(input.svgs ? { svgs: input.svgs } : {}),
 			},
-			place: placeOf(roomOf(input.author)),
+			place: input.place ?? placeOf(roomOf(input.author)),
 		})
 		this.push({ type: 'workspace', agent: input.author })
 		this.openCardsChanged()
@@ -2907,6 +2914,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	fileReport(input: { title: string; body: string }) {
 		const messageId = this.bringToAdmin({
 			author: 'command-2',
+			// Where the meeting is.
+			place: placeOf('command-1'),
 			kind: 'report',
 			title: input.title,
 			body: input.body,

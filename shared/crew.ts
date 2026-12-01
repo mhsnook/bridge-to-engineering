@@ -136,7 +136,9 @@ export const crew: Record<CrewKey, CrewMember> = {
 export const ProjectSchema = z.object({
 	key: z
 		.string()
-		.regex(/^[a-z0-9][a-z0-9-]{0,39}$/, 'Lowercase letters, digits and dashes'),
+		.regex(/^[a-z0-9][a-z0-9-]{0,39}$/, 'Lowercase letters, digits and dashes')
+		// The Ready Room's name where agents name a shared room.
+		.refine((key) => key !== READY_ROOM, 'Taken by the Ready Room'),
 	name: z.string().trim().min(1).max(80),
 	repo: z
 		.string()
