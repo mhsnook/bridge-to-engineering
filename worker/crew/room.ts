@@ -144,6 +144,7 @@ import { RunLog, type RunLogKey } from './run-log'
 import { mainRunPosted, settledStatus, type PostRow, type RunKey } from './runs'
 import type { StepChange } from './steps'
 import { planReply } from './threads'
+import { keepsakesYaml } from './export'
 import type { FeedbackOutcome, FeedbackTriageType } from '../../shared/feedback'
 import { withSql } from '../db'
 
@@ -2977,6 +2978,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	githubProject(): (ProjectType & { repo: string }) | null {
 		const project = this.projects().find((project) => project.repo)
 		return project?.repo ? { ...project, repo: project.repo } : null
+	}
+
+	keepsakes(at: string) {
+		return keepsakesYaml(this.sql.bind(this), at)
 	}
 
 	commonKnowledge(): Array<CommonKnowledgeType> {

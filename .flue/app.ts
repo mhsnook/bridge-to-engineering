@@ -498,6 +498,15 @@ api.post('/crew/meeting', async (c) => {
 	return c.json(started.message)
 })
 
+api.get('/crew/export', async (c) => {
+	const at = new Date().toISOString()
+	const text = await (await roomFor()).keepsakes(at)
+	return c.body(text, 200, {
+		'content-type': 'application/yaml; charset=utf-8',
+		'content-disposition': `attachment; filename="ready-room-${at.slice(0, 10)}.yaml"`,
+	})
+})
+
 api.get('/crew/knowledge', async (c) => {
 	return c.json(await (await roomFor()).commonKnowledge())
 })
