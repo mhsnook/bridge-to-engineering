@@ -4,7 +4,8 @@ This is the model behind the admin crew: what a room, a seat and a run are, wher
 
 ## Seats and rooms
 
-- **A room is a subject**: Command, Product, Library and Learnership (`roomKeys` in `shared/crew.ts`). The Common Room is the all-hands thread above them.
+- **A room is a subject**: Command, Product, Library and Learnership (`roomKeys` in `shared/crew.ts`).
+- **A project is an app the admin builds**, a row of the room's `project` table. A room is not a project's: the same rooms and the same crew work on every project, and each agent's character says nothing about any one app. What an agent knows about a project comes from its briefing. The Common Room is the all-hands thread above them.
 - **An agent is a seat** in a room: the room's key, then 1 for the principal and 2 for an associate (`product-1`, `product-2`). The principal answers the room first and can always call the associate in. The roster, with each seat's display name, rank and status, is `crew` in `shared/crew.ts`.
 - **The code names agents only by key.** A display name such as "O'Brien" is text that the app and the prompts read, so it can change without a migration. An agent answers to its name as a handle (`@obrien`) and to its key (`@product-1`), and a room's key reaches its principal (`@product`).
 - **An associate is a second voice**, with its own model and style. It speaks when the principal or the admin @mentions it, or when a ritual brings it in. When it disagrees, it posts an other view, and the admin picks one. A pick, a correction or an affirmation can become a lesson in the room's charter. The principal and the associate can talk a question through while the admin watches; `ROOM_TURNS` (8 agent turns in a row, in `worker/crew/room.ts`) stops them until the admin writes.
@@ -23,7 +24,7 @@ This is the model behind the admin crew: what a room, a seat and a run are, wher
 ## How a run starts
 
 - **Routing.** In the Common Room, CLEF (`worker/crew/clef.ts`) decides who a message wakes. In a subject's room, the principal answers unless the message @mentions the associate. A crew member from another room is not woken there.
-- **The briefing.** Every run starts with a `<crew-context>` that `worker/crew/briefing.ts` writes: the seat's character, Common Knowledge, the Situation Report, the room's charter, the list of the room's documents (names, link ids and revisions, not their text), the cards in the room, the seat's workspace, what the admin changed for it, and what is new in the Common Room and in its room. The Command room's members also get the weekly cycle. What every run reads must stay small: the Situation Report holds at most 4,000 characters for this reason.
+- **The briefing.** Every run starts with a `<crew-context>` that `worker/crew/briefing.ts` writes: the seat's character, Common Knowledge, the projects, the Situation Report, the room's charter, the list of the room's documents (names, link ids and revisions, not their text), the cards in the room, the seat's workspace, what the admin changed for it, and what is new in the Common Room and in its room. The Command room's members also get the weekly cycle. What every run reads must stay small: the Situation Report holds at most 4,000 characters for this reason.
 - **The receipt.** What a run changed in its workspace or on GitHub is posted as a receipt that the room builds from its own log (`edit_log`), not from the agent's account of it. A run's steps are keyed by Flue submission (`worker/crew/run-log.ts`), because a seat can run in its main conversation and in a side-thread at once.
 
 ## Documents and GitHub

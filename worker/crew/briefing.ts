@@ -24,6 +24,7 @@ import {
 	type WeeklyType,
 	type WorkspaceType,
 	withImageLines,
+	type ProjectType,
 } from '../../shared/crew'
 import { clip } from './steps'
 
@@ -89,6 +90,7 @@ export type BriefingInput = {
 	agent: CrewKey
 	adminChanges: Array<AdminChangeType>
 	commonKnowledge: Array<CommonKnowledgeType>
+	projects: Array<ProjectType>
 	sitrep: Sitrep | null
 	// The agent's own room's documents, without their text.
 	documents: Array<DocumentSummaryType>
@@ -96,6 +98,8 @@ export type BriefingInput = {
 	// open on GitHub, which the webhook fills even without the GitHub App.
 	github: {
 		access: 'read' | 'write'
+		// The repository the tools and the log follow, or null for none yet.
+		repo: string | null
 		connected: boolean
 		log: GithubLogType
 	} | null
@@ -139,6 +143,7 @@ export function briefingText(input: BriefingInput) {
 		`It is now ${stamp(input.now)}.`,
 		...adminChangesText(input.adminChanges),
 		commonKnowledgeText(input.commonKnowledge),
+		projectsText(input.projects),
 		sitrepText(input.sitrep),
 		charterText(room, input.charter),
 	]
@@ -162,6 +167,7 @@ export type ThreadBriefingInput = Pick<
 	| 'agent'
 	| 'adminChanges'
 	| 'commonKnowledge'
+	| 'projects'
 	| 'sitrep'
 	| 'charter'
 	| 'workspace'
@@ -180,6 +186,7 @@ export function threadBriefingText(input: ThreadBriefingInput) {
 		...adminChangesText(input.adminChanges),
 		`## You are in a side-thread\n\n${root.authorName} asked you for a favour in a side-thread in the ${room ? roomNames[room] : 'Common Room'}. You see only this thread, not the rest of any room's timeline.`,
 		commonKnowledgeText(input.commonKnowledge),
+		projectsText(input.projects),
 		sitrepText(input.sitrep),
 		charterText(roomNames[roomOf(input.agent)], input.charter),
 		workspaceText(input.workspace),
@@ -211,9 +218,27 @@ function unreadText(name: string, timeline: UnreadTimeline) {
 	].join('\n\n')
 }
 
+// The admin writes each project, so its text is theirs, not outside data.
+export function projectsText(projects: Array<ProjectType>) {
+	return [
+		'## Projects: the apps the admin builds',
+		projects
+			.map((project) =>
+				[
+					`### ${project.name} (\`${project.key}\`)`,
+					project.description,
+					`Repository: ${project.repo ?? 'none yet'}. Runs at: ${project.url ?? 'nowhere yet'}.`,
+				]
+					.filter(Boolean)
+					.join('\n\n')
+			)
+			.join('\n\n') || '(The admin has not added one yet.)',
+	].join('\n\n')
+}
+
 export function sitrepText(sitrep: Sitrep | null) {
 	return [
-		'## The Situation Report: where Sunlo and each room stand now',
+		'## The Situation Report: where each project and each room stand now',
 		sitrep?.at
 			? `${sitrep.text}\n\n(Revision ${sitrep.revision}, saved by ${sitrep.byName}, ${stamp(sitrep.at)}. Link to it as [the Situation Report](${documentHref(sitrep.id)}).)`
 			: '(Nobody has written it yet.)',
@@ -223,11 +248,13 @@ export function sitrepText(sitrep: Sitrep | null) {
 export function githubText(github: NonNullable<BriefingInput['github']>) {
 	return [
 		'## GitHub',
-		github.connected
-			? github.access === 'write'
-				? "Connected: you keep mhsnook/sunlo's milestones and epics."
-				: "Connected, read-only: you can read mhsnook/sunlo's milestones, epics and issues."
-			: 'Not connected: the GitHub App is not set up, so you have no GitHub tools. If the admin asks for GitHub work, say so.',
+		!github.repo
+			? 'No project has a repository yet, so your GitHub tools have nothing to work on. If the admin asks for GitHub work, say so.'
+			: github.connected
+				? github.access === 'write'
+					? `Connected: you keep ${github.repo}'s milestones and epics. Your GitHub tools work on that repository only.`
+					: `Connected, read-only: you can read ${github.repo}'s milestones, epics and issues.`
+				: 'Not connected: the GitHub App is not set up, so you have no GitHub tools. If the admin asks for GitHub work, say so.',
 		githubLogText(github.log),
 	].join('\n\n')
 }

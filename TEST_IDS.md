@@ -5,6 +5,16 @@ these yet: the Worker's tests call functions. The ids are here so a browser
 test can be written without first instrumenting the page. Register a new id
 here.
 
+## Projects at `/projects`
+
+| ID                                | What it marks                                       |
+| --------------------------------- | --------------------------------------------------- |
+| `projects-link`                   | Sidebar footer link to the Projects page            |
+| `project-form` + `data-key=<key>` | One project's form; `new` is the form that adds one |
+| `project-save`                    | Saves the form, or adds the project                 |
+| `project-remove`                  | Removes the project                                 |
+| `projects-github-note`            | Says which repository the GitHub log follows        |
+
 ## The activity dashboard at `/activity`
 
 | Selector                                   | Purpose                                                 |

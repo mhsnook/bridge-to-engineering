@@ -98,7 +98,7 @@ export const githubConfigured = (
 
 // Null when the GitHub App secrets are not set: agents then get no
 // GitHub tools at all.
-export function githubFor(env: Env) {
+export function githubFor(env: Env, repository: string) {
 	if (!githubConfigured(env)) return null
 	if (env.GITHUB_APP_PRIVATE_KEY.includes('BEGIN RSA PRIVATE KEY')) {
 		throw new Error(
@@ -113,7 +113,7 @@ export function githubFor(env: Env) {
 			privateKey: env.GITHUB_APP_PRIVATE_KEY,
 		},
 	})
-	return githubClient(octokit.request, env.GITHUB_REPO)
+	return githubClient(octokit.request, repository)
 }
 
 export type GithubClient = ReturnType<typeof githubClient>
@@ -274,7 +274,7 @@ const EMAIL_PATTERN = /[^\s@<>()"']+@[^\s@<>()"']+\.[^\s@<>()"']+/
 const UUID_PATTERN =
 	/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi
 
-// The repo is public, so an issue must not identify a Sunlo user. Returns
+// The repo is public, so an issue must not identify one of a project's users. Returns
 // a description of the first thing that would, or null when the text is
 // clean.
 export function findPersonalData(text: string, people: PeopleIndex) {
@@ -297,7 +297,7 @@ export function findPersonalData(text: string, people: PeopleIndex) {
 // The refusal for text that would publish personal data on the public
 // repository; the agent or the admin takes it out and tries again.
 export const personalDataRefusal = (outcome: string, found: string) =>
-	`${outcome}: it contains ${found}, and mhsnook/sunlo is public. Take it out, describing people by counts or patterns instead.`
+	`${outcome}: it contains ${found}, and the repository is public. Take it out, describing people by counts or patterns instead.`
 
 function escapeRegExp(text: string) {
 	return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')

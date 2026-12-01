@@ -66,16 +66,19 @@ describe('githubFor', () => {
 	} as unknown as Env
 
 	it('is null until every GitHub App secret is set', () => {
-		expect(githubFor(env)).toBeNull()
+		expect(githubFor(env, 'mhsnook/sunlo')).toBeNull()
 	})
 
 	it('names the fix for a PKCS#1 key', () => {
 		expect(() =>
-			githubFor({
-				...env,
-				GITHUB_APP_PRIVATE_KEY:
-					'-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----',
-			})
+			githubFor(
+				{
+					...env,
+					GITHUB_APP_PRIVATE_KEY:
+						'-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----',
+				},
+				'mhsnook/sunlo'
+			)
 		).toThrow(/PKCS#8/)
 	})
 })

@@ -16,7 +16,7 @@ const Timestamp = v.pipe(
 export const activityBetweenTool = defineTool({
 	name: 'activity_between',
 	description:
-		'What happened on Sunlo between two times: signups (and whether each picked a username), reviews and each reviewer, new decks, phrases added to decks, and library and chat counts. Times are ISO 8601 in UTC; the window includes `since` and excludes `until`.',
+		'What happened on Sunlo, the one project with a database reader, between two times: signups (and whether each picked a username), reviews and each reviewer, new decks, phrases added to decks, and library and chat counts. Times are ISO 8601 in UTC; the window includes `since` and excludes `until`.',
 	input: v.object({ since: Timestamp, until: Timestamp }),
 	annotations: { readOnlyHint: true },
 	timeoutMs: 30_000,
@@ -31,7 +31,7 @@ export const activityBetweenTool = defineTool({
 export const runSqlTool = defineTool({
 	name: 'run_sql',
 	description:
-		'Run one read-only SELECT against the Sunlo database, as a role that cannot write. 8-second timeout, at most 200 rows. Keep queries small and aggregate where you can.',
+		'Run one read-only SELECT against the database of Sunlo, the one project with a database reader, as a role that cannot write. 8-second timeout, at most 200 rows. Keep queries small and aggregate where you can.',
 	input: v.object({ query: v.pipe(v.string(), v.minLength(1)) }),
 	annotations: { readOnlyHint: true },
 	timeoutMs: 30_000,

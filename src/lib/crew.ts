@@ -76,7 +76,9 @@ export const roomIcons: Record<RoomKey, LucideIcon> = {
 
 // The route adds the repository GitHub's log follows, which a "#854" links
 // into.
-const RoomResponseSchema = RoomSnapshotSchema.extend({ githubRepo: z.string() })
+const RoomResponseSchema = RoomSnapshotSchema.extend({
+	githubRepo: z.string().nullable(),
+})
 
 export const roomQuery = () =>
 	queryOptions({

@@ -108,7 +108,7 @@ export const crew: Record<CrewKey, CrewMember> = {
 		role: 'associate',
 		looksAfter: [
 			'Reimagining screens: several mockups that differ on purpose, for the admin to pick from',
-			'How Sunlo looks and feels, and how much it asks of people at once',
+			'How each app looks and feels, and how much it asks of people at once',
 			'A design review before user-facing work is filed for building',
 		],
 		schedule: null,
@@ -144,6 +144,23 @@ export const crew: Record<CrewKey, CrewMember> = {
 		active: false,
 	},
 }
+
+// An app the admin builds. `key` is how tools and links name it; `repo` is
+// owner/name on GitHub; `url` is where it runs. The description is what every
+// agent reads about it at the top of every run.
+export const ProjectSchema = z.object({
+	key: z
+		.string()
+		.regex(/^[a-z0-9][a-z0-9-]{0,39}$/, 'Lowercase letters, digits and dashes'),
+	name: z.string().trim().min(1).max(80),
+	repo: z
+		.string()
+		.regex(/^[\w.-]+\/[\w.-]+$/, 'owner/name')
+		.nullable(),
+	url: z.url({ protocol: /^https?$/ }).nullable(),
+	description: z.string().trim().max(600),
+})
+export type ProjectType = z.infer<typeof ProjectSchema>
 
 export const crewList = crewKeys.map((key) => crew[key])
 
@@ -891,7 +908,7 @@ export type CommonKnowledgeType = z.infer<typeof CommonKnowledgeSchema>
 // The longest text the voice model reads in one request.
 export const MAX_SPEECH_CHARS = 2000
 
-// The Situation Report is the Command room's document on where Sunlo and each
+// The Situation Report is the Command room's document on where each project and each
 // room stand now. command-1 and the admin write it, and every agent reads the
 // whole of it at the top of every run, so it has a cap of its own.
 export const SITREP = 'Situation Report'
