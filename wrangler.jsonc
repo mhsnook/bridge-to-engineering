@@ -63,7 +63,7 @@
 	"triggers": { "crons": ["0 * * * *"] },
 	"routes": [
 		{
-			"pattern": "bridge.emju.in",
+			"pattern": "ready.emju.in",
 			"custom_domain": true,
 		},
 	],
