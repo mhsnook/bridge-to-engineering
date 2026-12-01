@@ -498,6 +498,14 @@ api.post('/crew/meeting', async (c) => {
 	return c.json(started.message)
 })
 
+api.get('/crew/export', async (c) => {
+	const out = await (await roomFor()).keepsakes()
+	const day = out.exported_at.slice(0, 10)
+	return c.json(out, 200, {
+		'content-disposition': `attachment; filename="ready-room-${day}.json"`,
+	})
+})
+
 api.get('/crew/knowledge', async (c) => {
 	return c.json(await (await roomFor()).commonKnowledge())
 })
