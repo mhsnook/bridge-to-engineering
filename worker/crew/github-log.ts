@@ -391,7 +391,7 @@ export const VersionFile = z.object({
 })
 
 // This Worker's name on Workers Builds (wrangler.jsonc).
-const OWN_WORKER = 'sunlo-admin'
+const OWN_WORKER = 'ready-room'
 
 // The commit a Worker runs, by its Workers Builds name, or null for a Worker
 // the room cannot ask or that does not answer. This app reads its own file
