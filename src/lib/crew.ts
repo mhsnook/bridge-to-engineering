@@ -44,7 +44,6 @@ import {
 	type GithubDraftType,
 	type MessageImageType,
 	type PainterStyleInputType,
-	type PickChoice,
 	type CharterEntryType,
 	type CharterKeyType,
 	type RoomKey,
@@ -650,10 +649,8 @@ const pendingMessage = (
 	place,
 	corrected: null,
 	receipt: false,
-	otherViewOf: null,
 	parent: null,
 	thread: null,
-	pick: null,
 	github: null,
 })
 
@@ -787,19 +784,6 @@ export function useFileDraft() {
 					json: { draft: input.draft, note: input.note },
 				})
 			),
-	})
-}
-
-// The admin goes with one of two views: the principal's message
-// ("original") or the associate's other view of it. `messageId` is the
-// other view's.
-export function usePickView() {
-	return useMutation({
-		mutationFn: (input: { messageId: string; chosen: PickChoice }) =>
-			adminFetch(`crew/messages/${input.messageId}/pick`, {
-				method: 'POST',
-				json: { chosen: input.chosen },
-			}),
 	})
 }
 

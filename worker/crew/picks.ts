@@ -1,37 +1,10 @@
-import { openingLines } from '../../shared/blocks'
 import { pickedLine } from './flows'
 import {
-	displayName,
 	stepLabel,
 	type CrewKey,
 	type PaintingType,
-	type PickChoice,
 	type SketchType,
 } from '../../shared/crew'
-
-type View = { agent: CrewKey; body: string }
-
-// What each of the two agents hears when the admin goes with one view. The
-// principal also hears that the pick may be worth a charter entry, since a
-// pick is how the room learns how the admin decides.
-export function pickReports(input: {
-	original: View
-	other: View
-	chosen: PickChoice
-	by: string
-}): Array<{ agent: CrewKey; body: string }> {
-	const { original, other, chosen, by } = input
-	const [kept, passed] =
-		chosen === 'original' ? [original, other] : [other, original]
-	const said = `${by} went with ${displayName(kept.agent)}'s view: "${openingLines(kept.body, 200)}" over ${displayName(passed.agent)}'s: "${openingLines(passed.body, 200)}".`
-	return [
-		{
-			agent: original.agent,
-			body: `${said} If the pick shows how they decide, propose it for your charter with propose_charter.`,
-		},
-		{ agent: other.agent, body: said },
-	]
-}
 
 // The labels of a card's options, in order: A, B, C.
 export const optionLabel = (index: number) => String.fromCharCode(65 + index)

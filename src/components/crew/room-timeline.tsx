@@ -32,7 +32,6 @@ import {
 } from './crew-parts'
 import { dayLabel, timeLabel, timeOrDay } from '@/lib/format'
 import { GithubLines } from './github-log'
-import { OtherView } from './other-view'
 import { MessageRunParts } from './run-steps'
 import { SideThread } from './side-thread'
 import { RoutingMenu, routingNote } from './routing-menu'
@@ -93,27 +92,14 @@ export function RoomTimeline({
 			return agent ? [{ id: message.id, text: message.body, agent }] : []
 		})
 	)
-	// A second view shows folded under the message it answers, when that is
-	// on screen; otherwise it reads as an ordinary message.
-	const ids = new Set(messages.map((message) => message.id))
-	const others = new Map(
-		messages.flatMap((message) =>
-			message.otherViewOf && ids.has(message.otherViewOf)
-				? [[message.otherViewOf, message] as const]
-				: []
-		)
-	)
 	const threads = new Map(Object.entries(replies))
 	const cardsByNote = new Map(
 		messages.flatMap((message) =>
 			message.answer?.noteId ? [[message.answer.noteId, message] as const] : []
 		)
 	)
-	const shown = messages.filter(
-		(message) => !message.otherViewOf || !others.has(message.otherViewOf)
-	)
-	const firstNew = shown.find((m) => isNewFor(m, newSince, myAuthor))?.id
-	const groups = groupMessages(shown)
+	const firstNew = messages.find((m) => isNewFor(m, newSince, myAuthor))?.id
+	const groups = groupMessages(messages)
 	const newSinceMarker = newSince ? (
 		<MessageMarker
 			className="text-primary-700 [&>span:not(:nth-child(2))]:bg-primary-300 font-semibold"
@@ -138,7 +124,6 @@ export function RoomTimeline({
 								<AuthorGroup
 									messages={group.messages.slice(0, split)}
 									myAuthor={myAuthor}
-									others={others}
 									threads={threads}
 									cardsByNote={cardsByNote}
 									runs={runs}
@@ -147,7 +132,6 @@ export function RoomTimeline({
 								<AuthorGroup
 									messages={group.messages.slice(split)}
 									myAuthor={myAuthor}
-									others={others}
 									threads={threads}
 									cardsByNote={cardsByNote}
 									runs={runs}
@@ -159,7 +143,6 @@ export function RoomTimeline({
 								<AuthorGroup
 									messages={group.messages}
 									myAuthor={myAuthor}
-									others={others}
 									threads={threads}
 									cardsByNote={cardsByNote}
 									runs={runs}
@@ -176,15 +159,12 @@ export function RoomTimeline({
 function AuthorGroup({
 	messages,
 	myAuthor,
-	others,
 	threads,
 	cardsByNote,
 	runs,
 }: {
 	messages: Array<CrewMessageType>
 	myAuthor: string
-	// Second views, by the id of the message each answers.
-	others: Map<string, CrewMessageType>
 	// Side-thread replies, by the id of the thread's first message.
 	threads: Map<string, Array<CrewMessageType>>
 	// Cards, by the id of the note the admin wrote when answering each.
@@ -209,7 +189,6 @@ function AuthorGroup({
 				const last = index === messages.length - 1
 				const asksYou = !!message.card && message.card.kind === 'question'
 				const blocks = hasBlocks(message.body)
-				const other = others.get(message.id)
 				const noteOn = cardsByNote.get(message.id)
 				return (
 					<Message
@@ -293,7 +272,6 @@ function AuthorGroup({
 								message={message}
 								place="under"
 							/>
-							{other && <OtherView original={message} other={other} />}
 							{message.thread && (
 								<SideThread
 									root={message}

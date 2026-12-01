@@ -60,11 +60,6 @@ export function timelineText(messages: Array<CrewMessageType>) {
 			const side = message.thread
 				? ` (a side-thread with ${displayName(message.thread.with)}${message.thread.closedAt ? ', closed' : ''})`
 				: ''
-			const view = message.otherViewOf
-				? message.pick
-					? ` (a second view; ${message.pick.by} went with ${message.pick.chosen === 'other' ? 'this one' : 'the first'})`
-					: ' (a second view, beside the first)'
-				: ''
 			const card = message.card
 				? message.answer
 					? ` [answered: ${message.answer.label}]`
@@ -72,7 +67,7 @@ export function timelineText(messages: Array<CrewMessageType>) {
 						? ` [a flow: ${flowApproval(message.card.sketches ?? [])}]`
 						: ` [waiting for an answer: ${message.card.actions.map((a) => a.label).join(' / ')}]`
 				: ''
-			return `[${stamp(message.at)}] ${message.authorName}${note}${side}${view}${about}: ${withImageLines(message.body, message.images)}${card}`
+			return `[${stamp(message.at)}] ${message.authorName}${note}${side}${about}: ${withImageLines(message.body, message.images)}${card}`
 		})
 		.join('\n')
 }

@@ -34,8 +34,6 @@ const message = (
 	answer: null,
 	corrected: null,
 	receipt: false,
-	otherViewOf: null,
-	pick: null,
 	parent: null,
 	thread: null,
 	github: null,
@@ -204,40 +202,6 @@ describe('briefingText', () => {
 		expect(firstOfficer).toContain('## The weekly cycle')
 		const product = briefingText(input('product-1', {}))
 		expect(product).not.toContain('## The weekly cycle')
-	})
-
-	it('marks a second view, and which one the admin went with', () => {
-		const second = message({
-			body: 'Slow down: the start flow asks too much at once.',
-			place: 'room:product-1',
-			author: 'product-2',
-			authorName: 'Design officer',
-			otherViewOf: 'm1',
-		})
-		const text = briefingText(
-			input('product-1', {
-				unread: {
-					shared: [
-						{ name: 'The Ready Room', timeline: { since: true, messages: [] } },
-					],
-					own: {
-						since: true,
-						messages: [
-							second,
-							{
-								...second,
-								id: 'm3',
-								pick: { chosen: 'other', by: 'sam', at: '' },
-							},
-						],
-					},
-				},
-			})
-		)
-		expect(text).toContain('Design officer (a second view, beside the first):')
-		expect(text).toContain(
-			'Design officer (a second view; sam went with this one):'
-		)
 	})
 })
 

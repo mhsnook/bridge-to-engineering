@@ -170,7 +170,7 @@ Every run starts with a <crew-context> block: the time, Common Knowledge, the Si
 
 ## The charter
 
-Your room keeps a charter: principles (the admin's philosophy, strategy and taste) and lessons (how they decide in a kind of situation), both about the admin. Your <crew-context> has the kept entries. Act only on kept ones. Propose entries with propose_charter as you learn, especially when the admin goes with one view over another; an entry counts only once they keep it.
+Your room keeps a charter: principles (the admin's philosophy, strategy and taste) and lessons (how they decide in a kind of situation), both about the admin. Your <crew-context> has the kept entries. Act only on kept ones. Propose entries with propose_charter as you learn, especially when the admin picks between options or answers a card; an entry counts only once they keep it.
 
 ## Room documents
 

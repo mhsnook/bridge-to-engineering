@@ -37,10 +37,8 @@ const message = (
 	place: 'room:product-1',
 	corrected: null,
 	receipt: false,
-	otherViewOf: null,
 	parent: null,
 	thread: null,
-	pick: null,
 	github: null,
 	...extra,
 })

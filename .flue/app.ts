@@ -8,7 +8,6 @@ import {
 	CharterEntrySchema,
 	crewKeys,
 	GithubDraftSchema,
-	PickChoiceSchema,
 	StepActionSchema,
 	isCrewKey,
 	isRoomKey,
@@ -562,29 +561,6 @@ api.post(
 			await roomFor()
 		).addCharter(c.req.valid('param').room, kind, text)
 		return c.json({ id })
-	}
-)
-
-api.post(
-	'/crew/messages/:id/pick',
-	json(z.object({ chosen: PickChoiceSchema }), 'Send { chosen }'),
-	async (c) => {
-		const result = await (
-			await roomFor()
-		).recordPick({
-			messageId: c.req.param('id'),
-			chosen: c.req.valid('json').chosen,
-			name: c.get('admin').name,
-		})
-		if (!result.ok) return c.json({ error: result.error }, result.status)
-		await Promise.all(
-			result.reports.map((report) =>
-				deliver(report.agent, 'crew.answer', report.body).catch(
-					logFailedDelivery
-				)
-			)
-		)
-		return c.json({ ok: true })
 	}
 )
 

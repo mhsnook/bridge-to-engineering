@@ -100,12 +100,7 @@ import {
 	githubFor,
 	personalDataRefusal,
 } from './github'
-import {
-	optionLabel,
-	paintingPickReports,
-	pickReports,
-	sketchPickReports,
-} from './picks'
+import { optionLabel, paintingPickReports, sketchPickReports } from './picks'
 import {
 	daysBefore,
 	githubDeploys,
@@ -174,6 +169,9 @@ export type Wake = {
 	alsoTo?: Array<CrewKey>
 }
 
+// The message table also has other_view_of and pick, from a removed
+// feature. Nothing reads or writes them; dropping a column is not worth a
+// migration.
 type MessageRow = {
 	id: string
 	at: string
@@ -187,8 +185,6 @@ type MessageRow = {
 	parent: string | null
 	corrected: string | null
 	receipt: number
-	other_view_of: string | null
-	pick: string | null
 	thread_with: string | null
 	thread_closed_at: string | null
 	thread_run_at: string | null
@@ -313,8 +309,6 @@ const toMessage = (row: MessageRow): CrewMessageType => ({
 	place: row.place,
 	corrected: row.corrected ? (JSON.parse(row.corrected) as RoutingType) : null,
 	receipt: row.receipt === 1,
-	otherViewOf: row.other_view_of,
-	pick: row.pick ? (JSON.parse(row.pick) as CrewMessageType['pick']) : null,
 	parent: row.parent,
 	thread:
 		row.thread_with && isCrewKey(row.thread_with)
@@ -1284,50 +1278,6 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			})
 		}
 		return { message, wake }
-	}
-
-	// The admin went with one of two views: the principal's message, or the
-	// associate's other view of it. Both agents hear which.
-	recordPick(input: {
-		messageId: string
-		chosen: 'original' | 'other'
-		name: string
-	}):
-		| { ok: true; reports: Array<{ agent: CrewKey; body: string }> }
-		| { ok: false; status: 404 | 409; error: string } {
-		const other = this.messageById(input.messageId)
-		const original = other?.otherViewOf
-			? this.messageById(other.otherViewOf)
-			: null
-		if (
-			!other ||
-			!original ||
-			!isCrewKey(other.author) ||
-			!isCrewKey(original.author)
-		) {
-			return { ok: false, status: 404, error: 'No pair of views with that id' }
-		}
-		if (other.pick) {
-			return {
-				ok: false,
-				status: 409,
-				error: `${other.pick.by} already went with one`,
-			}
-		}
-		const pick = { chosen: input.chosen, by: input.name, at: now() }
-		this.sql`
-			update message set pick = ${JSON.stringify(pick)}
-			where id = ${other.id}`
-		this.push({ type: 'message', message: { ...other, pick } })
-		return {
-			ok: true,
-			reports: pickReports({
-				original: { agent: original.author, body: original.body },
-				other: { agent: other.author, body: other.body },
-				chosen: input.chosen,
-				by: input.name,
-			}),
-		}
 	}
 
 	// ---- Side-threads ------------------------------------------------------
@@ -3371,7 +3321,6 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		card: CrewMessageType['card']
 		place: MessagePlaceType
 		receipt?: boolean
-		otherViewOf?: string | null
 		parent?: string | null
 		threadWith?: CrewKey
 		github?: GithubEventType
@@ -3389,8 +3338,6 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			parent: input.parent ?? null,
 			corrected: null,
 			receipt: input.receipt ? 1 : 0,
-			other_view_of: input.otherViewOf ?? null,
-			pick: null,
 			thread_with: input.threadWith ?? null,
 			thread_closed_at: null,
 			thread_run_at: null,
@@ -3398,8 +3345,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			github: input.github ? JSON.stringify(input.github) : null,
 		}
 		this.sql`
-			insert into message (id, at, author, author_name, body, routing, card, answer, place, parent, receipt, other_view_of, thread_with, images, github)
-			values (${row.id}, ${row.at}, ${row.author}, ${row.author_name}, ${row.body}, ${row.routing}, ${row.card}, ${row.answer}, ${row.place}, ${row.parent}, ${row.receipt}, ${row.other_view_of}, ${row.thread_with}, ${row.images}, ${row.github})`
+			insert into message (id, at, author, author_name, body, routing, card, answer, place, parent, receipt, thread_with, images, github)
+			values (${row.id}, ${row.at}, ${row.author}, ${row.author_name}, ${row.body}, ${row.routing}, ${row.card}, ${row.answer}, ${row.place}, ${row.parent}, ${row.receipt}, ${row.thread_with}, ${row.images}, ${row.github})`
 		const message = toMessage(row)
 		const threadIn = row.parent ? this.messageById(row.parent)?.place : null
 		this.push(

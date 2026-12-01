@@ -131,8 +131,6 @@ Every card can also be dismissed, with or without a line of feedback. The agent 
 
 Each agent's room keeps a **charter**: the admin's principles (philosophy, strategy, taste) and lessons (how they decide), which the room's agent proposes with `propose_charter` and which count only once you keep them. It shows in the room's details, and every run of that agent reads its kept entries.
 
-Earlier, an associate could post an other view beside its principal's message, for you to pick between. Those still show in Riker's and Miles's history, and nothing posts new ones: two agents now answer side by side in a shared room.
-
 ### Keiko's sketches
 
 Keiko's main job is to reimagine screens. A **sketches** card shows either options or a flow, and Keiko picks the layout from what you asked:
