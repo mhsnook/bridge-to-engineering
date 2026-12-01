@@ -10,13 +10,13 @@ It began as the admin app inside [Sunlo](https://github.com/mhsnook/sunlo), and 
 
 To set it up, once:
 
-1. In the Cloudflare dashboard, under **Zero Trust › Access controls › Applications**, add a self-hosted application for the Worker's hostname, with a policy that allows only your email address. Use a hostname application, not the Worker's own **Access** tab: a Worker-level policy refuses WebSocket upgrades, which the crew room needs.
-2. Add a second application for the path `/api/public/` on the same hostname, with a Bypass policy for everyone. GitHub's webhook and the signed image links arrive there without a session, and each route checks a signature of its own.
+1. In the Cloudflare dashboard, under **Zero Trust › Access controls › Applications**, add a self-hosted application for the Worker's hostname and its previews' (`ready.emju.in` and `*.ready.emju.in`), with a policy that allows only your email address. Use a hostname application, not the Worker's own **Access** tab: a Worker-level policy refuses WebSocket upgrades, which the crew room needs.
+2. Add a second application for the path `/api/public/*` on the same hostnames, with a policy whose action is Bypass and which includes Everyone. An Allow policy for Everyone still asks for a login. GitHub's webhook and the signed image links arrive there without a session, and each route checks a signature of its own.
 3. Copy the first application's **Application Audience (AUD) Tag** into `ACCESS_AUD` in `wrangler.jsonc`, and your team domain, as `https://<team>.cloudflareaccess.com`, into `ACCESS_TEAM_DOMAIN`. Both appear twice: at the top level and under `previews`.
 
 If either value is empty, the Worker refuses every request outside `/api/public/`.
 
-The Worker has no `workers.dev` address and no preview URLs (`workers_dev` and `preview_urls` are off in `wrangler.jsonc`), so the Access hostname is the only way in. Turn neither on without putting Access in front of it.
+The Worker has no `workers.dev` address, for production or previews (`workers_dev` and `preview_urls` are off in `wrangler.jsonc`), so the Access hostnames are the only way in. Each branch's preview is at `<preview name>.ready.emju.in`, from the custom domain's Preview setting in the dashboard. Turn on neither `workers.dev` setting without putting Access in front of it.
 
 The Worker reads the token itself instead of using `ctx.access`, because Workers with static assets do not receive it.
 
