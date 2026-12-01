@@ -1,4 +1,4 @@
-# Bridge to Engineering
+# Ready Room
 
 A personal engineering companion: a group chat with AI agents that plan work, design screens and keep track of what is unfinished, with memories you control. It runs as one Cloudflare Worker, which serves the app's static files and its `/api`, and keeps its own data in a Durable Object.
 
@@ -381,7 +381,7 @@ To set it up, once:
    openssl rand -hex 32
    ```
 
-2. On GitHub, open the repository's **Settings › Webhooks › Add webhook**. Set **Payload URL** to `https://admin.sunlo.app/api/public/github/webhook`, **Content type** to `application/json`, and **Secret** to the secret. Under **Which events would you like to trigger this webhook?**, choose **Let me select individual events**, tick **Check runs**, **Issues** and **Pull requests**, and untick **Pushes**. Keep **Active** ticked, and add the webhook. GitHub sends a ping at once; **Recent Deliveries** should show it answered 200.
+2. On GitHub, open the repository's **Settings › Webhooks › Add webhook**. Set **Payload URL** to `https://ready.emju.in/api/public/github/webhook`, **Content type** to `application/json`, and **Secret** to the secret. Under **Which events would you like to trigger this webhook?**, choose **Let me select individual events**, tick **Check runs**, **Issues** and **Pull requests**, and untick **Pushes**. Keep **Active** ticked, and add the webhook. GitHub sends a ping at once; **Recent Deliveries** should show it answered 200.
 3. Set the same secret on the Worker:
 
    ```bash
@@ -423,7 +423,7 @@ Browser Rendering starts a Chrome that miniflare downloads. As root, as in a con
 
 ## Deploying
 
-The Worker is named `sunlo-admin`, after the app it began as, and serves `bridge.emju.in`. Renaming it would leave its Durable Objects behind, and they hold the crew room's data. Workers Builds (Cloudflare's Git integration) builds and deploys it on every push to `main`, once the Worker's build settings point at this repository.
+The Worker is named `sunlo-admin`, after the app it began as, and serves `ready.emju.in`. Cloudflare's documentation does not say whether renaming a Worker keeps its Durable Objects, and they hold the crew room's data, so the name stays. The documented way to move them is a cross-Worker transfer of each Durable Object class ([Durable Objects migrations](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/#transfer-a-durable-object-class-between-workers)), which takes several deploys of both Workers. Workers Builds (Cloudflare's Git integration) builds and deploys it on every push to `main`, once the Worker's build settings point at this repository.
 
 `wrangler.jsonc` serves `dist/client` as static assets with an SPA fallback and runs the Worker for `/api/*`. It has no `main`: `@flue/vite` generates the Worker entry, which serves `.flue/app.ts` and exports the room and agent Durable Objects. `vite build` also writes a redirect that points `wrangler deploy` at the built config, so the deploy command needs no flags. A new agent needs a new migration entry in `wrangler.jsonc`; never edit a deployed one. The `previews` block inherits nothing from the top level, so a new var or binding goes in both places.
 
