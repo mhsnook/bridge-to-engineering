@@ -60,7 +60,7 @@
 	"triggers": { "crons": ["0 * * * *"] },
 	"routes": [
 		{
-			"pattern": "admin.sunlo.app",
+			"pattern": "bridge.emju.in",
 			"custom_domain": true,
 		},
 	],
@@ -77,10 +77,10 @@
 	"vars": {
 		// The Cloudflare Access application in front of this Worker: the team
 		// domain, as https://<team>.cloudflareaccess.com, and the application's
-		// AUD tag. While either is empty, every request but /api/public/ gets a
-		// 401 (README.md, "Sign-in").
-		"ACCESS_TEAM_DOMAIN": "",
-		"ACCESS_AUD": "",
+		// AUD tag. If either were empty, every request but /api/public/ would
+		// get a 401 (README.md, "Sign-in").
+		"ACCESS_TEAM_DOMAIN": "https://shy-snow-5265.cloudflareaccess.com",
+		"ACCESS_AUD": "99c25709c1354fc0ec9ca696fcbfdd6e5d89411ca57acdda2742833e08955b85",
 		// The Workers AI model every crew agent runs on. Any model that takes
 		// tools works; @cf/deepseek-ai/deepseek-v4-pro-0813 is the other one
 		// we considered.
@@ -116,8 +116,8 @@
 	// run in previews.
 	"previews": {
 		"vars": {
-			"ACCESS_TEAM_DOMAIN": "",
-			"ACCESS_AUD": "",
+			"ACCESS_TEAM_DOMAIN": "https://shy-snow-5265.cloudflareaccess.com",
+			"ACCESS_AUD": "99c25709c1354fc0ec9ca696fcbfdd6e5d89411ca57acdda2742833e08955b85",
 			"CREW_MODEL": "@cf/moonshotai/kimi-k2.6",
 			"MODEL_COMMAND_2": "@cf/deepseek-ai/deepseek-v4-pro-0813",
 			"MODEL_PRODUCT_1": "@cf/moonshotai/kimi-k2.7-code",

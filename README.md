@@ -14,7 +14,7 @@ To set it up, once:
 2. Add a second application for the path `/api/public/` on the same hostname, with a Bypass policy for everyone. GitHub's webhook and the signed image links arrive there without a session, and each route checks a signature of its own.
 3. Copy the first application's **Application Audience (AUD) Tag** into `ACCESS_AUD` in `wrangler.jsonc`, and your team domain, as `https://<team>.cloudflareaccess.com`, into `ACCESS_TEAM_DOMAIN`. Both appear twice: at the top level and under `previews`.
 
-While either value is empty, the Worker refuses every request outside `/api/public/`.
+If either value is empty, the Worker refuses every request outside `/api/public/`.
 
 The Worker reads the token itself instead of using `ctx.access`, because Workers with static assets do not receive it.
 
@@ -396,7 +396,7 @@ Browser Rendering starts a Chrome that miniflare downloads. As root, as in a con
 
 ## Deploying
 
-Nothing deploys from this repository yet. The production Worker is still `sunlo-admin` at `admin.sunlo.app`, built from Sunlo's repository by Workers Builds. `wrangler.jsonc` here keeps that Worker's name, so a deploy from here would take over the same Worker and its Durable Objects, which hold the crew room's data.
+The Worker is named `sunlo-admin`, after the app it began as, and serves `bridge.emju.in`. Renaming it would leave its Durable Objects behind, and they hold the crew room's data. Workers Builds (Cloudflare's Git integration) builds and deploys it on every push to `main`, once the Worker's build settings point at this repository.
 
 `wrangler.jsonc` serves `dist/client` as static assets with an SPA fallback and runs the Worker for `/api/*`. It has no `main`: `@flue/vite` generates the Worker entry, which serves `.flue/app.ts` and exports the room and agent Durable Objects. `vite build` also writes a redirect that points `wrangler deploy` at the built config, so the deploy command needs no flags. A new agent needs a new migration entry in `wrangler.jsonc`; never edit a deployed one. The `previews` block inherits nothing from the top level, so a new var or binding goes in both places.
 
