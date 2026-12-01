@@ -5,7 +5,7 @@ import {
 	useQueryClient,
 	useSuspenseQuery,
 } from '@tanstack/react-query'
-import { ArrowLeft, CheckCheck, FileText } from 'lucide-react'
+import { ArrowLeft, CheckCheck, ExternalLink, FileText } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Loader } from '@/components/ui/loader'
 import {
@@ -17,12 +17,12 @@ import {
 import { useIsMobile } from '@/hooks/use-mobile'
 import {
 	crew,
-	crewKeys,
 	displayName,
-	roomOf,
 	type CrewKey,
 	type DocumentSummaryType,
 	type OpenItemType,
+	projectPlace,
+	SUNLO,
 	type ProjectType,
 } from '../../../shared/crew'
 import {
@@ -58,15 +58,18 @@ import { PainterStyles } from './painter-styles'
 import { Empty, Section, TodoList } from './workspace-parts'
 import { SidePanel, useSidePanel } from './side-panel'
 
-const roomTitle = (room: DetailsRoom) =>
-	room === CREW ? 'the crew' : displayName(room)
+type Section = { key: string; title: string; content: ReactNode }
 
-// Beside a timeline, the same sections for every room: its documents, with
-// the Situation Report pinned first since every agent reads it; its charter
-// (the crew's, in a shared room); its members, each with to-dos, what is
-// open with the admin, and memory; then the room's own settings. On a phone
-// the sections fold, with the documents open. A document opens in the panel
-// itself.
+const roomTitle = (room: DetailsRoom, project: ProjectType | null) =>
+	project ? project.name : room === CREW ? 'the Ready Room' : displayName(room)
+
+// Beside a timeline, what the room is about. An agent's room: its documents,
+// with the Situation Report pinned first since every agent reads it, its
+// charter, the agent's profile, to-dos, what is open with the admin and
+// memory, then the room's own settings. The Ready Room: the crew's charter
+// and the Situation Report. A project's room: the project, its charter, and
+// for Sunlo, whose database the Worker reads, its activity. On a phone the
+// sections fold, with the first open. A document opens in the panel itself.
 export function DetailsPanel({
 	room,
 	project = null,
@@ -82,15 +85,15 @@ export function DetailsPanel({
 	const { doc } = useSearch({ from: '/_admin' })
 	const open = documents.find((item) => item.id === doc)
 	const closeDocument = useCloseDocument()
-	const members = room === CREW ? crewKeys : [room]
+	const testKey = project ? projectPlace(project.key) : room
 
 	if (open) {
 		return (
 			<SidePanel
 				title={open.name}
-				label={`${open.name}, in ${roomTitle(room)}'s details`}
+				label={`${open.name}, in ${roomTitle(room, project)}'s details`}
 				testId="details-panel"
-				testKey={room}
+				testKey={testKey}
 				onClose={onClose}
 				wide
 				actions={
@@ -112,92 +115,106 @@ export function DetailsPanel({
 		)
 	}
 
-	const sections: Array<{ key: string; title: string; content: ReactNode }> = [
-		{
-			key: 'documents',
-			title: 'Documents',
-			content: <DocumentList room={room} documents={documents} />,
-		},
-		...(project
+	const loading = <Loader className="mx-auto my-6 opacity-50" />
+	const documentsSection = {
+		key: 'documents',
+		title: 'Documents',
+		content: <DocumentList room={room} documents={documents} />,
+	}
+	const sections: Array<Section> = project
+		? [
+				{
+					key: 'project',
+					title: project.name,
+					content: <ProjectFacts project={project} />,
+				},
+				{
+					key: 'project-rules',
+					title: `${project.name}'s charter`,
+					content: (
+						<Suspense fallback={loading}>
+							<ProjectRulesPanel project={project} />
+						</Suspense>
+					),
+				},
+				...(project.key === SUNLO
+					? [
+							{
+								key: 'overview',
+								title: 'Overview',
+								content: <OverviewSection />,
+							},
+						]
+					: []),
+			]
+		: room === CREW
 			? [
+					documentsSection,
 					{
-						key: 'project-rules',
-						title: `${project.name}'s charter`,
+						key: 'charter',
+						title: 'Charter',
+						content: <CrewCharterSection />,
+					},
+				]
+			: [
+					documentsSection,
+					{
+						key: 'charter',
+						title: 'Charter',
+						content: <CharterPanel room={room} />,
+					},
+					...(room === 'command-1'
+						? [
+								{
+									key: 'weekly',
+									title: 'Weekly meeting',
+									content: <WeeklySettings />,
+								},
+							]
+						: []),
+					{
+						key: room,
+						title: displayName(room),
 						content: (
-							<Suspense
-								fallback={<Loader className="mx-auto my-6 opacity-50" />}
-							>
-								<ProjectRulesPanel project={project} />
+							<Suspense fallback={loading}>
+								<MemberLog agent={room} />
 							</Suspense>
 						),
 					},
+					...(room === 'product-1'
+						? [
+								{
+									key: 'github',
+									title: 'GitHub',
+									content: (
+										<Suspense fallback={loading}>
+											<GithubLogSection />
+										</Suspense>
+									),
+								},
+							]
+						: []),
+					...(room === 'product-2'
+						? [
+								{
+									key: 'painter-styles',
+									title: 'Painter styles',
+									content: (
+										<Suspense fallback={loading}>
+											<PainterStyles />
+										</Suspense>
+									),
+								},
+							]
+						: []),
 				]
-			: []),
-		{
-			key: 'charter',
-			title: 'Charter',
-			content:
-				room === CREW ? <CrewCharterSection /> : <CharterPanel room={room} />,
-		},
-		...(room === 'command-1'
-			? [
-					{
-						key: 'weekly',
-						title: 'Weekly meeting',
-						content: <WeeklySettings />,
-					},
-				]
-			: []),
-		...members.map((agent) => ({
-			key: agent,
-			title: displayName(agent),
-			content: (
-				<Suspense fallback={<Loader className="mx-auto my-6 opacity-50" />}>
-					<MemberLog agent={agent} />
-				</Suspense>
-			),
-		})),
-		...(room === CREW
-			? [{ key: 'overview', title: 'Overview', content: <OverviewSection /> }]
-			: []),
-		...(room === roomOf('product-1')
-			? [
-					{
-						key: 'github',
-						title: 'GitHub',
-						content: (
-							<Suspense
-								fallback={<Loader className="mx-auto my-6 opacity-50" />}
-							>
-								<GithubLogSection />
-							</Suspense>
-						),
-					},
-				]
-			: []),
-		...(room === 'product-2'
-			? [
-					{
-						key: 'painter-styles',
-						title: 'Painter styles',
-						content: (
-							<Suspense
-								fallback={<Loader className="mx-auto my-6 opacity-50" />}
-							>
-								<PainterStyles />
-							</Suspense>
-						),
-					},
-				]
-			: []),
-	]
 
 	return (
 		<SidePanel
 			title="Details"
-			label={`About ${roomTitle(room)}`}
+			label={`About ${roomTitle(room, project)}`}
 			testId="details-panel"
-			testKey={room}
+			testKey={testKey}
 			onClose={onClose}
 		>
 			<DetailsSections sections={sections} />
@@ -207,11 +224,7 @@ export function DetailsPanel({
 
 // Plain stacked sections on a wide screen; an accordion on a phone, where
 // the panel covers the room and the sections together run long.
-function DetailsSections({
-	sections,
-}: {
-	sections: Array<{ key: string; title: string; content: ReactNode }>
-}) {
+function DetailsSections({ sections }: { sections: Array<Section> }) {
 	const isMobile = useIsMobile()
 	if (!isMobile) {
 		return (
@@ -229,7 +242,7 @@ function DetailsSections({
 		)
 	}
 	return (
-		<Accordion defaultValue={['documents']} className="-mt-4">
+		<Accordion defaultValue={[sections[0].key]} className="-mt-4">
 			{sections.map((section) => (
 				<AccordionItem
 					key={section.key}
@@ -436,5 +449,70 @@ function ProfileCard({ agent }: { agent: CrewKey }) {
 				</p>
 			)}
 		</header>
+	)
+}
+
+// What the admin wrote about a project on the Projects page, where it is
+// edited.
+function ProjectFacts({ project }: { project: ProjectType }) {
+	return (
+		<Section title={project.name}>
+			<div
+				className="space-y-3 text-sm"
+				data-testid="project-facts"
+				data-key={project.key}
+			>
+				{project.description && <p>{project.description}</p>}
+				<dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+					<dt className="text-muted-foreground">Repository</dt>
+					<dd className="min-w-0 truncate">
+						{project.repo ? (
+							<ExternalAnchor href={`https://github.com/${project.repo}`}>
+								{project.repo}
+							</ExternalAnchor>
+						) : (
+							'None yet'
+						)}
+					</dd>
+					<dt className="text-muted-foreground">Runs at</dt>
+					<dd className="min-w-0 truncate">
+						{project.url ? (
+							<ExternalAnchor href={project.url}>
+								{project.url.replace(/^https?:\/\//, '')}
+							</ExternalAnchor>
+						) : (
+							'Nowhere yet'
+						)}
+					</dd>
+				</dl>
+				<Link
+					to="/projects"
+					className="text-muted-foreground hover:text-foreground inline-block underline underline-offset-2"
+					data-testid="project-facts-edit"
+				>
+					Edit on the Projects page
+				</Link>
+			</div>
+		</Section>
+	)
+}
+
+function ExternalAnchor({
+	href,
+	children,
+}: {
+	href: string
+	children: ReactNode
+}) {
+	return (
+		<a
+			href={href}
+			target="_blank"
+			rel="noreferrer"
+			className="inline-flex max-w-full items-center gap-1 underline underline-offset-2"
+		>
+			<span className="truncate">{children}</span>
+			<ExternalLink className="size-3 shrink-0" />
+		</a>
 	)
 }

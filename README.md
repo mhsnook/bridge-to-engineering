@@ -73,13 +73,15 @@ The app is a set of group chats between you and AI agents named for their jobs. 
 - The **Ready Room**, where the app opens, is about every project at once: what to work on, and what holds everywhere.
 - Each project has **a room of its own**, at `/project/<key>`, for everything about that app. Adding a project on the Projects page adds its room. Sunlo's room holds what was said in a shared room, the one shared room there was before projects.
 
+The **details** beside a shared room (the Details button in the header) depend on the room. The Ready Room's hold the Situation Report and the crew's charter. A project's room's hold what the Projects page says about the project, with a link there to edit it, and the project's charter; Sunlo's room also holds Sunlo's activity charts (Overview), since they read Sunlo's database. The agents' profiles, to-dos and memory are in each agent's own room.
+
 In a shared room, CLEF decides who a message wakes ("How a message reaches an agent", below), and each agent answers in the room it was asked in. Each agent also has a room of its own ("Rooms", below).
 
 This section says how each part of the crew works and how to set it up. The model behind it (seats, rooms, where each thing is stored, what stays in code) and the rules every change must keep are in [`docs/architecture.md`](docs/architecture.md).
 
-**Common Knowledge**, the panel labelled "Charter" in a shared room, holds the few things every agent should always know about you, such as your name and how to refer to you. It is the crew's charter, which each room's charter builds on; the code and the API keep the older name. You write it; every agent reads it at the top of every run, and is told never to save memories of its own about how to address you.
+**Common Knowledge**, the panel labelled "Charter" in the Ready Room's details, holds the few things every agent should always know about you, such as your name and how to refer to you. It is the crew's charter, which each agent's and each project's charter builds on; the code and the API keep the older name. You write it; every agent reads it at the top of every run, and is told never to save memories of its own about how to address you.
 
-**The Situation Report**, first among the documents in every room's details, is Riker's document on where each project stands now. Riker keeps it, and you edit it there; every agent reads all of it after Common Knowledge, and an officer whose subject it describes wrong tells Riker. It holds at most 4,000 characters, since every run reads all of it.
+**The Situation Report**, first among the documents in the Ready Room's and every agent's room's details, is Riker's document on where each project stands now. Riker keeps it, and you edit it there; every agent reads all of it after Common Knowledge, and an officer whose subject it describes wrong tells Riker. It holds at most 4,000 characters, since every run reads all of it.
 
 **Voice.** Every compose bar has a mic: press it, talk, and press it again, and what you said lands in the draft for you to read before sending. The speaker button beside it turns on voice replies, which reads each new reply aloud in the agent's own voice as it arrives, at 1.25 times normal speed. Any agent message also has its own read-aloud button. The Worker does both with Workers AI: Deepgram Nova 3 for speech to text and Aura 2 for text to speech (`worker/voice.ts`).
 

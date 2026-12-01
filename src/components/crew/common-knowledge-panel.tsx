@@ -12,11 +12,11 @@ import {
 import { EditableEntry } from './editable-entry'
 import { Section } from './workspace-parts'
 
-// The crew's charter, in every shared room's details: the few things every
+// The crew's charter, in the Ready Room's details: the few things every
 // agent knows about the admin, such as their name and how to refer to them,
-// which each room's charter builds on. Only the admin writes here. The code
-// and the API still call it Common Knowledge; only what the admin sees says
-// charter.
+// which each agent's and each project's charter builds on. Only the admin
+// writes here. The code and the API still call it Common Knowledge; only what
+// the admin sees says charter.
 export function CrewCharterSection() {
 	const { data: entries } = useSuspenseQuery(commonKnowledgeQuery())
 	const add = useAddCommonKnowledge()
@@ -32,7 +32,7 @@ export function CrewCharterSection() {
 				<p className="text-muted-foreground text-sm">
 					In every room and every conversation: your name, how to refer to you,
 					and the few things the whole crew should always keep in mind. Each
-					room's charter builds on it.
+					agent's and each project's charter builds on it.
 				</p>
 				{entries.length > 0 && (
 					<ul className="space-y-2">
