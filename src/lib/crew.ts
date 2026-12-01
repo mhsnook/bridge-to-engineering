@@ -19,6 +19,7 @@ import {
 import {
 	CharterEntrySchema,
 	isSharedPlace,
+	projectOfPlace,
 	READY_ROOM,
 	type SharedPlaceType,
 	CommandSchema,
@@ -45,6 +46,7 @@ import {
 	type PainterStyleInputType,
 	type PickChoice,
 	type CharterEntryType,
+	type CharterKeyType,
 	type RoomKey,
 	type PlaceType,
 	type RoomEvent,
@@ -125,14 +127,18 @@ export const commandQuery = () =>
 		staleTime: Infinity,
 	})
 
-// What a room knows about the admin. The live socket keeps it current.
-export const charterQuery = (room: RoomKey) =>
+const charterPath = (key: CharterKeyType) => {
+	const project = projectOfPlace(key)
+	return project ? `projects/${project}/charter` : `crew/rooms/${key}/charter`
+}
+
+// What an agent's room knows about the admin, or a project's rules. The
+// live socket keeps it current.
+export const charterQuery = (key: CharterKeyType) =>
 	queryOptions({
-		queryKey: ['crew', 'charter', room],
+		queryKey: ['crew', 'charter', key],
 		queryFn: async () =>
-			z
-				.array(CharterEntrySchema)
-				.parse(await adminFetch(`crew/rooms/${room}/charter`)),
+			z.array(CharterEntrySchema).parse(await adminFetch(charterPath(key))),
 		staleTime: Infinity,
 	})
 
@@ -529,13 +535,13 @@ export const useCloseOpenItem = (agent: CrewKey) =>
 		adminFetch(`crew/agents/${agent}/open-items/${id}`, { method: 'DELETE' })
 	)
 
-export function useAddCharter(room: RoomKey) {
+export function useAddCharter(key: CharterKeyType) {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: (input: { kind: CharterEntryType['kind']; text: string }) =>
-			adminFetch(`crew/rooms/${room}/charter`, { method: 'POST', json: input }),
+		mutationFn: (input: { kind?: CharterEntryType['kind']; text: string }) =>
+			adminFetch(charterPath(key), { method: 'POST', json: input }),
 		onSuccess: () =>
-			queryClient.invalidateQueries({ queryKey: charterQuery(room).queryKey }),
+			queryClient.invalidateQueries({ queryKey: charterQuery(key).queryKey }),
 	})
 }
 

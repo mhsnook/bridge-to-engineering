@@ -5,7 +5,11 @@ import { Input } from '@/components/ui/input'
 import { toastError, toastSuccess } from '@/components/ui/sonner'
 import {
 	displayName,
+	projectPlace,
+	PROJECT_RULES_MAX,
+	rulesThatFit,
 	type CharterEntryType,
+	type ProjectType,
 	type RoomKey,
 } from '../../../shared/crew'
 import {
@@ -68,17 +72,74 @@ export function CharterPanel({ room }: { room: RoomKey }) {
 	)
 }
 
+// What holds for one project alone, in its room's details. Only the admin
+// writes these; every agent reads them under the project in its briefing.
+export function ProjectRulesPanel({ project }: { project: ProjectType }) {
+	const place = projectPlace(project.key)
+	const { data: charter } = useSuspenseQuery(charterQuery(place))
+	const add = useAddCharter(place)
+	const rules = charter.filter((entry) => entry.status === 'kept')
+	const left = rules.length - rulesThatFit(rules.map((rule) => rule.text))
+	return (
+		<section
+			className="space-y-3"
+			data-testid="project-rules"
+			data-key={project.key}
+		>
+			<h2 className="text-muted-foreground text-sm font-semibold">
+				{project.name}'s charter: rules for this project · {rules.length}
+			</h2>
+			<p className="text-muted-foreground text-sm">
+				What holds for {project.name} alone, such as a different standard, why,
+				and when to look at it again. Every agent reads these at the start of
+				every run, and they hold over the crew's charter where the two differ.
+			</p>
+			{rules.length > 0 && (
+				<ul className="space-y-2">
+					{rules.map((entry) => (
+						<CharterEntry key={entry.id} entry={entry} />
+					))}
+				</ul>
+			)}
+			{left > 0 && (
+				<p
+					className="text-muted-foreground text-sm"
+					data-testid="project-rules-over"
+				>
+					Agents read the first {PROJECT_RULES_MAX.toLocaleString()} characters,
+					so the last {left === 1 ? 'rule does' : `${left} rules do`} not reach
+					them. Shorten or drop some to make room.
+				</p>
+			)}
+			<AddEntry
+				placeholder="A rule for this project, and why"
+				label="Add a rule for this project"
+				buttons={[
+					{
+						label: 'Add a rule',
+						onAdd: (text) => add.mutateAsync({ text }),
+					},
+				]}
+				busy={add.isPending}
+				testId="project-rules-add"
+			/>
+		</section>
+	)
+}
+
 function CharterEntry({ entry }: { entry: CharterEntryType }) {
 	const edit = useEditCharter()
 	return (
 		<EditableEntry
 			id={entry.id}
 			text={entry.text}
-			label="Charter entry"
+			label={entry.kind === 'rule' ? 'Project rule' : 'Charter entry'}
 			leading={
-				<span className="text-muted-foreground w-16 shrink-0 text-xs capitalize">
-					{entry.kind}
-				</span>
+				entry.kind !== 'rule' && (
+					<span className="text-muted-foreground w-16 shrink-0 text-xs capitalize">
+						{entry.kind}
+					</span>
+				)
 			}
 			busy={edit.isPending}
 			onSave={(text) => edit.mutateAsync({ id: entry.id, text })}

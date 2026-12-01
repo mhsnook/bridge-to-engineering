@@ -23,6 +23,7 @@ import {
 	type CrewKey,
 	type DocumentSummaryType,
 	type OpenItemType,
+	type ProjectType,
 } from '../../../shared/crew'
 import {
 	documentQuery,
@@ -41,7 +42,11 @@ import {
 } from '@/lib/documents'
 import { dayLabel } from '@/lib/format'
 import { CharacterEditor } from './character-editor'
-import { CharterPanel, WeeklySettings } from './charter-panel'
+import {
+	CharterPanel,
+	ProjectRulesPanel,
+	WeeklySettings,
+} from './charter-panel'
 import { CrewCharterSection } from './common-knowledge-panel'
 import { DocumentView } from './document-view'
 import { AgentAvatar, ChangeCard, RoomCard } from './crew-parts'
@@ -64,9 +69,12 @@ const roomTitle = (room: DetailsRoom) =>
 // itself.
 export function DetailsPanel({
 	room,
+	project = null,
 	onClose,
 }: {
 	room: DetailsRoom
+	// The project whose room this is, for a project's room.
+	project?: ProjectType | null
 	onClose: () => void
 }) {
 	const { data: all } = useSuspenseQuery(documentsQuery())
@@ -110,6 +118,21 @@ export function DetailsPanel({
 			title: 'Documents',
 			content: <DocumentList room={room} documents={documents} />,
 		},
+		...(project
+			? [
+					{
+						key: 'project-rules',
+						title: `${project.name}'s charter`,
+						content: (
+							<Suspense
+								fallback={<Loader className="mx-auto my-6 opacity-50" />}
+							>
+								<ProjectRulesPanel project={project} />
+							</Suspense>
+						),
+					},
+				]
+			: []),
 		{
 			key: 'charter',
 			title: 'Charter',

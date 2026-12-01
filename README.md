@@ -56,6 +56,8 @@ A project is an app you build: a name, a key, its repository on GitHub, where it
 
 Every agent reads every project at the start of every run, in the "Projects" section of its `<crew-context>`, after Common Knowledge. The agents' characters say nothing about any one app, so the same crew works on all of them.
 
+Each project also keeps **a charter of its own**: rules that hold for that project alone, in plain language, such as "Sunlo keeps a lower bar for test coverage on admin screens, because only the admin uses them; look at it again in March". The crew's charter holds what is true everywhere. You add, edit and drop a project's rules in its room's details; there is no proposing, since agents have no tool for it. They live in the `charter` table, keyed by the project's place (`project:<key>`), with kind `rule`, and removing a project removes them. Every briefing carries each project's kept rules under that project in the "Projects" section, in the order you wrote them, up to 1,500 characters a project (`PROJECT_RULES_MAX` in `shared/crew.ts`); the details say when a project's rules run past that, and the briefing tells the agent how many it left out.
+
 What reads a project's fields:
 
 - `look_at_screen` takes a path with a project's key and looks at that page where the project runs.
@@ -125,7 +127,7 @@ Every card can also be dismissed, with or without a line of feedback. The agent 
 
 ### Every room's charter
 
-Each room keeps a **charter**: the admin's principles (philosophy, strategy, taste) and lessons (how they decide), which the room's agent proposes with `propose_charter` and which count only once you keep them. It shows in the room's details, and every run of that agent reads its kept entries.
+Each agent's room keeps a **charter**: the admin's principles (philosophy, strategy, taste) and lessons (how they decide), which the room's agent proposes with `propose_charter` and which count only once you keep them. It shows in the room's details, and every run of that agent reads its kept entries.
 
 Earlier, an associate could post an other view beside its principal's message, for you to pick between. Those still show in Riker's and Miles's history, and nothing posts new ones: two agents now answer side by side in a shared room.
 

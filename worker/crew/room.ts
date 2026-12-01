@@ -45,6 +45,7 @@ import {
 	type AdminChangeType,
 	type CharacterType,
 	type CharterEntryType,
+	type CharterKeyType,
 	type CommandType,
 	type CommonKnowledgeType,
 	type ProjectType,
@@ -82,6 +83,7 @@ import {
 	briefingText,
 	threadBriefingText,
 	timelineText,
+	type BriefedProjectType,
 	type UnreadTimeline,
 	triageBriefingText,
 } from './briefing'
@@ -198,7 +200,7 @@ type MessageRow = {
 
 type CharterRow = {
 	id: number
-	room: RoomKey
+	room: CharterKeyType
 	kind: CharterEntryType['kind']
 	text: string
 	why: string | null
@@ -1474,7 +1476,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			agent,
 			adminChanges: this.takeAdminChanges(agent),
 			commonKnowledge: this.commonKnowledge(),
-			projects: this.projects(),
+			projects: this.briefedProjects(),
 			sitrep: this.sitrep(),
 			charter: this.charter(roomOf(agent)),
 			workspace: this.workspace(agent),
@@ -1695,7 +1697,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			agent,
 			adminChanges: this.takeAdminChanges(agent),
 			commonKnowledge: this.commonKnowledge(),
-			projects: this.projects(),
+			projects: this.briefedProjects(),
 			sitrep: this.sitrep(),
 			documents: this.documents(room),
 			github: githubAccess[agent]
@@ -1965,7 +1967,11 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	// An entry the admin writes is kept as it is written.
-	addCharter(room: RoomKey, kind: CharterEntryType['kind'], text: string) {
+	addCharter(
+		room: CharterKeyType,
+		kind: CharterEntryType['kind'],
+		text: string
+	) {
 		const at = now()
 		const { id } = this.sql<IdRow>`
 			insert into charter (room, kind, text, why, status, at, kept_at)
@@ -2082,7 +2088,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// ---- Cards for the admin, the charter, the weekly cycle -----------------
 
-	charter(room: RoomKey): Array<CharterEntryType> {
+	charter(room: CharterKeyType): Array<CharterEntryType> {
 		return this.sql<CharterRow>`
 			select * from charter
 			where room = ${room} and status != 'dropped'
@@ -2979,10 +2985,26 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return true
 	}
 
+	// Each project with the rules the admin keeps for it, for a briefing.
+	private briefedProjects(): Array<BriefedProjectType> {
+		const rules = this.sql<Pick<CharterRow, 'room' | 'text'>>`
+			select room, text from charter
+			where room like 'project:%' and status = 'kept'
+			order by id`
+		return this.projects().map((project) =>
+			Object.assign(project, {
+				rules: rules
+					.filter((row) => row.room === projectPlace(project.key))
+					.map((row) => row.text),
+			})
+		)
+	}
+
 	removeProject(key: string) {
 		const followed = this.githubProject()?.repo
 		const removed =
 			this.sql`delete from project where key = ${key} returning key`.length > 0
+		if (removed) this.sql`delete from charter where room = ${projectPlace(key)}`
 		this.forgetGithubLogUnless(followed)
 		return removed
 	}

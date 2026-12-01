@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
 	displayName,
+	PROJECT_RULES_MAX,
 	type CrewKey,
 	type CrewMessageType,
 	type GithubItemType,
@@ -12,6 +13,7 @@ import {
 	githubLogText,
 	githubText,
 	projectsText,
+	rulesText,
 	sitrepText,
 	threadBriefingText,
 	timelineText,
@@ -423,6 +425,7 @@ describe('projectsText', () => {
 						repo: 'mhsnook/sunlo',
 						url: 'https://sunlo.app',
 						description: 'A language-learning app.',
+						rules: [],
 					},
 					{
 						key: 'bridge',
@@ -430,6 +433,7 @@ describe('projectsText', () => {
 						repo: null,
 						url: null,
 						description: '',
+						rules: [],
 					},
 				],
 			})
@@ -445,6 +449,46 @@ describe('projectsText', () => {
 
 	it('says so when there are none', () => {
 		expect(projectsText([])).toContain('has not added one yet')
+	})
+
+	it("carries each project's rules under that project", () => {
+		const text = projectsText([
+			{
+				key: 'sunlo',
+				name: 'Sunlo',
+				repo: null,
+				url: null,
+				description: 'A language-learning app.',
+				rules: ['Ship behind a flag until March, to test with learners.'],
+			},
+			{
+				key: 'bridge',
+				name: 'Bridge',
+				repo: null,
+				url: null,
+				description: 'This app.',
+				rules: [],
+			},
+		])
+		expect(text).toContain(
+			"Runs at: nowhere yet.\n\nThe admin's rules for this project, which hold over Common Knowledge where they differ:\n- Ship behind a flag until March, to test with learners.\n\n### Bridge"
+		)
+		expect(text.match(/The admin's rules/g)).toHaveLength(1)
+	})
+})
+
+describe('rulesText', () => {
+	it('is empty for a project with no rules', () => {
+		expect(rulesText([])).toBe('')
+	})
+
+	it('stops at PROJECT_RULES_MAX and says how many more there are', () => {
+		const rule = 'x'.repeat(298)
+		const text = rulesText(Array.from({ length: 8 }, () => rule))
+		const lines = text.split('\n').filter((line) => line.startsWith('- '))
+		expect(lines).toHaveLength(4)
+		expect(lines.join('\n').length).toBeLessThanOrEqual(PROJECT_RULES_MAX)
+		expect(text).toContain('(4 more did not fit here.')
 	})
 })
 
