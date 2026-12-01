@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { MessageScroller } from '@/components/ui/message-scroller'
 import {
 	adminAuthor,
+	READY_ROOM,
 	crewKeys,
 	type ProjectType,
 	type SharedPlaceType,
@@ -97,7 +98,7 @@ export function SharedRoom({
 				</MessageScroller>
 				<RoomCompose place={place} myAuthor={myAuthor} />
 			</section>
-			{details.open && (
+			{details.open && (place === READY_ROOM || project) && (
 				<SidePanelSlot>
 					<DetailsPanel room={CREW} project={project} onClose={details.close} />
 				</SidePanelSlot>

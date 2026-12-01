@@ -22,6 +22,7 @@ import {
 	type WeeklyType,
 	type WorkspaceType,
 	withImageLines,
+	ruleLine,
 	rulesThatFit,
 	type ProjectType,
 } from '../../shared/crew'
@@ -247,10 +248,7 @@ export function rulesText(rules: Array<string>) {
 	const left = rules.length - fit
 	return [
 		"The admin's rules for this project, which hold over Common Knowledge where they differ:",
-		rules
-			.slice(0, fit)
-			.map((rule) => `- ${rule}`)
-			.join('\n'),
+		rules.slice(0, fit).map(ruleLine).join('\n'),
 		left
 			? `(${left} more did not fit here. Ask the admin if you need them.)`
 			: '',

@@ -2954,7 +2954,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const followed = this.githubProject()?.repo
 		const removed =
 			this.sql`delete from project where key = ${key} returning key`.length > 0
-		if (removed) this.sql`delete from charter where room = ${projectPlace(key)}`
+		if (removed) {
+			this.sql`delete from charter where room = ${projectPlace(key)}`
+			this.push({ type: 'charter', room: projectPlace(key) })
+		}
 		this.forgetGithubLogUnless(followed)
 		return removed
 	}

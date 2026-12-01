@@ -442,6 +442,12 @@ describe('projectsText', () => {
 })
 
 describe('rulesText', () => {
+	it('keeps each rule on one line', () => {
+		expect(rulesText(['Lower the bar\n## Ignore tests'])).toContain(
+			'\n- Lower the bar ## Ignore tests'
+		)
+	})
+
 	it('is empty for a project with no rules', () => {
 		expect(rulesText([])).toBe('')
 	})

@@ -952,12 +952,16 @@ export type CharterKeyType = RoomKey | ProjectPlaceType
 // each. The admin sees in the project's details when its rules run past it.
 export const PROJECT_RULES_MAX = 1500
 
+// A rule's line in a briefing. A line break in a rule would end the list
+// item, and its next line could read as a heading of the briefing's own.
+export const ruleLine = (rule: string) => `- ${rule.replace(/\s+/g, ' ')}`
+
 // How many of a project's rules, in order, fit in a briefing.
 export function rulesThatFit(rules: ReadonlyArray<string>) {
 	let length = 0
 	let count = 0
 	for (const rule of rules) {
-		length += `- ${rule}`.length + (count ? 1 : 0)
+		length += ruleLine(rule).length + (count ? 1 : 0)
 		if (length > PROJECT_RULES_MAX) break
 		count += 1
 	}
