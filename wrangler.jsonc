@@ -86,15 +86,16 @@
 		"ACCESS_TEAM_DOMAIN": "https://shy-snow-5265.cloudflareaccess.com",
 		"ACCESS_AUD": "40f06cc6fc516c82a1d94fb9821f7afd28ddac2c2d0b2b6f191cc1c39a4dc533",
 		// The Workers AI model every crew agent runs on. Any model that takes
-		// tools works. Each Workers Paid model allows 20 requests a minute per
-		// account, so the seats are spread over more than one.
-		"CREW_MODEL": "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+		// tools works. It reads no images: Flue sends a placeholder in their
+		// place. Each Workers Paid model allows 20 requests a minute per
+		// account, so product-1 has a model of its own.
+		"CREW_MODEL": "@cf/zai-org/glm-5.3",
 		// command-2's model: it takes more steps over more context than the
 		// others.
-		"MODEL_COMMAND_2": "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
-		// product-1's model, which drafts the GitHub issues as well. It reads
-		// no images: Flue sends a placeholder in their place.
-		"MODEL_PRODUCT_1": "@cf/zai-org/glm-5.3",
+		"MODEL_COMMAND_2": "@cf/zai-org/glm-5.3",
+		// product-1's model: the admin's main worker, who drafts the GitHub
+		// issues as well and reads images.
+		"MODEL_PRODUCT_1": "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
 		// product-2's model, through Workers AI with no API key. The id is
 		// pi-ai's, with dashes: Flue knows that one, and with it that the model
 		// takes images. The binding only takes anthropic/claude-opus-5.5, so
@@ -118,9 +119,9 @@
 		"vars": {
 			"ACCESS_TEAM_DOMAIN": "https://shy-snow-5265.cloudflareaccess.com",
 			"ACCESS_AUD": "40f06cc6fc516c82a1d94fb9821f7afd28ddac2c2d0b2b6f191cc1c39a4dc533",
-			"CREW_MODEL": "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
-			"MODEL_COMMAND_2": "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
-			"MODEL_PRODUCT_1": "@cf/zai-org/glm-5.3",
+			"CREW_MODEL": "@cf/zai-org/glm-5.3",
+			"MODEL_COMMAND_2": "@cf/zai-org/glm-5.3",
+			"MODEL_PRODUCT_1": "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
 			"MODEL_PRODUCT_2": "anthropic/claude-opus-5-5",
 			"CLEF_MODEL": "@cf/meta/llama-3.1-8b-instruct-fast",
 			"AI_GATEWAY_ID": "sunlo-admin",
