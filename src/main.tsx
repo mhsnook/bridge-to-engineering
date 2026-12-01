@@ -16,8 +16,16 @@ import { routeTree } from './routeTree.gen'
 
 import './styles.css'
 
+// A reload lets Access sign the admin in again. If the Worker still refuses
+// the fresh session, another reload cannot help, so the error stays on
+// screen instead of reloading for ever.
+const RELOADED_AT = 'signed-out-reload-at'
 const reloadWhenSignedOut = (error: Error) => {
-	if (error instanceof SignedOutError) window.location.reload()
+	if (!(error instanceof SignedOutError)) return
+	const last = Number(sessionStorage.getItem(RELOADED_AT) ?? 0)
+	if (Date.now() - last < 60_000) return
+	sessionStorage.setItem(RELOADED_AT, String(Date.now()))
+	window.location.reload()
 }
 const queryClient = new QueryClient({
 	queryCache: new QueryCache({ onError: reloadWhenSignedOut }),
