@@ -22,6 +22,8 @@ import {
 	type WeeklyType,
 	type WorkspaceType,
 	withImageLines,
+	ruleLine,
+	rulesThatFit,
 	type ProjectType,
 } from '../../shared/crew'
 import { clip } from './steps'
@@ -59,11 +61,6 @@ export function timelineText(messages: Array<CrewMessageType>) {
 			const side = message.thread
 				? ` (a side-thread with ${displayName(message.thread.with)}${message.thread.closedAt ? ', closed' : ''})`
 				: ''
-			const view = message.otherViewOf
-				? message.pick
-					? ` (a second view; ${message.pick.by} went with ${message.pick.chosen === 'other' ? 'this one' : 'the first'})`
-					: ' (a second view, beside the first)'
-				: ''
 			const card = message.card
 				? message.answer
 					? ` [answered: ${message.answer.label}]`
@@ -71,7 +68,7 @@ export function timelineText(messages: Array<CrewMessageType>) {
 						? ` [a flow: ${flowApproval(message.card.sketches ?? [])}]`
 						: ` [waiting for an answer: ${message.card.actions.map((a) => a.label).join(' / ')}]`
 				: ''
-			return `[${stamp(message.at)}] ${message.authorName}${note}${side}${view}${about}: ${withImageLines(message.body, message.images)}${card}`
+			return `[${stamp(message.at)}] ${message.authorName}${note}${side}${about}: ${withImageLines(message.body, message.images)}${card}`
 		})
 		.join('\n')
 }
@@ -83,12 +80,15 @@ export type UnreadTimeline = {
 	messages: Array<CrewMessageType>
 }
 
+// A project, with the text of each rule the admin keeps for it.
+export type BriefedProjectType = ProjectType & { rules: Array<string> }
+
 export type BriefingInput = {
 	now: string
 	agent: CrewKey
 	adminChanges: Array<AdminChangeType>
 	commonKnowledge: Array<CommonKnowledgeType>
-	projects: Array<ProjectType>
+	projects: Array<BriefedProjectType>
 	sitrep: Sitrep | null
 	// The agent's own room's documents, without their text.
 	documents: Array<DocumentSummaryType>
@@ -220,8 +220,9 @@ function unreadText(name: string, timeline: UnreadTimeline) {
 	].join('\n\n')
 }
 
-// The admin writes each project, so its text is theirs, not outside data.
-export function projectsText(projects: Array<ProjectType>) {
+// The admin writes each project and its rules, so their text is theirs, not
+// outside data.
+export function projectsText(projects: Array<BriefedProjectType>) {
 	return [
 		'## Projects: the apps the admin builds',
 		projects
@@ -230,12 +231,30 @@ export function projectsText(projects: Array<ProjectType>) {
 					`### ${project.name} (\`${project.key}\`)`,
 					project.description,
 					`Repository: ${project.repo ?? 'none yet'}. Runs at: ${project.url ?? 'nowhere yet'}.`,
+					rulesText(project.rules),
 				]
 					.filter(Boolean)
 					.join('\n\n')
 			)
 			.join('\n\n') || '(The admin has not added one yet.)',
 	].join('\n\n')
+}
+
+// A project's rules, in the order the admin wrote them, as many as fit in
+// PROJECT_RULES_MAX characters.
+export function rulesText(rules: Array<string>) {
+	if (!rules.length) return ''
+	const fit = rulesThatFit(rules)
+	const left = rules.length - fit
+	return [
+		"The admin's rules for this project, which hold over Common Knowledge where they differ:",
+		rules.slice(0, fit).map(ruleLine).join('\n'),
+		left
+			? `(${left} more did not fit here. Ask the admin if you need them.)`
+			: '',
+	]
+		.filter(Boolean)
+		.join('\n')
 }
 
 export function sitrepText(sitrep: Sitrep | null) {

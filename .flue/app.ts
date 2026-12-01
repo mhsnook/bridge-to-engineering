@@ -8,7 +8,6 @@ import {
 	CharterEntrySchema,
 	crewKeys,
 	GithubDraftSchema,
-	PickChoiceSchema,
 	StepActionSchema,
 	isCrewKey,
 	isRoomKey,
@@ -20,6 +19,7 @@ import {
 	READY_ROOM,
 	SharedPlaceSchema,
 	ProjectSchema,
+	projectPlace,
 	RoutingSchema,
 } from '../shared/crew'
 import { restoreSummary } from '../worker/crew/documents'
@@ -117,6 +117,31 @@ api.put('/projects/:key', json(ProjectSchema, 'Send a project'), async (c) => {
 		? c.json({ ok: true })
 		: c.json({ error: 'No such project' }, 404)
 })
+
+// Rules count only for a project the room has.
+const projectParam = validator('param', async (value, c) => {
+	const projects = await (await roomFor()).projects()
+	return projects.some((project) => project.key === value.key)
+		? { place: projectPlace(value.key) }
+		: c.json({ error: 'No such project' }, 404)
+})
+
+api.get('/projects/:key/charter', projectParam, async (c) =>
+	c.json(await (await roomFor()).charter(c.req.valid('param').place))
+)
+
+// A rule the admin writes is kept at once.
+api.post(
+	'/projects/:key/charter',
+	projectParam,
+	json(z.object({ text: z.string().trim().min(1).max(300) }), 'Send { text }'),
+	async (c) => {
+		const id = await (
+			await roomFor()
+		).addCharter(c.req.valid('param').place, 'rule', c.req.valid('json').text)
+		return c.json({ id })
+	}
+)
 
 api.delete('/projects/:key', async (c) => {
 	const removed = await (await roomFor()).removeProject(c.req.param('key'))
@@ -525,7 +550,7 @@ api.post(
 	roomParam,
 	json(
 		z.object({
-			kind: CharterEntrySchema.shape.kind,
+			kind: CharterEntrySchema.shape.kind.exclude(['rule']),
 			text: z.string().trim().min(1).max(300),
 		}),
 		'Send { kind, text }'
@@ -536,29 +561,6 @@ api.post(
 			await roomFor()
 		).addCharter(c.req.valid('param').room, kind, text)
 		return c.json({ id })
-	}
-)
-
-api.post(
-	'/crew/messages/:id/pick',
-	json(z.object({ chosen: PickChoiceSchema }), 'Send { chosen }'),
-	async (c) => {
-		const result = await (
-			await roomFor()
-		).recordPick({
-			messageId: c.req.param('id'),
-			chosen: c.req.valid('json').chosen,
-			name: c.get('admin').name,
-		})
-		if (!result.ok) return c.json({ error: result.error }, result.status)
-		await Promise.all(
-			result.reports.map((report) =>
-				deliver(report.agent, 'crew.answer', report.body).catch(
-					logFailedDelivery
-				)
-			)
-		)
-		return c.json({ ok: true })
 	}
 )
 

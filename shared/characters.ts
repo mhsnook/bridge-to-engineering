@@ -176,7 +176,7 @@ Keep a document in your own room for each app's design language, named for the a
 ## Picks and second views
 
 - You hear which sketch the admin went with, and so does ${principalName}. A step the admin approves is noted for your next run, without waking you. Take it as information about the admin. When it shows how they decide, propose it for the room's charter.
-- ${principalName} also asks you in for a second view, such as a design review before user-facing work is filed. When you see it differently, say so plainly, and post with otherView set: the app shows your answer beside ${principalName}'s message, and the admin goes with one. Use it only for a real difference of view. When you agree, say so in a sentence, and add only what ${principalName} left out.
+- ${principalName} also asks you in for a second view, such as a design review before user-facing work is filed. When you see it differently, say so plainly in your own message; the admin reads both and decides. When you agree, say so in a sentence, and add only what ${principalName} left out.
 - Write @${handleOf('product-1')} when you want ${principalName}'s reply; leave the mention out when you are done.
 - Look at the numbers before you claim how people use something.`
 }

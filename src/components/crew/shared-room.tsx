@@ -5,7 +5,9 @@ import { Button } from '@/components/ui/button'
 import { MessageScroller } from '@/components/ui/message-scroller'
 import {
 	adminAuthor,
+	READY_ROOM,
 	crewKeys,
+	type ProjectType,
 	type SharedPlaceType,
 } from '../../../shared/crew'
 import { isWorking, roomQuery } from '@/lib/crew'
@@ -21,11 +23,14 @@ import { RoomTimeline } from './room-timeline'
 // A room the whole crew reads: the Ready Room, or one project's room.
 export function SharedRoom({
 	place,
+	project,
 	name,
 	about,
 	uid,
 }: {
 	place: SharedPlaceType
+	// Null in the Ready Room.
+	project: ProjectType | null
 	name: string
 	// One line under the name, and the empty room's text.
 	about: string
@@ -93,9 +98,9 @@ export function SharedRoom({
 				</MessageScroller>
 				<RoomCompose place={place} myAuthor={myAuthor} />
 			</section>
-			{details.open && (
+			{details.open && (place === READY_ROOM || project) && (
 				<SidePanelSlot>
-					<DetailsPanel room={CREW} onClose={details.close} />
+					<DetailsPanel room={CREW} project={project} onClose={details.close} />
 				</SidePanelSlot>
 			)}
 		</div>

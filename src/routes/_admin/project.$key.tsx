@@ -31,6 +31,7 @@ function ProjectRoomPage() {
 		<SharedRoom
 			key={key}
 			place={projectPlace(key)}
+			project={project ?? null}
 			name={project?.name ?? key}
 			about={`Everything about ${project?.name ?? key}.`}
 			uid={me.uid}

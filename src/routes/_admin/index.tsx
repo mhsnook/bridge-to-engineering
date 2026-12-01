@@ -20,6 +20,7 @@ function ReadyRoomPage() {
 	return (
 		<SharedRoom
 			place={READY_ROOM}
+			project={null}
 			name="Ready Room"
 			about="Everything at once: what to work on, across every project."
 			uid={me.uid}

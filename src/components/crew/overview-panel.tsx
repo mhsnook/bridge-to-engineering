@@ -15,7 +15,7 @@ import { formatChange, formatCount } from '@/lib/format'
 import { DailyBarChart } from '@/components/daily-bar-chart'
 import { displayName } from '../../../shared/crew'
 
-// Sunlo's numbers, in every shared room's details: the app's activity over the
+// Sunlo's numbers, in Sunlo's room's details: the app's activity over the
 // chosen range, read by SQL in the Worker. The only details section built in
 // code rather than written by an agent.
 export function OverviewSection() {

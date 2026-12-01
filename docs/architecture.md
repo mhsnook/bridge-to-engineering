@@ -6,7 +6,7 @@ This is the model behind the admin crew: what a room, an agent and a run are, wh
 
 - **A shared room is one the whole crew reads**: the Ready Room (`ready`), which is about every project at once, and one room per project (`project:<key>`). CLEF routes what the admin writes there.
 - **Each agent has a room of its own**, whose key is the agent's (`room:<key>`): where the admin talks with it alone, and where its cards, documents and charter live. Writing there wakes that agent and nobody else.
-- **A project is an app the admin builds**, a row of the room's `project` table, with a shared room of its own. The same crew works on every project, and each agent's character says nothing about any one app.
+- **A project is an app the admin builds**, a row of the room's `project` table, with a shared room of its own. The same crew works on every project, and each agent's character says nothing about any one app. What holds for one project alone is that project's charter, which the admin writes; what holds everywhere is the crew's charter.
 - **An agent's key is opaque** (`product-1`, `product-2`). It names the agent's Durable Object class and its rows, so it never changes. The keys come from the two rooms the crew once shared, each with a principal and an associate; nothing reads a room or a rank from a key now. The roster, with each agent's display name, rank and status, is `crew` in `shared/crew.ts`.
 - **The code names agents only by key.** A display name such as "Miles" is text that the app and the prompts read, so it can change without a migration. An agent answers to its name as a handle (`@miles`) and to its key (`@product-1`).
 - **Two agents answer side by side in a shared room.** When the admin wants a second view, CLEF or an @mention wakes both, and each posts its own answer.
@@ -14,7 +14,7 @@ This is the model behind the admin crew: what a room, an agent and a run are, wh
 ## Where things are stored
 
 - **One `CrewRoom` Durable Object holds every room** (`worker/crew/room.ts`, one instance named `crew`). Rooms have no Durable Object of their own: a room is rows with `place = 'ready'` or `place = 'project:<key>'` (a shared room), or `place = 'room:<room>'` (a subject's room).
-- **What belongs to a room:** messages, cards, documents, the charter, sketches, paintings and SVGs.
+- **What belongs to a room:** messages, cards, documents, the charter, sketches, paintings and SVGs. The `charter` table is keyed by `room`: an agent's key for its room's charter, or a project's place (`project:<key>`) for that project's rules, so the two can never collide.
 - **The crew's triage of user feedback** is the room's too (`feedback_triage`), keyed by the id of the `public.feedback` row it is about, since `admin_reader` cannot write to Postgres. A triage run has a conversation of its own (`triage:<time>`), and no tool in it reaches a room.
 - **What belongs to an agent:** to-dos, memory, open items, and the character the admin edits. An agent's workspace survives a change of display name, and of model.
 - **Each agent is a Flue agent and its own Durable Object class** (`FlueProduct1Agent`), named after its identity, the `agentName` static. Flue keys an agent's conversations by that identity.
@@ -25,7 +25,7 @@ This is the model behind the admin crew: what a room, an agent and a run are, wh
 ## How a run starts
 
 - **Routing.** In a shared room, CLEF (`worker/crew/clef.ts`) decides who a message wakes. In an agent's own room, that agent answers.
-- **The briefing.** Every run starts with a `<crew-context>` that `worker/crew/briefing.ts` writes: the agent's character, Common Knowledge, the projects, the Situation Report, the room's charter, the list of the room's documents (names, link ids and revisions, not their text), the cards in the room, the agent's workspace, what the admin changed for it, and what is new in a shared room and in its room. The Command room's members also get the weekly cycle. What every run reads must stay small: the Situation Report holds at most 4,000 characters for this reason.
+- **The briefing.** Every run starts with a `<crew-context>` that `worker/crew/briefing.ts` writes: the agent's character, Common Knowledge, the projects with each one's kept rules, the Situation Report, the room's charter, the list of the room's documents (names, link ids and revisions, not their text), the cards in the room, the agent's workspace, what the admin changed for it, and what is new in a shared room and in its room. The Command room's members also get the weekly cycle. What every run reads must stay small: the Situation Report holds at most 4,000 characters, and each project's rules at most 1,500 (`PROJECT_RULES_MAX`), for this reason.
 - **The receipt.** What a run changed in its workspace or on GitHub is posted as a receipt that the room builds from its own log (`edit_log`), not from the agent's account of it. A run's steps are keyed by Flue submission (`worker/crew/run-log.ts`), because a seat can run in its main conversation and in a side-thread at once.
 
 ## Documents and GitHub
@@ -41,7 +41,7 @@ This is the model behind the admin crew: what a room, an agent and a run are, wh
 The admin prefers to trust the agents over rules in code, and less structure where the agents do not need it. A rule that refuses an agent's choice needs a reason from this list. What stays in code:
 
 - Cost and loop guards: the wake limit (`AGENT_WAKES_PER_HOUR`), retries, and hourly limits on sketches, paintings and SVGs.
-- What only the admin owns: keeping a charter entry, Common Knowledge, and filing to GitHub for the first time.
+- What only the admin owns: keeping a charter entry, Common Knowledge, a project's rules, and filing to GitHub for the first time.
 - Output checks: a component block that does not parse is refused, and so is an SVG that could run script.
 - Keeping text that strangers write away from any run that can act: `admin_reader`, and so `run_sql`, cannot read a feedback message, and only a triage run with no tool that reaches a room or GitHub is given one (README, "Feedback").
 - Keeping personal data out of the public GitHub repository: every GitHub write is refused if it holds an email address, a user's id or a username.

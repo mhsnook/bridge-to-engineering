@@ -45,6 +45,7 @@ import {
 	type AdminChangeType,
 	type CharacterType,
 	type CharterEntryType,
+	type CharterKeyType,
 	type CommandType,
 	type CommonKnowledgeType,
 	type ProjectType,
@@ -82,6 +83,7 @@ import {
 	briefingText,
 	threadBriefingText,
 	timelineText,
+	type BriefedProjectType,
 	type UnreadTimeline,
 	triageBriefingText,
 } from './briefing'
@@ -98,12 +100,7 @@ import {
 	githubFor,
 	personalDataRefusal,
 } from './github'
-import {
-	optionLabel,
-	paintingPickReports,
-	pickReports,
-	sketchPickReports,
-} from './picks'
+import { optionLabel, paintingPickReports, sketchPickReports } from './picks'
 import {
 	daysBefore,
 	githubDeploys,
@@ -172,6 +169,9 @@ export type Wake = {
 	alsoTo?: Array<CrewKey>
 }
 
+// The message table also has other_view_of and pick, from a removed
+// feature. Nothing reads or writes them; dropping a column is not worth a
+// migration.
 type MessageRow = {
 	id: string
 	at: string
@@ -185,8 +185,6 @@ type MessageRow = {
 	parent: string | null
 	corrected: string | null
 	receipt: number
-	other_view_of: string | null
-	pick: string | null
 	thread_with: string | null
 	thread_closed_at: string | null
 	thread_run_at: string | null
@@ -198,7 +196,7 @@ type MessageRow = {
 
 type CharterRow = {
 	id: number
-	room: RoomKey
+	room: CharterKeyType
 	kind: CharterEntryType['kind']
 	text: string
 	why: string | null
@@ -311,8 +309,6 @@ const toMessage = (row: MessageRow): CrewMessageType => ({
 	place: row.place,
 	corrected: row.corrected ? (JSON.parse(row.corrected) as RoutingType) : null,
 	receipt: row.receipt === 1,
-	otherViewOf: row.other_view_of,
-	pick: row.pick ? (JSON.parse(row.pick) as CrewMessageType['pick']) : null,
 	parent: row.parent,
 	thread:
 		row.thread_with && isCrewKey(row.thread_with)
@@ -1284,50 +1280,6 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return { message, wake }
 	}
 
-	// The admin went with one of two views: the principal's message, or the
-	// associate's other view of it. Both agents hear which.
-	recordPick(input: {
-		messageId: string
-		chosen: 'original' | 'other'
-		name: string
-	}):
-		| { ok: true; reports: Array<{ agent: CrewKey; body: string }> }
-		| { ok: false; status: 404 | 409; error: string } {
-		const other = this.messageById(input.messageId)
-		const original = other?.otherViewOf
-			? this.messageById(other.otherViewOf)
-			: null
-		if (
-			!other ||
-			!original ||
-			!isCrewKey(other.author) ||
-			!isCrewKey(original.author)
-		) {
-			return { ok: false, status: 404, error: 'No pair of views with that id' }
-		}
-		if (other.pick) {
-			return {
-				ok: false,
-				status: 409,
-				error: `${other.pick.by} already went with one`,
-			}
-		}
-		const pick = { chosen: input.chosen, by: input.name, at: now() }
-		this.sql`
-			update message set pick = ${JSON.stringify(pick)}
-			where id = ${other.id}`
-		this.push({ type: 'message', message: { ...other, pick } })
-		return {
-			ok: true,
-			reports: pickReports({
-				original: { agent: original.author, body: original.body },
-				other: { agent: other.author, body: other.body },
-				chosen: input.chosen,
-				by: input.name,
-			}),
-		}
-	}
-
 	// ---- Side-threads ------------------------------------------------------
 
 	// An agent asking another for a small favour, in a side-thread off a note
@@ -1474,7 +1426,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			agent,
 			adminChanges: this.takeAdminChanges(agent),
 			commonKnowledge: this.commonKnowledge(),
-			projects: this.projects(),
+			projects: this.briefedProjects(),
 			sitrep: this.sitrep(),
 			charter: this.charter(roomOf(agent)),
 			workspace: this.workspace(agent),
@@ -1695,7 +1647,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			agent,
 			adminChanges: this.takeAdminChanges(agent),
 			commonKnowledge: this.commonKnowledge(),
-			projects: this.projects(),
+			projects: this.briefedProjects(),
 			sitrep: this.sitrep(),
 			documents: this.documents(room),
 			github: githubAccess[agent]
@@ -1965,7 +1917,11 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	// An entry the admin writes is kept as it is written.
-	addCharter(room: RoomKey, kind: CharterEntryType['kind'], text: string) {
+	addCharter(
+		room: CharterKeyType,
+		kind: CharterEntryType['kind'],
+		text: string
+	) {
 		const at = now()
 		const { id } = this.sql<IdRow>`
 			insert into charter (room, kind, text, why, status, at, kept_at)
@@ -2082,7 +2038,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// ---- Cards for the admin, the charter, the weekly cycle -----------------
 
-	charter(room: RoomKey): Array<CharterEntryType> {
+	charter(room: CharterKeyType): Array<CharterEntryType> {
 		return this.sql<CharterRow>`
 			select * from charter
 			where room = ${room} and status != 'dropped'
@@ -2979,10 +2935,29 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return true
 	}
 
+	// Each project with the rules the admin keeps for it, for a briefing.
+	private briefedProjects(): Array<BriefedProjectType> {
+		const rules = this.sql<Pick<CharterRow, 'room' | 'text'>>`
+			select room, text from charter
+			where room like 'project:%' and status = 'kept'
+			order by id`
+		return this.projects().map((project) =>
+			Object.assign(project, {
+				rules: rules
+					.filter((row) => row.room === projectPlace(project.key))
+					.map((row) => row.text),
+			})
+		)
+	}
+
 	removeProject(key: string) {
 		const followed = this.githubProject()?.repo
 		const removed =
 			this.sql`delete from project where key = ${key} returning key`.length > 0
+		if (removed) {
+			this.sql`delete from charter where room = ${projectPlace(key)}`
+			this.push({ type: 'charter', room: projectPlace(key) })
+		}
 		this.forgetGithubLogUnless(followed)
 		return removed
 	}
@@ -3349,7 +3324,6 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		card: CrewMessageType['card']
 		place: MessagePlaceType
 		receipt?: boolean
-		otherViewOf?: string | null
 		parent?: string | null
 		threadWith?: CrewKey
 		github?: GithubEventType
@@ -3367,8 +3341,6 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			parent: input.parent ?? null,
 			corrected: null,
 			receipt: input.receipt ? 1 : 0,
-			other_view_of: input.otherViewOf ?? null,
-			pick: null,
 			thread_with: input.threadWith ?? null,
 			thread_closed_at: null,
 			thread_run_at: null,
@@ -3376,8 +3348,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			github: input.github ? JSON.stringify(input.github) : null,
 		}
 		this.sql`
-			insert into message (id, at, author, author_name, body, routing, card, answer, place, parent, receipt, other_view_of, thread_with, images, github)
-			values (${row.id}, ${row.at}, ${row.author}, ${row.author_name}, ${row.body}, ${row.routing}, ${row.card}, ${row.answer}, ${row.place}, ${row.parent}, ${row.receipt}, ${row.other_view_of}, ${row.thread_with}, ${row.images}, ${row.github})`
+			insert into message (id, at, author, author_name, body, routing, card, answer, place, parent, receipt, thread_with, images, github)
+			values (${row.id}, ${row.at}, ${row.author}, ${row.author_name}, ${row.body}, ${row.routing}, ${row.card}, ${row.answer}, ${row.place}, ${row.parent}, ${row.receipt}, ${row.thread_with}, ${row.images}, ${row.github})`
 		const message = toMessage(row)
 		const threadIn = row.parent ? this.messageById(row.parent)?.place : null
 		this.push(

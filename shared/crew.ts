@@ -149,6 +149,11 @@ export const ProjectSchema = z.object({
 })
 export type ProjectType = z.infer<typeof ProjectSchema>
 
+// The project whose database the one Hyperdrive binding reads: the Activity
+// page, run_sql and the activity charts in its room's details. The room
+// seeds it under this key.
+export const SUNLO = 'sunlo'
+
 export const crewList = crewKeys.map((key) => crew[key])
 
 export const displayName = (agent: CrewKey) => {
@@ -170,7 +175,8 @@ export const SharedPlaceSchema = z.union([
 	z.templateLiteral(['project:', z.string().regex(/^[a-z0-9][a-z0-9-]*$/)]),
 ])
 export type SharedPlaceType = z.infer<typeof SharedPlaceSchema>
-export const projectPlace = (key: string): SharedPlaceType => `project:${key}`
+export type ProjectPlaceType = Exclude<SharedPlaceType, typeof READY_ROOM>
+export const projectPlace = (key: string): ProjectPlaceType => `project:${key}`
 export const projectOfPlace = (place: string) =>
 	place.startsWith('project:') ? place.slice('project:'.length) : null
 export const isSharedPlace = (place: string): place is SharedPlaceType =>
@@ -750,11 +756,6 @@ export const withImageLines = (
 	images: ReadonlyArray<MessageImageType>
 ) => [body, ...images.map(imageLine)].filter(Boolean).join('\n')
 
-// Which of two views the admin went with: the principal's message, or the
-// associate's other view of it.
-export const PickChoiceSchema = z.enum(['original', 'other'])
-export type PickChoice = z.infer<typeof PickChoiceSchema>
-
 export const CrewMessageSchema = z.object({
 	id: z.string(),
 	at: z.string(),
@@ -784,23 +785,12 @@ export const CrewMessageSchema = z.object({
 	corrected: RoutingSchema.nullable(),
 	// The room's list of the edits an agent's run made, not the agent speaking.
 	receipt: z.boolean(),
-	// An associate's answer that differs from the principal's, which the app
-	// shows beside it: the id of the principal's message.
-	otherViewOf: z.string().nullable(),
 	// A reply in a side-thread: the id of the thread's first message.
 	parent: z.string().nullable(),
 	// On a side-thread's first message: who was asked, and when the thread
 	// closed (null while open).
 	thread: z
 		.object({ with: z.enum(crewKeys), closedAt: z.string().nullable() })
-		.nullable(),
-	// On an other view: which of the two views the admin went with.
-	pick: z
-		.object({
-			chosen: PickChoiceSchema,
-			by: z.string(),
-			at: z.string(),
-		})
 		.nullable(),
 	// Set on the room's line for a GitHub event, whose author is GITHUB_AUTHOR.
 	github: GithubEventSchema.nullable(),
@@ -939,11 +929,13 @@ export const OpenItemSchema = z.object({
 export type OpenItemType = z.infer<typeof OpenItemSchema>
 
 // What a room knows about the admin: principles (philosophy, strategy,
-// taste) and lessons (how they decide). Each room keeps its own. An entry
-// counts only once the admin keeps it; until then it is a card in the room.
+// taste) and lessons (how they decide). Each agent's room keeps its own. An
+// entry counts only once the admin keeps it; until then it is a card in the
+// room. A project's room keeps rules instead: what holds for that project
+// alone, which only the admin writes.
 export const CharterEntrySchema = z.object({
 	id: z.number(),
-	kind: z.enum(['principle', 'lesson']),
+	kind: z.enum(['principle', 'lesson', 'rule']),
 	text: z.string(),
 	why: z.string().nullable(),
 	status: z.enum(['proposed', 'kept', 'dropped']),
@@ -951,6 +943,30 @@ export const CharterEntrySchema = z.object({
 	keptAt: z.string().nullable(),
 })
 export type CharterEntryType = z.infer<typeof CharterEntrySchema>
+
+// Whose charter: an agent's room, by the agent's key, or a project's room,
+// by its place, which no agent's key can be.
+export type CharterKeyType = RoomKey | ProjectPlaceType
+
+// The most of one project's rules that every briefing carries, a line
+// each. The admin sees in the project's details when its rules run past it.
+export const PROJECT_RULES_MAX = 1500
+
+// A rule's line in a briefing. A line break in a rule would end the list
+// item, and its next line could read as a heading of the briefing's own.
+export const ruleLine = (rule: string) => `- ${rule.replace(/\s+/g, ' ')}`
+
+// How many of a project's rules, in order, fit in a briefing.
+export function rulesThatFit(rules: ReadonlyArray<string>) {
+	let length = 0
+	let count = 0
+	for (const rule of rules) {
+		length += ruleLine(rule).length + (count ? 1 : 0)
+		if (length > PROJECT_RULES_MAX) break
+		count += 1
+	}
+	return count
+}
 
 // One subject's room: its latest messages, and when this admin last opened it.
 export const RoomThreadSchema = z.object({
@@ -1051,7 +1067,7 @@ export type RoomEvent =
 	| { type: 'workspace'; agent: CrewKey }
 	// The weekly meeting changed.
 	| { type: 'command' }
-	| { type: 'charter'; room: RoomKey }
+	| { type: 'charter'; room: CharterKeyType }
 	| { type: 'common-knowledge' }
 	| { type: 'document'; id: number }
 	| { type: 'painter-styles' }

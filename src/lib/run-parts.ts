@@ -31,8 +31,8 @@ function push(map: Map<string, Array<RunType>>, id: string, part: RunType) {
 	map.set(id, [...(map.get(id) ?? []), part])
 }
 
-// The run's messages among `messages`, oldest first. Receipts and second
-// views stay out, so they never cut a run.
+// The run's messages among `messages`, oldest first. Receipts stay out, so
+// they never cut a run.
 function postsOf(run: RunType, messages: Array<CrewMessageType>) {
 	const start = time(run.startedAt)
 	const end = run.endedAt ? time(run.endedAt) : Infinity
@@ -40,7 +40,6 @@ function postsOf(run: RunType, messages: Array<CrewMessageType>) {
 		.filter(
 			(message) =>
 				speakerOf(message) === run.agent &&
-				!message.otherViewOf &&
 				time(message.at) >= start &&
 				time(message.at) <= end
 		)
