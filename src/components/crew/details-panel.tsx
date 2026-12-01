@@ -61,7 +61,7 @@ const roomTitle = (room: DetailsRoom) =>
 
 // Beside a timeline, the same sections for every room: its documents, with
 // the Situation Report pinned first since every agent reads it; its charter
-// (the crew's, in the Common Room); its members, each with to-dos, what is
+// (the crew's, in a shared room); its members, each with to-dos, what is
 // open with the admin, and memory; then the room's own settings. On a phone
 // the sections fold, with the documents open. A document opens in the panel
 // itself.

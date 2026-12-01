@@ -1,7 +1,10 @@
 import { Agent } from 'agents'
 import {
 	adminAuthor,
-	COMMON_ROOM,
+	isSharedPlace,
+	projectPlace,
+	READY_ROOM,
+	type SharedPlaceType,
 	crew,
 	crewKeys,
 	displayName,
@@ -154,7 +157,7 @@ import { withSql } from '../db'
 export const ROOM = 'crew'
 
 // Every agent's one Flue conversation: its running memory, which covers the
-// Common Room and its own room, so it never runs twice at once.
+// shared rooms and its own room, so it never runs twice at once.
 export const CONVERSATION = 'memory'
 
 export type Wake = {
@@ -354,7 +357,7 @@ const GITHUB_CHECKED_AT = 'github-checked-at'
 const GITHUB_OPEN_PAGES = 10
 const GITHUB_RECENT_PAGES = 3
 
-// One instance, named ROOM, holds the Common Room and each subject's room,
+// One instance, named ROOM, holds the shared rooms and each subject's room,
 // each agent's workspace (to-dos, memory, open items), the charter, CLEF's
 // decision log, and the admin's WebSockets. It is an Agents SDK Agent with
 // no model: browsers connect with useAgent, and its state (each agent's
@@ -393,7 +396,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				routing text,
 				card text,
 				answer text,
-				-- "room" for the Common Room, "room:<room key>" for a subject's room,
+				-- "ready" or "project:<key>" for a shared room, "room:<room key>" for
+				-- a subject's room,
 				-- "thread:<first message id>" for a side-thread reply.
 				place text not null,
 				-- On a side-thread reply, the thread's first message.
@@ -703,6 +707,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			() => this.addRunErrors(),
 			() => this.addGithubLines(),
 			() => this.seedSunloProject(),
+			() => this.moveCommonRoomToSunlo(),
 		]
 		if (version < migrations.length) {
 			for (const migrate of migrations.slice(version)) migrate()
@@ -718,6 +723,12 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		this.sql`
 			insert or ignore into project (key, name, repo, url, description, created_at)
 			values ('sunlo', 'Sunlo', 'mhsnook/sunlo', 'https://sunlo.app', ${SUNLO_DESCRIPTION}, ${now()})`
+	}
+
+	// There was one shared room, the Common Room, at the place "room". What
+	// was said there was about Sunlo, so it becomes Sunlo's room.
+	private moveCommonRoomToSunlo() {
+		this.renamePlace('room', projectPlace('sunlo'))
 	}
 
 	// State saved before the open-card counts existed lacks them, and state
@@ -773,7 +784,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const dmAuthors = this.sql<{ author: string }>`
 			select distinct author from message where place = 'dm'`
 		for (const { author } of dmAuthors) {
-			const place = isCrewKey(author) ? placeOf(roomOf(author)) : COMMON_ROOM
+			const place = isCrewKey(author) ? placeOf(roomOf(author)) : 'room'
 			this.sql`
 				update message set place = ${place}
 				where place = 'dm' and author = ${author}`
@@ -956,15 +967,30 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// ---- The timelines ------------------------------------------------------
 
-	// The Common Room, with the room's synced state.
+	// A shared room, with the room's synced state.
 	// `origin` is the one the admin opened the app on (setPublicOrigin).
-	snapshot(uid: string, origin: string): RoomSnapshotType {
+	snapshot(
+		uid: string,
+		origin: string,
+		place: SharedPlaceType
+	): RoomSnapshotType {
 		this.setPublicOrigin(origin)
 		return {
 			...this.state,
-			messages: this.latestRows(COMMON_ROOM, SNAPSHOT_MESSAGES).map(toMessage),
-			seenAt: this.seenAt(uid, COMMON_ROOM),
+			messages: this.latestRows(place, SNAPSHOT_MESSAGES).map(toMessage),
+			seenAt: this.seenAt(uid, place),
 		}
+	}
+
+	// The shared rooms there are now, with the name agents read for each.
+	sharedRooms(): Array<{ place: SharedPlaceType; name: string }> {
+		return [
+			{ place: READY_ROOM, name: 'The Ready Room' },
+			...this.projects().map((project) => ({
+				place: projectPlace(project.key),
+				name: `The ${project.name} room`,
+			})),
+		]
 	}
 
 	thread(uid: string, room: RoomKey): RoomThreadType {
@@ -1042,8 +1068,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		}
 	}
 
-	// The admin writing in the Common Room.
+	// The admin writing in a shared room.
 	async postFromAdmin(input: {
+		place: SharedPlaceType
 		uid: string
 		name: string
 		body: string
@@ -1059,7 +1086,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			fixed ?? (input.routing ? sanitize(input.routing) : predicted)
 		const author = adminAuthor(input.uid)
 		const stacked = routing.agents.length
-			? this.stackedBodies(author, COMMON_ROOM)
+			? this.stackedBodies(author, input.place)
 			: []
 		const message = this.insert({
 			author,
@@ -1068,7 +1095,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			images: input.images,
 			routing,
 			card: null,
-			place: COMMON_ROOM,
+			place: input.place,
 		})
 		this.sql`insert into clef_decision (message_id, text, predicted, final, at)
 			values (${message.id}, ${text}, ${labelOf(predicted)}, ${labelOf(routing)}, ${message.at})`
@@ -1076,15 +1103,15 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const wake = wakesFor(routing, routing.agents, {
 			body,
 			messageId: message.id,
-			place: COMMON_ROOM,
+			place: input.place,
 		})
 		return { message, wake }
 	}
 
 	// The admin writing in a subject's room. It goes to the principal unless
 	// it names the room's associate; a crew member from another room is not
-	// woken here, so the principal hears it and takes it to the Common Room.
-	// A trailing "..." waits for the next message, as in the Common Room.
+	// woken here, so the principal hears it and takes it to the Ready Room.
+	// A trailing "..." waits for the next message, as in the Ready Room.
 	postToRoom(input: {
 		uid: string
 		name: string
@@ -1122,7 +1149,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return { message, wake }
 	}
 
-	// The admin says, after sending, where a Common Room message should have
+	// The admin says, after sending, where a shared room's message should have
 	// gone. The correction becomes a CLEF label, and agents it names that the
 	// message and earlier corrections did not wake are woken now.
 	correct(input: {
@@ -1134,13 +1161,12 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		| { ok: false; status: 404; error: string } {
 		const row = this.sql<MessageRow>`
 			select * from message
-			where id = ${input.messageId} and author = ${adminAuthor(input.uid)}
-				and place = ${COMMON_ROOM}`[0]
-		if (!row?.routing) {
+			where id = ${input.messageId} and author = ${adminAuthor(input.uid)}`[0]
+		if (!row?.routing || !isSharedPlace(row.place)) {
 			return {
 				ok: false,
 				status: 404,
-				error: 'You sent no Common Room message with that id',
+				error: 'You sent no message with that id in a shared room',
 			}
 		}
 		const original = toMessage(row)
@@ -1163,15 +1189,15 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			{
 				body: withImageLines(original.body, original.images),
 				messageId: row.id,
-				place: COMMON_ROOM,
+				place: row.place,
 			}
 		)
 		return { ok: true, message, wake }
 	}
 
-	// An agent posts in the Common Room or in its own room. Its @mentions wake
+	// An agent posts in the Ready Room or in its own room. Its @mentions wake
 	// agents there: in a subject's room only that room's members answer, and
-	// the principal carries anything for another room to the Common Room.
+	// the principal carries anything for another room to the Ready Room.
 	postFromAgent(input: {
 		agent: CrewKey
 		body: string
@@ -1288,7 +1314,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			return {
 				ok: false,
 				error:
-					'The crew has woken each other too often this hour. Ask in the Common Room instead, or try later.',
+					'The crew has woken each other too often this hour. Ask in the Ready Room instead, or try later.',
 			}
 		}
 		const place = placeOf(roomOf(asker))
@@ -1610,7 +1636,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// ---- Agent runs ---------------------------------------------------------
 
 	// What an agent should wake up knowing: its workspace, the cards in its
-	// room, everything new in the Common Room and in its room since its last
+	// room, everything new in the Ready Room and in its room since its last
 	// finished run, and, in the Command room, the charter and the weekly
 	// cycle. Called once for each message a run receives: messages that
 	// reach a busy agent join its run.
@@ -1655,7 +1681,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 						}
 					: null,
 			unread: {
-				common: this.unread(agent, COMMON_ROOM),
+				shared: this.sharedRooms().map((shared) => ({
+					name: shared.name,
+					timeline: this.unread(agent, shared.place),
+				})),
 				own: this.unread(agent, place),
 			},
 		})
@@ -1748,10 +1777,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		)
 	}
 
-	recentRoom(limit: number): string {
+	recentRoom(place: SharedPlaceType, limit: number): string {
 		return (
-			timelineText(this.latestRows(COMMON_ROOM, limit).map(toMessage)) ||
-			'(empty)'
+			timelineText(this.latestRows(place, limit).map(toMessage)) || '(empty)'
 		)
 	}
 
@@ -2860,7 +2888,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	// Closes the meeting, then posts the minutes and each principal's directive in
-	// the Common Room, in that order.
+	// the Ready Room, in that order.
 	closeMeeting(input: {
 		minutes: string
 		directives: Array<{ to: CrewKey; text: string }>
@@ -2879,7 +2907,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					agent: 'command-1',
 					body,
 					card: null,
-					place: COMMON_ROOM,
+					place: READY_ROOM,
 				}).wake
 		)
 	}
@@ -3043,7 +3071,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				return {
 					ok: false,
 					status: 409,
-					error: `Nothing was saved: "${name}" belongs to the ${roomNames[elsewhere]}, and only its officers write it. Ask @${elsewhere} in the Common Room.`,
+					error: `Nothing was saved: "${name}" belongs to the ${roomNames[elsewhere]}, and only its officers write it. Ask @${elsewhere} in the Ready Room.`,
 				}
 			}
 		}

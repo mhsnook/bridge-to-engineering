@@ -9,7 +9,10 @@ import {
 	principalOf,
 	handleOf,
 	placeOf,
-	COMMON_ROOM,
+	isSharedPlace,
+	projectOfPlace,
+	projectPlace,
+	READY_ROOM,
 	roomKeys,
 	roommatesOf,
 	roomNames,
@@ -55,7 +58,28 @@ const defaultActions: Record<
 	],
 }
 
-// The tools every crew member has: talking in the Common Room and in its
+const SharedRoom = v.pipe(v.string(), v.trim(), v.maxLength(40))
+
+// "ready", or a project's key, as an agent names a shared room. A project
+// that is gone has no room to post in.
+async function sharedPlace(room: string) {
+	if (room === READY_ROOM) return READY_ROOM
+	const place = projectPlace(room)
+	const rooms = await (await roomFor()).sharedRooms()
+	if (
+		!isSharedPlace(place) ||
+		!rooms.some((shared) => shared.place === place)
+	) {
+		throw new Error(
+			`No shared room "${room}". Give "ready" or a project's key: ${rooms
+				.flatMap((shared) => projectOfPlace(shared.place) ?? [])
+				.join(', ')}.`
+		)
+	}
+	return place
+}
+
+// The tools every crew member has: talking in the shared rooms and in its
 // own room, bringing the admin cards, side-threads, and keeping its
 // workspace. In a side-thread's own run (`thread`), reply_in_thread answers
 // that thread, and pass_note is left out.
@@ -106,10 +130,11 @@ export function crewTools(
 	}
 
 	const postToCrew = defineTool({
-		name: 'post_to_common_room',
+		name: 'post_to_shared_room',
 		description:
-			'Post a message in the Common Room, where the admin and the other agents read it. Write @Name to address a crew member. Add `options` (2 or 3 short button labels, such as "Hide it" and "Show me") only when you need the admin to choose; their answer comes back to you.',
+			'Post a message in a shared room, where the admin and the other agents read it: `room` is "ready" for the Ready Room, or a project\'s key for that project\'s room. Answer a <shared-room-message> with its own `room`. Write @Name to address a crew member. Add `options` (2 or 3 short button labels, such as "Hide it" and "Show me") only when you need the admin to choose; their answer comes back to you.',
 		input: v.object({
+			room: SharedRoom,
 			body: Text,
 			options: v.optional(Options),
 		}),
@@ -127,7 +152,7 @@ export function crewTools(
 				output: await postAndWake(step, {
 					body: data.body,
 					card,
-					place: COMMON_ROOM,
+					place: await sharedPlace(data.room),
 				}),
 			}
 		},
@@ -172,7 +197,7 @@ export function crewTools(
 
 	const bringToAdmin = defineTool({
 		name: 'bring_to_admin',
-		description: `Bring the admin a card in the ${room}: the short list they read instead of the whole Common Room. Kinds:
+		description: `Bring the admin a card in the ${room}: the short list they read instead of every shared room. Kinds:
 - decide: you need their call, and the matter is on hold until they answer. Give 2 or 3 short options, or leave them out for Yes and No.
 - confirm: you already acted in their stead, and ask whether that was right. Only for reversible actions that a kept charter entry or an earlier answer of theirs clearly covers.
 - know: worth knowing, nothing to answer. One or two sentences.
@@ -235,13 +260,16 @@ Their answer comes back to you.`,
 	const readRoom = defineTool({
 		name: 'read_room',
 		description:
-			'Read the latest messages in the Common Room, oldest first, when the room context you were given is not enough.',
+			'Read the latest messages in a shared room, oldest first, when the room context you were given is not enough: `room` is "ready" for the Ready Room, or a project\'s key.',
 		input: v.object({
+			room: SharedRoom,
 			limit: v.optional(v.pipe(Id, v.minValue(1), v.maxValue(100)), 40),
 		}),
 		annotations: { readOnlyHint: true },
 		async run({ data }) {
-			return await (await roomFor()).recentRoom(data.limit)
+			return await (
+				await roomFor()
+			).recentRoom(await sharedPlace(data.room), data.limit)
 		},
 	})
 

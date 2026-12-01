@@ -53,7 +53,7 @@ describe('the roster', () => {
 describe('places', () => {
 	it('round-trips a room through its place', () => {
 		for (const room of roomKeys) expect(roomOfPlace(placeOf(room))).toBe(room)
-		expect(roomOfPlace('room')).toBeNull()
+		expect(roomOfPlace('ready')).toBeNull()
 	})
 
 	it('refuses the places from before rooms', () => {

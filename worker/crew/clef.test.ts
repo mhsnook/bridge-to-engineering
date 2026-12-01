@@ -44,10 +44,10 @@ describe('the fixed CLEF rules', () => {
 		).toEqual(['command-1'])
 	})
 
-	it('reads a name with an apostrophe, its handle, and a possessive', () => {
-		const withApostrophe = crew['product-1'].name
-		expect(withApostrophe).toMatch(/'/)
-		expect(mentionedCrew(`ask @${withApostrophe}`)).toEqual(['product-1'])
+	it('reads a name, its handle, and a possessive', () => {
+		expect(mentionedCrew(`ask @${crew['product-1'].name}`)).toEqual([
+			'product-1',
+		])
 		expect(mentionedCrew(`ask @${handleOf('product-1')}`)).toEqual([
 			'product-1',
 		])

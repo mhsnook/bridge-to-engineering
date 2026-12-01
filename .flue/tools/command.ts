@@ -50,7 +50,7 @@ export function firstOfficerTools() {
 	const closeMeeting = defineTool({
 		name: 'close_meeting',
 		description:
-			'End the weekly meeting with the admin, once they say it is done. Posts the minutes in the Common Room, then one message to each crew member you name, with their directive: the priority in a sentence, and any suggested edits as a short list, each marked as a command or a suggestion.',
+			'End the weekly meeting with the admin, once they say it is done. Posts the minutes in the Ready Room, then one message to each crew member you name, with their directive: the priority in a sentence, and any suggested edits as a short list, each marked as a command or a suggestion.',
 		input: v.object({
 			minutes: v.pipe(Text, v.maxLength(6000)),
 			directives: v.optional(
@@ -79,7 +79,7 @@ export function firstOfficerTools() {
 			await step.do('wake', () =>
 				wake(wakes, displayName('command-1')).then(() => true)
 			)
-			return 'The meeting is closed, and the minutes and directives are in the Common Room.'
+			return 'The meeting is closed, and the minutes and directives are in the Ready Room.'
 		},
 	})
 

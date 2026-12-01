@@ -64,21 +64,30 @@ const input = (
 	cards: { waiting: [], answered: [] },
 	command: null,
 	unread: {
-		common: { since: true, messages: [] },
+		shared: [
+			{ name: 'The Ready Room', timeline: { since: true, messages: [] } },
+		],
 		own: { since: false, messages: [] },
 	},
 	...over,
 })
 
 describe('briefingText', () => {
-	it('names the Common Room and the agent’s own room', () => {
+	it('names each shared room and the agent’s own room', () => {
 		const text = briefingText(
 			input('product-1', {
 				unread: {
-					common: {
-						since: true,
-						messages: [message({ body: 'Morning, all', place: 'room' })],
-					},
+					shared: [
+						{
+							name: 'The Sunlo room',
+							timeline: {
+								since: true,
+								messages: [
+									message({ body: 'Morning, all', place: 'project:sunlo' }),
+								],
+							},
+						},
+					],
 					own: {
 						since: false,
 						messages: [
@@ -91,12 +100,12 @@ describe('briefingText', () => {
 		expect(text).toContain('It is now 2026-10-28 10:00 UTC.')
 		expect(text).toContain('- Call the admin Sam.')
 		expect(text).toContain(
-			'## The Common Room since your last run\n\n[2026-10-28 09:15 UTC] sam: Morning, all'
+			'## The Sunlo room since your last run\n\n[2026-10-28 09:15 UTC] sam: Morning, all'
 		)
 		expect(text).toContain(
 			'## The Product room, latest messages\n\n[2026-10-28 09:15 UTC] sam: How is onboarding?'
 		)
-		expect(text.indexOf('## The Common Room')).toBeLessThan(
+		expect(text.indexOf('## The Sunlo room')).toBeLessThan(
 			text.indexOf('## The Product room, latest')
 		)
 	})
@@ -105,7 +114,9 @@ describe('briefingText', () => {
 		const text = briefingText(
 			input('product-2', {
 				unread: {
-					common: { since: true, messages: [] },
+					shared: [
+						{ name: 'The Ready Room', timeline: { since: true, messages: [] } },
+					],
 					own: {
 						since: true,
 						messages: [
@@ -141,7 +152,7 @@ describe('briefingText', () => {
 	it('marks a timeline with nothing new', () => {
 		const text = briefingText(input('product-1'))
 		expect(text).toContain(
-			'## The Common Room since your last run\n\n(nothing new)'
+			'## The Ready Room since your last run\n\n(nothing new)'
 		)
 	})
 
@@ -205,7 +216,9 @@ describe('briefingText', () => {
 		const text = briefingText(
 			input('product-1', {
 				unread: {
-					common: { since: true, messages: [] },
+					shared: [
+						{ name: 'The Ready Room', timeline: { since: true, messages: [] } },
+					],
 					own: {
 						since: true,
 						messages: [
@@ -594,6 +607,6 @@ describe('triageBriefingText', () => {
 		})
 		expect(text).toContain('You are steady.')
 		expect(text).toContain('Call the admin Sam.')
-		expect(text).not.toMatch(/Common Room|Situation Report|since your last run/)
+		expect(text).not.toMatch(/Ready Room|Situation Report|since your last run/)
 	})
 })

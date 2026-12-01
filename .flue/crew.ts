@@ -1,7 +1,15 @@
 import { dispatch, observe, type Agent } from '@flue/runtime'
 import { getAgentByName } from 'agents'
 import { env } from 'cloudflare:workers'
-import { crewNames, isCrewKey, roomOfPlace, type CrewKey } from '../shared/crew'
+import {
+	crewNames,
+	isCrewKey,
+	isSharedPlace,
+	projectOfPlace,
+	READY_ROOM,
+	roomOfPlace,
+	type CrewKey,
+} from '../shared/crew'
 import {
 	CONVERSATION,
 	ROOM,
@@ -85,7 +93,7 @@ observe((event) => {
 
 // Delivers messages to the agents CLEF or an @mention woke. The message is
 // already in its timeline, so a dispatch that fails is logged, not thrown.
-// A <common-room-message> came from the Common Room, and a <room-message>
+// A <shared-room-message> came from a shared room, and a <room-message>
 // from the agent's own room.
 export async function wake(wakes: Array<Wake>, from: string) {
 	await Promise.all(
@@ -99,10 +107,13 @@ export async function wake(wakes: Array<Wake>, from: string) {
 					? 'thread.reply'
 					: roomOfPlace(place)
 						? 'room.message'
-						: 'common-room.message'
+						: 'shared-room.message'
 			const attributes = {
 				from,
 				messageId,
+				...(isSharedPlace(place)
+					? { room: projectOfPlace(place) ?? READY_ROOM }
+					: {}),
 				...(thread ? { thread: thread.root } : {}),
 				...(alsoTo?.length ? { also: crewNames(alsoTo) } : {}),
 			}
@@ -142,8 +153,8 @@ export const requestReport = () =>
 		'The weekly meeting just started, and there is no pre-meeting report for it yet. Write one now with file_report.'
 	)
 
-// One signal to an agent's running memory. `type` "common-room.message"
-// arrives as a <common-room-message> tag.
+// One signal to an agent's running memory. `type` "shared-room.message"
+// arrives as a <shared-room-message> tag.
 export async function deliver(
 	agent: CrewKey,
 	type: string,

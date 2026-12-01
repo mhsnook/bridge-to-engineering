@@ -85,7 +85,7 @@ export const crew: Record<CrewKey, CrewMember> = {
 	},
 	'product-1': {
 		key: 'product-1',
-		name: "O'Brien",
+		name: 'Miles',
 		rank: null,
 		title: 'Product manager',
 		room: 'product',
@@ -194,13 +194,24 @@ export const roomMembers = (room: RoomKey): Array<CrewKey> => [
 export const roommatesOf = (agent: CrewKey): Array<CrewKey> =>
 	roomMembers(roomOf(agent)).filter((key) => key !== agent)
 
-// The Common Room's place. Not to be confused with the routing kind "room",
-// which means a message was left in the Common Room without waking anyone.
-export const COMMON_ROOM = 'room'
+// A shared room is one the whole crew reads, where CLEF decides who a
+// message wakes: the Ready Room, which is about every project at once, and
+// one room for each project.
+export const READY_ROOM = 'ready'
+export const SharedPlaceSchema = z.union([
+	z.literal(READY_ROOM),
+	z.templateLiteral(['project:', z.string().regex(/^[a-z0-9][a-z0-9-]*$/)]),
+])
+export type SharedPlaceType = z.infer<typeof SharedPlaceSchema>
+export const projectPlace = (key: string): SharedPlaceType => `project:${key}`
+export const projectOfPlace = (place: string) =>
+	place.startsWith('project:') ? place.slice('project:'.length) : null
+export const isSharedPlace = (place: string): place is SharedPlaceType =>
+	SharedPlaceSchema.safeParse(place).success
 
-// Where a message lives: the Common Room, or one subject's room.
+// Where a message lives: a shared room, or one subject's room.
 export const PlaceSchema = z.union([
-	z.literal(COMMON_ROOM),
+	SharedPlaceSchema,
 	z.templateLiteral(['room:', z.enum(roomKeys)]),
 ])
 export type PlaceType = z.infer<typeof PlaceSchema>
@@ -218,7 +229,7 @@ export const isThreadPlace = (
 ): place is ThreadPlaceType => place.startsWith('thread:')
 
 export const placeOf = (room: RoomKey): PlaceType => `room:${room}`
-// The room a place is, or null for the Common Room.
+// The room a place is, or null for a shared room.
 export const roomOfPlace = (place: string): RoomKey | null => {
 	const room = place.slice('room:'.length)
 	return place.startsWith('room:') && isRoomKey(room) ? room : null
@@ -320,7 +331,7 @@ export const everyoneTo = (
 
 const listFormat = new Intl.ListFormat('en', { type: 'conjunction' })
 
-// "Cmdr Riker, Data, and O'Brien".
+// "Cmdr Riker, Data, and Miles".
 export const crewNames = (agents: ReadonlyArray<CrewKey>) =>
 	listFormat.format(agents.map(displayName))
 
@@ -704,7 +715,7 @@ export const PaintingSchema = z.object({
 export type PaintingType = z.infer<typeof PaintingSchema>
 
 // Something an agent brings the admin, with the buttons they answer with.
-// - question: a question in the Common Room; change: a proposed change to
+// - question: a question in a shared room; change: a proposed change to
 //   the agent's plan
 // - In any subject's room: decide (on hold until the admin answers), confirm
 //   (acted in their stead; was that right?), know (nothing to answer) and
@@ -1018,7 +1029,7 @@ export const WorkspaceSchema = z.object({
 	todos: z.array(TodoSchema),
 	memory: z.array(MemorySchema),
 	openItems: z.array(OpenItemSchema),
-	// This agent's cards from the Common Room and its own room, newest first.
+	// This agent's cards from the shared rooms and its own room, newest first.
 	cards: z.array(CrewMessageSchema),
 })
 export type WorkspaceType = z.infer<typeof WorkspaceSchema>

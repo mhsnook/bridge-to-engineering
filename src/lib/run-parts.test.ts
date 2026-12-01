@@ -28,7 +28,7 @@ const message = (
 	id,
 	at: at(second),
 	author: 'product-1',
-	authorName: "O'Brien",
+	authorName: 'Miles',
 	body: id,
 	images: [],
 	routing: null,

@@ -116,7 +116,11 @@ export type BriefingInput = {
 		weekly: WeeklyType
 		meetingStartedAt: string | null
 	} | null
-	unread: { common: UnreadTimeline; own: UnreadTimeline }
+	// Every shared room, then the agent's own room.
+	unread: {
+		shared: Array<{ name: string; timeline: UnreadTimeline }>
+		own: UnreadTimeline
+	}
 }
 
 type Sitrep = Pick<DocumentSummaryType, 'id' | 'revision' | 'byName' | 'at'> & {
@@ -155,7 +159,7 @@ export function briefingText(input: BriefingInput) {
 		documentsText(room, input.documents),
 		cardsText(room, input.cards),
 		workspaceText(input.workspace),
-		unreadText('The Common Room', input.unread.common),
+		...input.unread.shared.map((room) => unreadText(room.name, room.timeline)),
 		unreadText(`The ${room}`, input.unread.own)
 	)
 	return sections.join('\n\n')
@@ -184,7 +188,7 @@ export function threadBriefingText(input: ThreadBriefingInput) {
 		characterText(input.workspace.character),
 		`It is now ${stamp(input.now)}.`,
 		...adminChangesText(input.adminChanges),
-		`## You are in a side-thread\n\n${root.authorName} asked you for a favour in a side-thread in the ${room ? roomNames[room] : 'Common Room'}. You see only this thread, not the rest of any room's timeline.`,
+		`## You are in a side-thread\n\n${root.authorName} asked you for a favour in a side-thread in the ${room ? roomNames[room] : 'shared rooms'}. You see only this thread, not the rest of any room's timeline.`,
 		commonKnowledgeText(input.commonKnowledge),
 		projectsText(input.projects),
 		sitrepText(input.sitrep),
@@ -406,6 +410,6 @@ function workspaceText(workspace: WorkspaceType) {
 		`To-do:\n${todos || '(none)'}`,
 		`Memory:\n${memory || '(none)'}`,
 		`Open with the admin:\n${open || '(none)'}`,
-		`Your Common Room questions still waiting for an answer:\n${waiting || '(none)'}`,
+		`Your questions in the shared rooms still waiting for an answer:\n${waiting || '(none)'}`,
 	].join('\n\n')
 }

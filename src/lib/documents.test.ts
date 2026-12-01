@@ -20,7 +20,7 @@ const roadmap = doc('product', 'Roadmap')
 const all = [sitrep, plan, roadmap]
 
 describe('roomDocuments', () => {
-	it('gives the Common Room the Situation Report alone', () => {
+	it('gives a shared room the Situation Report alone', () => {
 		expect(roomDocuments(CREW, all)).toEqual([sitrep])
 	})
 

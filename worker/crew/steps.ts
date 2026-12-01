@@ -117,9 +117,9 @@ export function describeTool(
 				since && until ? `activity from ${since} to ${until}` : 'activity',
 			])
 		}
-		case 'post_to_common_room':
+		case 'post_to_shared_room':
 			return step(
-				['Posting', 'Posted', 'post', 'in the Common Room'],
+				['Posting', 'Posted', 'post', 'in a shared room'],
 				detail('body')
 			)
 		case 'post_to_room':
