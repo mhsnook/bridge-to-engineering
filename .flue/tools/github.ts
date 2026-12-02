@@ -191,8 +191,9 @@ function writeTools(agent: CrewKey, run: RunKey, target: Target) {
 			)
 		}
 		assertBlocks(input.why)
+		await assertNoPersonalData(input.why, 'Nothing was drafted')
 		const usernameWords = await assertNoPersonalData(
-			publishedText([draftText(input.draft), input.why]),
+			draftText(input.draft),
 			'Nothing was drafted'
 		)
 		const messageId = await step.do('draft', async () =>

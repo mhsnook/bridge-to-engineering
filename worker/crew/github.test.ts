@@ -122,6 +122,22 @@ describe('findPersonalData', () => {
 		})
 	})
 
+	it('catches a username with no letter or digit in it', async () => {
+		const flowers: PeopleIndex = {
+			usernames: new Map([['🌸🌸', ['sunlo']]]),
+			uids: new Set(),
+		}
+		expect(
+			(await findPersonalData('🌸🌸 churned after day 3', flowers, names))
+				.refused
+		).toBe('the username "🌸🌸"')
+	})
+
+	it('reads a letter outside the BMP as part of a word', async () => {
+		expect(await refused('mon.th𝐀 and 𝐀mon.th')).toBeNull()
+		expect(await refused('mon.th 𝐀')).toMatch(/mon\.th/)
+	})
+
 	it('reads non-ASCII usernames, in either Unicode form', async () => {
 		expect(await refused('JÓZEF signed up')).toMatch(/józef/)
 		expect(await refused('jo\u0301zef signed up')).toMatch(/józef/)

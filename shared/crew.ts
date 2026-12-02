@@ -721,6 +721,29 @@ export const PaintingSchema = z.object({
 })
 export type PaintingType = z.infer<typeof PaintingSchema>
 
+// A username a "github" card's draft holds only as an ordinary word, which
+// the check let through (findPersonalData in worker/crew/github.ts).
+export const UsernameWordSchema = z.object({
+	word: z.string(),
+	// The keys of the projects whose database has the username.
+	projects: z.array(z.string()),
+})
+export type UsernameWordType = z.infer<typeof UsernameWordSchema>
+
+// '"month" is also a username in sunlo', for the card and the run's receipt.
+export const usernameWordsNote = (words: Array<UsernameWordType>) =>
+	words
+		.map(
+			({ word, projects }) =>
+				`"${word}" is also a username${projects.length ? ` in ${joinAnd(projects)}` : ''}`
+		)
+		.join('; ')
+
+const joinAnd = (items: Array<string>) =>
+	items.length > 1
+		? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`
+		: items.join('')
+
 // Something an agent brings the admin, with the buttons they answer with.
 // - question: a question in a shared room; change: a proposed change to
 //   the agent's plan
@@ -740,24 +763,6 @@ export type PaintingType = z.infer<typeof PaintingSchema>
 // - paintings: the painter's paintings (`paintings`), one action for each
 //   that worked
 // - svgs: SVGs product-2 drew (`svgs`), with nothing to answer
-// A username a "github" card's draft holds only as an ordinary word, which
-// the check let through (findPersonalData in worker/crew/github.ts).
-export const UsernameWordSchema = z.object({
-	word: z.string(),
-	// The keys of the projects whose database has the username.
-	projects: z.array(z.string()),
-})
-export type UsernameWordType = z.infer<typeof UsernameWordSchema>
-
-// '"month" is also a username in sunlo', for the card and the run's receipt.
-export const usernameWordsNote = (words: Array<UsernameWordType>) =>
-	words
-		.map(
-			({ word, projects }) =>
-				`"${word}" is also a username${projects.length ? ` in ${projects.join(' and ')}` : ''}`
-		)
-		.join('; ')
-
 export const CardSchema = z.object({
 	kind: z.enum([
 		'question',

@@ -294,34 +294,55 @@ const UUID_PATTERN =
 	/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi
 const WORD = /[\p{L}\p{N}]+/gu
 const FIRST_WORD = /[\p{L}\p{N}]+/u
-const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u
+const ENDS_IN_WORD = /[\p{L}\p{N}]$/u
+const STARTS_WITH_WORD = /^[\p{L}\p{N}]/u
 
 let englishWords: Promise<Set<string>> | null = null
 const loadEnglishWords = () =>
 	(englishWords ??= import('./english-words').then(
-		({ ENGLISH_WORDS }) => new Set(ENGLISH_WORDS.split(' '))
+		({ ENGLISH_WORDS }) => new Set(ENGLISH_WORDS.split(' ')),
+		(error: unknown) => {
+			englishWords = null
+			throw error
+		}
 	))
 
 // Usernames by the first word in them, so a text is read once however many
-// usernames there are.
-type UsernameLookup = Map<string, Array<{ username: string; offset: number }>>
+// usernames there are. A username with no letter or digit in it, such as
+// one of emoji, has no first word and is searched for on its own.
+type UsernameLookup = {
+	byWord: Map<string, Array<{ username: string; offset: number }>>
+	wordless: Array<string>
+}
 const lookups = new WeakMap<PeopleIndex, UsernameLookup>()
 
 function lookupOf(people: PeopleIndex) {
 	let lookup = lookups.get(people)
 	if (lookup) return lookup
-	lookup = new Map()
+	lookup = { byWord: new Map(), wordless: [] }
 	for (const username of people.usernames.keys()) {
 		const first = FIRST_WORD.exec(username)
-		if (!first) continue
+		if (!first) {
+			if (username) lookup.wordless.push(username)
+			continue
+		}
 		const entry = { username, offset: first.index }
-		const list = lookup.get(first[0])
+		const list = lookup.byWord.get(first[0])
 		if (list) list.push(entry)
-		else lookup.set(first[0], [entry])
+		else lookup.byWord.set(first[0], [entry])
 	}
 	lookups.set(people, lookup)
 	return lookup
 }
+
+// Whether `username` stands at `start` in `text` as a whole word.
+const wholeAt = (text: string, username: string, start: number) =>
+	start >= 0 &&
+	text.startsWith(username, start) &&
+	!ENDS_IN_WORD.test(text.slice(Math.max(0, start - 2), start)) &&
+	!STARTS_WITH_WORD.test(
+		text.slice(start + username.length, start + username.length + 2)
+	)
 
 // Lower-cased words of names the admin's own text uses, which are never
 // taken for a user's name: the crew's names and handles, the projects' keys
@@ -356,19 +377,16 @@ export async function findPersonalData(
 	}
 	const lowered = text.normalize('NFC').toLowerCase()
 	const lookup = lookupOf(people)
+	for (const username of lookup.wordless) {
+		if (lowered.includes(username)) {
+			return { refused: `the username "${username}"` }
+		}
+	}
 	const found = new Set<string>()
 	for (const match of lowered.matchAll(WORD)) {
-		for (const { username, offset } of lookup.get(match[0]) ?? []) {
+		for (const { username, offset } of lookup.byWord.get(match[0]) ?? []) {
 			const start = match.index - offset
-			const end = start + username.length
-			if (
-				start < 0 ||
-				!lowered.startsWith(username, start) ||
-				LETTER_OR_DIGIT.test(lowered[start - 1] ?? '') ||
-				LETTER_OR_DIGIT.test(lowered[end] ?? '')
-			) {
-				continue
-			}
+			if (!wholeAt(lowered, username, start)) continue
 			if (lowered[start - 1] === '@') {
 				return {
 					refused: `a username written as a handle (@${username})`,
