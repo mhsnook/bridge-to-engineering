@@ -60,22 +60,32 @@ const logged = (conversation: string) =>
 	placeOfRun(conversation) !== null ||
 	threadOfRun(conversation) !== null
 
-// One stub per isolate: getAgentByName initialises the room on every call.
-// A failed call drops it, in case the stub broke.
-let recorder: ReturnType<typeof roomFor> | null = null
-
-// A submission's events go to the room one at a time, in the order Flue
-// emitted them, so its close always lands after its steps.
-let recording = Promise.resolve()
+// One stub for each conversation, not each isolate: getAgentByName
+// initialises the room on every call, and one agent's conversations are
+// Durable Objects of one class, which can share an isolate, where a stub one
+// of them made cannot be used by another. A failed call drops the stub, in
+// case it broke. Each conversation's events go to the room one at a time, in
+// the order Flue emitted them, so a submission's close always lands after
+// its steps.
+const recorders = new Map<
+	string,
+	{ room: ReturnType<typeof roomFor> | null; queue: Promise<void> }
+>()
 const record = (
+	instance: string,
 	send: (room: Awaited<ReturnType<typeof roomFor>>) => Promise<unknown>
 ) => {
-	recording = recording
-		.then(async () => send(await (recorder ??= roomFor())))
+	const recorder = recorders.get(instance) ?? {
+		room: null,
+		queue: Promise.resolve(),
+	}
+	recorders.set(instance, recorder)
+	recorder.queue = recorder.queue
+		.then(async () => send(await (recorder.room ??= roomFor())))
 		.then(
 			() => undefined,
 			(error: unknown) => {
-				recorder = null
+				recorder.room = null
 				console.error('Could not record a run event', error)
 			}
 		)
@@ -90,12 +100,14 @@ observe((event) => {
 	if (!agent || !isCrewKey(agent)) return
 	if (event.type === 'submission_running') {
 		const key = { agent, conversation, submission: event.submissionId }
-		record((room) => room.startRun(key, event.timestamp))
+		record(`${agent}/${conversation}`, (room) =>
+			room.startRun(key, event.timestamp)
+		)
 		return
 	}
 	if (event.type === 'submission_settled') {
 		const key = { agent, conversation, submission: event.submissionId }
-		record((room) =>
+		record(`${agent}/${conversation}`, (room) =>
 			room.settleRun(key, event.outcome, event.error?.message ?? null)
 		)
 		return
@@ -103,7 +115,9 @@ observe((event) => {
 	const change = stepChange(event)
 	const submission = event.submissionId
 	if (!change || !submission) return
-	record((room) => room.recordStep({ agent, conversation, submission }, change))
+	record(`${agent}/${conversation}`, (room) =>
+		room.recordStep({ agent, conversation, submission }, change)
+	)
 })
 
 // Delivers messages to the agents CLEF or an @mention woke. The message is
