@@ -58,16 +58,20 @@ const rank = (severity: string) => {
 	return at === -1 ? severityRank.length : at
 }
 
-// Alerts GitHub returned in a shape this code does not know are dropped.
+// Alerts GitHub returned in a shape this code does not know are dropped,
+// and an alert read twice counts once.
 export function readAlerts(raw: Array<unknown>): {
 	alerts: Array<SecurityAlertType>
 	more: number
 } {
+	const seen = new Set<number>()
 	const alerts = raw
 		.flatMap((one) => {
 			const parsed = RawAlertSchema.safeParse(one)
 			if (!parsed.success) return []
 			const alert = parsed.data
+			if (seen.has(alert.number)) return []
+			seen.add(alert.number)
 			const advisory = alert.security_advisory
 			return [
 				{

@@ -62,9 +62,22 @@ export const insertSession = (
 		values (${input.briefAt}, ${input.thread}, ${input.at})
 		returning *`[0]
 
+// The thread's latest session, of whichever brief.
 export const sessionOfThread = (sql: Sql, root: string): SessionRow | null =>
 	sql<SessionRow>`
 		select * from meeting_session where thread = ${root}
+		order by id desc limit 1`[0] ?? null
+
+// This brief's session in one place: a thread, or the coach's room (null).
+// A thread that held an earlier week's meeting is not this week's.
+export const sessionIn = (
+	sql: Sql,
+	briefAt: string,
+	thread: string | null
+): SessionRow | null =>
+	sql<SessionRow>`
+		select * from meeting_session
+		where brief_at = ${briefAt} and thread is ${thread}
 		order by id desc limit 1`[0] ?? null
 
 // The session of this week's meeting, the latest if the admin started more
@@ -74,12 +87,6 @@ export const sessionOfBrief = (sql: Sql, briefAt: string): SessionRow | null =>
 		select * from meeting_session where brief_at = ${briefAt}
 		order by id desc limit 1`[0] ?? null
 
-// The latest meeting held in the coach's own room that has not closed.
-export const openRoomSession = (sql: Sql): SessionRow | null =>
-	sql<SessionRow>`
-		select * from meeting_session where thread is null and ended_at is null
-		order by id desc limit 1`[0] ?? null
-
 // True the first time a briefing carries the meeting's section, so the
 // messages that join that run get the short line instead.
 export const takeSessionBriefing = (sql: Sql, id: number, at: string) =>
@@ -87,6 +94,16 @@ export const takeSessionBriefing = (sql: Sql, id: number, at: string) =>
 		update meeting_session set briefed_at = ${at}
 		where id = ${id} and briefed_at is null
 		returning id`.length > 0
+
+// A run that failed gave the section to nobody: the next one gets it.
+export const returnSessionBriefing = (
+	sql: Sql,
+	thread: string,
+	since: string
+) =>
+	sql`
+		update meeting_session set briefed_at = null
+		where thread = ${thread} and ended_at is null and briefed_at >= ${since}`
 
 export const endSession = (sql: Sql, id: number, at: string) =>
 	sql`update meeting_session set ended_at = ${at} where id = ${id}`
@@ -335,9 +352,11 @@ export function meetingText(input: MeetingTextInput) {
 		'- Keep a ledger of directives only where the plan gives a crew member something specific to do: the plan itself reaches every crew member through their briefing.',
 		'- When the admin agrees the plan, call close_meeting with the plan, an entry for the attention log, a one-line summary and the directives. The plan replaces the last one; the room posts a line in the Ready Room that links it.',
 	].join('\n')
-	const prompt = input.ritual
-		? `#### The admin's coach prompt\n\nThe admin keeps this prompt for the weekly meeting (the ritual "${input.ritual.name}"). Follow it:\n\n${input.ritual.prompt}`
-		: '#### The coach prompt\n\nThe ritual is missing, so run the meeting from the brief and the numbers.'
+	const prompt = !input.ritual
+		? '#### The coach prompt\n\nThe ritual is missing, so run the meeting from the brief and the numbers.'
+		: input.ritual.enabled
+			? `#### The admin's coach prompt\n\nThe admin keeps this prompt for the weekly meeting (the ritual "${input.ritual.name}"). Follow it:\n\n${input.ritual.prompt}`
+			: '#### The coach prompt\n\nThe admin has turned the coach prompt off, so run the meeting from the brief and the numbers.'
 	const brief = input.brief
 		? `#### The brief this meeting follows\n\nYour brief in the Ready Room, "${input.brief.title}":\n\n${clip(input.brief.body, BRIEF_QUOTED_MAX)}`
 		: '#### The brief\n\nThe room could not find the brief in the Ready Room.'
@@ -363,7 +382,9 @@ export function meetingText(input: MeetingTextInput) {
 // On a later run in the meeting's thread: its section was in the first
 // run, which this conversation still holds.
 export const meetingReminder = (session: SessionRow) =>
-	`## This is the weekly meeting\n\nThis thread is the weekly meeting that began on ${stamp(session.at)}${session.ended_at ? `, and you closed it on ${stamp(session.ended_at)}; close_meeting again saves a new plan` : ''}. What the room counted is earlier in this conversation; if it is not, or to read it fresh, call start_meeting.`
+	session.ended_at
+		? `## The weekly meeting\n\nThis thread held the weekly meeting that began on ${stamp(session.at)}, and you closed it on ${stamp(session.ended_at)}. Calling close_meeting again here replaces that week's plan.`
+		: `## This is the weekly meeting\n\nThis thread is the weekly meeting that began on ${stamp(session.at)}. What the room counted is earlier in this conversation; if it is not, or to read it fresh, call start_meeting.`
 
 // The line in the Ready Room when the meeting closes.
 export const meetingLine = (input: {

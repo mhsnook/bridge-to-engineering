@@ -15,9 +15,10 @@ import {
 	meetingLine,
 	meetingReminder,
 	meetingText,
-	openRoomSession,
 	openWork,
 	readCap,
+	returnSessionBriefing,
+	sessionIn,
 	sessionOfBrief,
 	sessionOfThread,
 	sinceFor,
@@ -157,20 +158,26 @@ describe('sessions', () => {
 		expect(sessionOfThread(sql, 'nowhere')).toBeNull()
 	})
 
-	it("finds a meeting held in the coach's own room until it closes", () => {
+	it("finds this week's session in a place, never an earlier week's", () => {
 		const sql = meetingRoom()
-		const held = insertSession(sql, {
+		const old = insertSession(sql, {
+			briefAt: DAYS_AGO(8),
+			thread: 'root',
+			at: DAYS_AGO(7),
+		})
+		const room = insertSession(sql, {
 			briefAt: BRIEF_AT,
 			thread: null,
 			at: NOW,
 		})
-		insertSession(sql, { briefAt: BRIEF_AT, thread: 'root', at: NOW })
-		expect(openRoomSession(sql)?.id).toBe(held.id)
-		endSession(sql, held.id, NOW)
-		expect(openRoomSession(sql)).toBeNull()
+		expect(sessionIn(sql, BRIEF_AT, null)?.id).toBe(room.id)
+		expect(sessionIn(sql, BRIEF_AT, 'root')).toBeNull()
+		expect(sessionIn(sql, DAYS_AGO(8), 'root')?.id).toBe(old.id)
+		endSession(sql, room.id, NOW)
+		expect(sessionIn(sql, BRIEF_AT, null)?.ended_at).toBe(NOW)
 	})
 
-	it('gives the full section once, to the first briefing that asks', () => {
+	it('gives the full section once, and again after a run that failed', () => {
 		const sql = meetingRoom()
 		const session = insertSession(sql, {
 			briefAt: BRIEF_AT,
@@ -179,6 +186,8 @@ describe('sessions', () => {
 		})
 		expect(takeSessionBriefing(sql, session.id, NOW)).toBe(true)
 		expect(takeSessionBriefing(sql, session.id, NOW)).toBe(false)
+		returnSessionBriefing(sql, 'root', NOW)
+		expect(takeSessionBriefing(sql, session.id, NOW)).toBe(true)
 	})
 
 	it('counts since the last meeting, a week when there was none, a fortnight at most', () => {
@@ -373,13 +382,20 @@ describe("the meeting's section", () => {
 		expect(text).toContain('### Monday 23 November 2026\n\nShipped.')
 	})
 
-	it('reminds a later run of the meeting it is in', () => {
+	it('reminds a later run of the meeting it is in, or that it closed', () => {
 		expect(meetingReminder(session)).toContain(
 			'or to read it fresh, call start_meeting'
 		)
-		expect(meetingReminder({ ...session, ended_at: NOW })).toContain(
-			'you closed it'
+		const closed = meetingReminder({ ...session, ended_at: NOW })
+		expect(closed).toContain('you closed it')
+		expect(closed).not.toContain('start_meeting')
+	})
+
+	it('tells a coach prompt turned off from a missing one', () => {
+		expect(section({ ritual: { ...coach, enabled: false } })).toContain(
+			'The admin has turned the coach prompt off'
 		)
+		expect(section({ ritual: null })).toContain('The ritual is missing')
 	})
 
 	it('links the plan and the thread from the Ready Room', () => {

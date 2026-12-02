@@ -2,6 +2,9 @@ import { createAppAuth } from '@octokit/auth-app'
 import { Octokit } from '@octokit/core'
 import { draftTitle, type GithubDraftType } from '../../shared/crew'
 
+// The most open Dependabot alerts one request returns.
+export const ALERTS_PAGE = 100
+
 // Every issue the crew files carries this label.
 export const ISSUE_LABEL = 'from-crew'
 // Loop guards for one run: cards drafted for GitHub, and direct edits.
@@ -272,12 +275,13 @@ export function githubClient(request: Request, repository: string) {
 			return { items, complete: false }
 		},
 
-		// The open Dependabot alerts, as GitHub returns them
-		// (worker/crew/security.ts). Needs the App's "Dependabot alerts: read".
-		async dependabotAlerts(): Promise<Array<unknown>> {
+		// One page of the open Dependabot alerts, newest first, as GitHub
+		// returns them (worker/crew/security.ts), optionally of some
+		// severities only. Needs the App's "Dependabot alerts: read".
+		async dependabotAlerts(severity?: string): Promise<Array<unknown>> {
 			const { data } = await request(
 				'GET /repos/{owner}/{repo}/dependabot/alerts',
-				{ ...at, state: 'open', per_page: 100 }
+				{ ...at, state: 'open', severity, per_page: ALERTS_PAGE }
 			)
 			return data
 		},

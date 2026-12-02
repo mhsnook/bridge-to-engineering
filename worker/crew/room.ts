@@ -244,8 +244,9 @@ import {
 	meetingLine,
 	meetingReminder,
 	meetingText,
-	openRoomSession,
 	readCap,
+	returnSessionBriefing,
+	sessionIn,
 	sessionOfBrief,
 	sessionOfThread,
 	sinceFor,
@@ -1656,17 +1657,21 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	command(): CommandType {
 		const sql = this.sql.bind(this)
-		const meetingStartedAt = this.meetingStartedAt()
-		const { briefAt } = this.weekly()
 		return {
-			meetingStartedAt,
-			meetingThread:
-				meetingStartedAt && briefAt
-					? (sessionOfBrief(sql, briefAt)?.thread ?? null)
-					: null,
+			meetingStartedAt: this.meetingStartedAt(),
+			meetingThread: this.meetingThread(),
 			cap: readCap(sql),
 			waitingBriefs: waitingBriefs(sql),
 		}
+	}
+
+	// The open thread this week's meeting is held in, while it is due.
+	private meetingThread() {
+		const sql = this.sql.bind(this)
+		const { briefAt } = this.weekly()
+		if (!this.meetingStartedAt() || !briefAt) return null
+		const thread = sessionOfBrief(sql, briefAt)?.thread
+		return thread && !dmThreadRow(sql, thread)?.closed_at ? thread : null
 	}
 
 	markSeen(uid: string, place: MessagePlaceType) {
@@ -2432,6 +2437,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		}
 		const thread = this.toDmThread(dmThreadRow(sql, row.root)!, input.uid)!
 		this.push({ type: 'dm-thread', thread })
+		this.push({ type: 'command' })
 		return { ok: true, thread }
 	}
 
@@ -2676,9 +2682,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	private async meetingBriefing(session: SessionRow) {
 		const sql = this.sql.bind(this)
 		const { timezone, meetingAt } = this.state.weekly
-		const kept = ritual(sql, COACH_RITUAL)
-		const coach = kept?.enabled ? kept : null
-		const only = coach?.project ?? null
+		const coach = ritual(sql, COACH_RITUAL)
+		const only = coach?.enabled ? coach.project : null
 		const facts = this.weeklyFacts(sinceFor(meetingAt, now()))
 		const sources = feedbackSources(sql)
 		const deps = {
@@ -2777,12 +2782,17 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					'No weekly meeting is due: there is no brief since the last meeting.',
 			}
 		}
+		const held = this.meetingThread()
+		if (held && held !== dm) {
+			return {
+				ok: false,
+				error: `This week's meeting is under way in [its thread](${dmThreadHref(roomOf(COACH), held)}). Carry it on there.`,
+			}
+		}
 		const at = now()
-		const session = dm
-			? (sessionOfThread(sql, dm) ??
-				insertSession(sql, { briefAt, thread: dm, at }))
-			: (openRoomSession(sql) ??
-				insertSession(sql, { briefAt, thread: null, at }))
+		const session =
+			sessionIn(sql, briefAt, dm) ??
+			insertSession(sql, { briefAt, thread: dm, at })
 		takeSessionBriefing(sql, session.id, at)
 		this.push({ type: 'command' })
 		return {
@@ -3065,6 +3075,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					? {
 							weekly: this.weekly(),
 							meetingStartedAt: this.meetingStartedAt(),
+							meetingThread: this.meetingThread(),
 						}
 					: null,
 			unread: {
@@ -3164,6 +3175,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// A run that failed or was aborted never reaches finishRun.
 	private failRun(agent: CrewKey, run: RunKey) {
+		const dm = dmOfRun(run)
+		const since = this.runStart(agent, run)
+		if (dm && since) returnSessionBriefing(this.sql.bind(this), dm, since)
 		this.sql`
 			delete from run_message
 			where agent = ${agent} and conversation = ${run}`
@@ -4634,9 +4648,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const { briefAt } = this.weekly()
 		if (!start.started || !briefAt) return null
 		const sql = this.sql.bind(this)
-		const held = sessionOfBrief(sql, briefAt)?.thread
+		const held = this.meetingThread()
 		const open = held ? dmThreadRow(sql, held) : null
-		if (open && !open.closed_at) {
+		if (open) {
 			const thread = this.toDmThread(open, input.uid)
 			if (thread) return { thread, wake: [], report: start.report }
 		}
@@ -4740,9 +4754,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			card: null,
 			place: READY_ROOM,
 		})
-		const sql = this.sql.bind(this)
-		const held = briefAt ? sessionOfBrief(sql, briefAt)?.thread : null
-		const dm = held && !dmThreadRow(sql, held)?.closed_at ? held : undefined
+		const dm = this.meetingThread() ?? undefined
 		return {
 			ok: true,
 			wake: {
@@ -4779,18 +4791,17 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			return { ok: false, error: `${displayName(COACH)} holds the meeting.` }
 		}
 		const sql = this.sql.bind(this)
-		const { timezone } = this.state.weekly
+		const { timezone, briefAt } = this.state.weekly
 		const dm = dmOfRun(run)
-		const session = dm
-			? sessionOfThread(sql, dm)
-			: placeOfRun(run) || threadOfRun(run)
-				? null
-				: openRoomSession(sql)
+		const session =
+			briefAt && !placeOfRun(run) && !threadOfRun(run)
+				? sessionIn(sql, briefAt, dm)
+				: null
 		if (!session) {
 			return {
 				ok: false,
 				error:
-					'There is no weekly meeting in this conversation. Close it where you hold it with the admin.',
+					"There is no meeting for this week's brief in this conversation. Close it where you hold it with the admin; if it has not started, call start_meeting first.",
 			}
 		}
 		const plan = input.plan.trim()

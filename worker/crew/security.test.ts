@@ -83,3 +83,14 @@ describe('alertsRefusal', () => {
 		)
 	})
 })
+
+describe('reading two pages', () => {
+	it('counts an alert that both pages returned once', () => {
+		const { alerts } = readAlerts([
+			raw(1, 'high'),
+			raw(1, 'high'),
+			raw(2, 'low'),
+		])
+		expect(alerts.map((alert) => alert.number)).toEqual([1, 2])
+	})
+})

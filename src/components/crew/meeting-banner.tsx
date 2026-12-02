@@ -42,8 +42,9 @@ export function MeetingBanner() {
 }
 
 // While the weekly meeting is due: one tap starts it, as a thread in the
-// first officer's room, and opens it; once it is under way, it opens it
-// again.
+// first officer's room, and opens it; while that thread is open, it opens
+// it again. A meeting under way with no open thread, such as one held in
+// the room itself, can still move to a new thread.
 export function StartMeeting() {
 	const { data: room } = useQuery(roomQuery())
 	const { data: command } = useQuery(commandQuery())
@@ -63,8 +64,6 @@ export function StartMeeting() {
 			</Button>
 		)
 	}
-	// Under way in the first officer's room itself, not a thread.
-	if (command.meetingStartedAt) return null
 	return (
 		<Button
 			size="sm"

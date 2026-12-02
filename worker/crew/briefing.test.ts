@@ -277,6 +277,7 @@ describe('briefingText', () => {
 		const command: BriefingInput['command'] = {
 			weekly: { briefAt: null, meetingAt: null, timezone: 'Europe/Lisbon' },
 			meetingStartedAt: null,
+			meetingThread: null,
 		}
 		const firstOfficer = briefingText(input('command-1', { command }))
 		expect(firstOfficer).toContain('## The charter of your own room')
