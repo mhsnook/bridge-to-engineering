@@ -87,6 +87,15 @@ describe('findPersonalData', () => {
 		})
 	})
 
+	it("takes only the admin's name from their email address", () => {
+		expect([...namedWords(['Ana.Lyst@gmail.com', 'Ready Room'])]).toEqual([
+			'ana',
+			'lyst',
+			'ready',
+			'room',
+		])
+	})
+
 	it('catches any username written as a handle', async () => {
 		expect(await refused('thanks @month')).toBe(
 			'a username written as a handle (@month)'

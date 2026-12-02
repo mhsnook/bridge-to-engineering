@@ -325,12 +325,13 @@ function lookupOf(people: PeopleIndex) {
 
 // Lower-cased words of names the admin's own text uses, which are never
 // taken for a user's name: the crew's names and handles, the projects' keys
-// and names, the admin's own name.
+// and names, the admin's own name. The admin's name is their Access email,
+// so only what comes before the @ counts, or "gmail" and "com" would pass.
 export const namedWords = (names: Array<string>) =>
 	new Set(
 		names.flatMap((name) =>
 			Array.from(
-				name.normalize('NFC').toLowerCase().matchAll(WORD),
+				name.replace(/@.*/s, '').normalize('NFC').toLowerCase().matchAll(WORD),
 				(m) => m[0]
 			)
 		)
