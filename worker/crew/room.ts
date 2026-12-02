@@ -17,6 +17,7 @@ import {
 	fixedRouting,
 	githubAccess,
 	githubEventLine,
+	githubPrefix,
 	GITHUB_AUTHOR,
 	GITHUB_CLOSED_DAYS,
 	GITHUB_DEPLOY_DAYS,
@@ -183,6 +184,34 @@ import {
 	triageFeedback,
 } from './feedback-store'
 import { withSql } from '../db'
+import {
+	editParkedText,
+	parkBoxes,
+	parkedByIds,
+	parkedChangeNotes,
+	parkedItems,
+	pruneParked,
+	pullRequestRitualText,
+	setParkedState,
+	stateChange,
+	type ClosedPullRequest,
+	type FoundBox,
+} from './parked'
+import {
+	forgetProjectRituals,
+	ritual,
+	ritualChangeNote,
+	rituals,
+	ritualsFor,
+	seedRituals,
+	setRitual,
+} from './rituals'
+import type {
+	ParkedItemType,
+	ParkedStateInputType,
+	RitualInputType,
+	RitualType,
+} from '../../shared/rituals'
 
 // The room's one instance. Renaming it starts a fresh room and leaves the
 // production data behind: change the schema with an in-place migration in
@@ -775,6 +804,42 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				settled_cursor text,
 				updated_at text not null
 			);
+			-- The admin's rituals (worker/crew/rituals.ts): a prompt an agent
+			-- runs when its trigger fires. prompt is null while it is the one in
+			-- code (shared/rituals.ts); project is null for every project.
+			create table if not exists ritual (
+				key text primary key,
+				name text not null,
+				trigger text not null,
+				agent text not null,
+				prompt text,
+				prompt_at text,
+				enabled integer not null,
+				project text,
+				updated_at text not null
+			);
+			-- The boxes a closed pull request left unchecked, to triage later
+			-- (worker/crew/parked.ts). found is the text as found, which the
+			-- admin's rewording leaves alone, so a second delivery parks nothing
+			-- twice.
+			create table if not exists parked_item (
+				id integer primary key autoincrement,
+				project text not null,
+				repo text not null,
+				number integer not null,
+				pr_title text not null,
+				pr_url text not null,
+				heading text,
+				text text not null,
+				found text not null,
+				source text not null,
+				state text not null,
+				issue text,
+				agent text,
+				at text not null,
+				updated_at text not null,
+				unique (project, repo, number, source, found)
+			);
 			create table if not exists schema_version (version integer not null);
 		`
 		const version =
@@ -807,6 +872,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			this
 				.sql`insert into schema_version (version) values (${migrations.length})`
 		}
+		seedRituals(this.sql.bind(this), now())
 	}
 
 	// The room served one app, named in wrangler.jsonc, before it kept
@@ -3248,6 +3314,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			this.push({ type: 'charter', room: projectPlace(key) })
 			this.sql`delete from focus where project = ${key}`
 			this.push({ type: 'focus' })
+			forgetProjectRituals(this.sql.bind(this), key)
+			this.push({ type: 'rituals' })
+			this.push({ type: 'parked' })
 			this.push({ type: 'github' })
 		}
 		return removed
@@ -3520,6 +3589,152 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				select started_at from meeting where brief_at = ${briefAt}`[0]
 				?.started_at ?? null
 		)
+	}
+
+	// ---- Rituals and parked items -------------------------------------------
+
+	rituals(): Array<RitualType> {
+		return rituals(this.sql.bind(this))
+	}
+
+	// The admin's change to a ritual. The agent that runs it hears about it.
+	setRitual(
+		key: string,
+		input: RitualInputType
+	):
+		| { ok: true; ritual: RitualType }
+		| { ok: false; status: 400 | 404; error: string } {
+		const sql = this.sql.bind(this)
+		const before = ritual(sql, key)
+		if (!before) return { ok: false, status: 404, error: 'No such ritual' }
+		const projects = this.projects()
+		if (
+			input.project != null &&
+			!projects.some((one) => one.key === input.project)
+		) {
+			return { ok: false, status: 400, error: 'No such project' }
+		}
+		const after = setRitual(sql, key, input, now())
+		if (!after) return { ok: false, status: 404, error: 'No such ritual' }
+		const note = ritualChangeNote(
+			before,
+			after,
+			(project) => projects.find((one) => one.key === project)?.name ?? project
+		)
+		if (note) this.adminChanged(note.agent, note.what)
+		this.push({ type: 'rituals' })
+		return { ok: true, ritual: after }
+	}
+
+	restoreRitualPrompt(key: string) {
+		const original = ritual(this.sql.bind(this), key)?.original
+		return original
+			? this.setRitual(key, { prompt: original })
+			: {
+					ok: false as const,
+					status: 404 as const,
+					error: 'No such ritual in code',
+				}
+	}
+
+	// What a closed pull request left unchecked goes on the list, whatever
+	// the rituals. Each ritual on for its project is then told about the new
+	// items, as a wake that counts against AGENT_WAKES_PER_HOUR; past the
+	// limit, the agent hears at its next run instead. A pull request with
+	// nothing new to park wakes nobody. The caller delivers what this returns.
+	parkPullRequest(pr: ClosedPullRequest, boxes: Array<FoundBox>) {
+		const sql = this.sql.bind(this)
+		if (!this.listsRepo(pr)) return []
+		pruneParked(sql)
+		const due = ritualsFor(sql, 'pull_request.closed', pr.project).filter(
+			(one) => crew[one.agent].active
+		)
+		const items = parkBoxes(sql, pr, boxes, due[0]?.agent ?? null, now())
+		if (!items.length) return []
+		this.push({ type: 'parked' })
+		const ref = `${githubPrefix(this.projects(), pr)}#${pr.number}`
+		return due.flatMap((one) => {
+			const body = pullRequestRitualText({ ...one, pr, ref, items })
+			if (this.takeAgentWake()) {
+				return [
+					{
+						agent: one.agent,
+						body,
+						attributes: { ritual: one.key, project: pr.project },
+					},
+				]
+			}
+			this.adminChanged(
+				one.agent,
+				`left you the ritual "${one.name}" for ${ref}, which closed while the wake limit was reached: triage its ${items.length} new parked items, which parked_items lists`
+			)
+			return []
+		})
+	}
+
+	parked(): Array<ParkedItemType> {
+		return parkedItems(this.sql.bind(this))
+	}
+
+	// The admin's batch: each agent a ritual told about an item hears once.
+	setParkedState(input: ParkedStateInputType) {
+		const issue = input.state === 'filed' ? (input.issue ?? null) : null
+		const changed = setParkedState(
+			this.sql.bind(this),
+			input.ids,
+			input.state,
+			issue,
+			now()
+		)
+		for (const note of parkedChangeNotes(
+			changed,
+			stateChange(input.state, issue)
+		)) {
+			this.adminChanged(note.agent, note.what)
+		}
+		if (changed.length) this.push({ type: 'parked' })
+		return { changed: changed.length }
+	}
+
+	editParked(id: number, text: string) {
+		const sql = this.sql.bind(this)
+		if (!parkedByIds(sql, [id]).length) return false
+		const edited = editParkedText(sql, id, text, now())
+		if (edited) {
+			for (const note of parkedChangeNotes(
+				[edited],
+				(what) => `reworded ${what}`
+			)) {
+				this.adminChanged(note.agent, note.what)
+			}
+			this.push({ type: 'parked' })
+		}
+		return true
+	}
+
+	// An agent's own changes go in its run's receipt, not to the admin.
+	markParked(agent: CrewKey, input: ParkedStateInputType, thread: RunKey) {
+		const sql = this.sql.bind(this)
+		const known = new Set(parkedByIds(sql, input.ids).map((item) => item.id))
+		const issue = input.state === 'filed' ? (input.issue ?? null) : null
+		const changed = setParkedState(sql, input.ids, input.state, issue, now())
+		if (changed.length) {
+			this.workspaceEdited(
+				agent,
+				stateChange(
+					input.state,
+					issue
+				)(
+					`${changed.length === 1 ? 'parked item' : 'parked items'} ${changed.map((item) => item.id).join(', ')}`
+				),
+				thread
+			)
+			this.push({ type: 'parked' })
+		}
+		return {
+			changed: changed.map((item) => item.id),
+			unknown: input.ids.filter((id) => !known.has(id)),
+		}
 	}
 
 	// ---- GitHub's log -------------------------------------------------------
