@@ -20,16 +20,24 @@ declare module 'mdast' {
 const mention = /(^|\s)(@[A-Za-z][\w-]*)/g
 // "#854", "sunlo#854" or "owner/name#854", but not "&#854;" or a URL's
 // "/#854". A word before the "#" that is no project's key, as in "a#854",
-// leaves the whole match as text.
+// or a path that is no listed repository, as in "docs/notes.md#3", leaves
+// the whole match as text.
 const issueRef = /(^|[^\w&#/.-])((?:(?:[\w.-]+\/)?[\w.-]+)?#\d+)(?![\w-])/g
 
 // A fenced block in a component's language, or in mermaid, becomes a
 // <figure> that CrewText draws as that component, an @mention in prose
 // renders bold, and "#854" or "sunlo#854" becomes a link to that issue or
-// pull request. `projects` are the projects' keys.
+// pull request. `projects` are the projects' keys, and `repos` the
+// repositories they list.
 // Code is never touched, so JSON in a block keeps its "@name".
-export function remarkCrew(options: { projects?: ReadonlyArray<string> } = {}) {
+export function remarkCrew(
+	options: {
+		projects?: ReadonlyArray<string>
+		repos?: ReadonlyArray<string>
+	} = {}
+) {
 	const keys = new Set(options.projects)
+	const repos = new Set(options.repos?.map((repo) => repo.toLowerCase()))
 	return (tree: Root) => {
 		visit(tree, 'code', (node, index, parent) => {
 			if (!parent || index === undefined) return
@@ -50,7 +58,10 @@ export function remarkCrew(options: { projects?: ReadonlyArray<string> } = {}) {
 		splitText(tree, issueRef, (ref) => {
 			const at = ref.lastIndexOf('#')
 			const on = ref.slice(0, at)
-			if (on && !on.includes('/') && !keys.has(on)) {
+			if (
+				on &&
+				(on.includes('/') ? !repos.has(on.toLowerCase()) : !keys.has(on))
+			) {
 				return { type: 'text', value: ref }
 			}
 			return {
