@@ -1,5 +1,17 @@
+import { readFileSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
-import { briefDue } from './weekly'
+import { RETIRED } from '../../shared/weekly'
+import type { Sql } from './paintings'
+import {
+	answerOlderBriefs,
+	briefDue,
+	readStatusLines,
+	recordProjectReport,
+	reportedProjects,
+	waitingBriefs,
+	writeStatusLine,
+} from './weekly'
 
 const weekly = { briefAt: null, meetingAt: null, timezone: 'America/New_York' }
 
@@ -30,5 +42,106 @@ describe('briefDue', () => {
 				briefAt: '2026-10-25T08:00:05Z',
 			})
 		).toBe(false)
+	})
+})
+
+// The room's own DDL for these tables, read from room.ts so a test never
+// runs against a copy that drifted.
+function weeklyRoom() {
+	const source = readFileSync('worker/crew/room.ts', 'utf8')
+	const table = (name: string) =>
+		new RegExp(
+			`create table if not exists ${name} \\([\\s\\S]*?\\n\\t\\t\\t\\);`
+		).exec(source)?.[0] ?? ''
+	const db = new DatabaseSync(':memory:')
+	db.exec(
+		['message', 'status_line', 'meeting_report', 'meeting_project_report']
+			.map(table)
+			.join('\n')
+	)
+	const sql: Sql = <T>(
+		strings: TemplateStringsArray,
+		...values: Array<string | number | null>
+	) => db.prepare(strings.join('?')).all(...values) as Array<T>
+	const card = (id: string, at: string, kind: string, answer?: string) =>
+		sql`
+			insert into message (id, at, author, author_name, body, card, answer, place)
+			values (${id}, ${at}, 'command-1', 'Riker', 'text',
+				${JSON.stringify({ kind, title: id, actions: [], ref: null })},
+				${answer ?? null}, 'ready')`
+	return { sql, card }
+}
+
+describe('the briefs waiting on the admin', () => {
+	it('retires only the older briefs and reports that still wait', () => {
+		const { sql, card } = weeklyRoom()
+		card('b1', '2026-11-01T04:00:00Z', 'brief')
+		card('r1', '2026-11-01T09:00:00Z', 'report')
+		card('k1', '2026-11-02T04:00:00Z', 'know')
+		card('b2', '2026-11-08T04:00:00Z', 'brief', '{"actionId":"dismiss"}')
+		card('b3', '2026-11-15T04:00:00Z', 'brief')
+		card('b4', '2026-11-22T04:00:00Z', 'brief')
+		expect(waitingBriefs(sql).map((brief) => brief.id)).toEqual([
+			'b1',
+			'r1',
+			'b3',
+			'b4',
+		])
+		const answer = {
+			actionId: RETIRED.id,
+			label: RETIRED.label,
+			by: 'Riker',
+			at: '2026-11-22T04:00:00Z',
+		}
+		expect(answerOlderBriefs(sql, '2026-11-22T04:00:00Z', answer)).toEqual([
+			'b1',
+			'r1',
+			'b3',
+		])
+		expect(waitingBriefs(sql).map((brief) => brief.id)).toEqual(['b4'])
+		const kept = sql<{ id: string; answer: string | null }>`
+			select id, answer from message where id in ('b2', 'k1') order by id`
+		expect(kept).toEqual([
+			{ id: 'b2', answer: '{"actionId":"dismiss"}' },
+			{ id: 'k1', answer: null },
+		])
+		// Old cards keep parsing: the answer is the shape every answer has.
+		expect(
+			JSON.parse(
+				sql<{ answer: string }>`select answer from message where id = 'b1'`[0]
+					.answer
+			)
+		).toEqual(answer)
+	})
+})
+
+describe('status lines', () => {
+	it('keeps one line an agent, the latest', () => {
+		const { sql } = weeklyRoom()
+		writeStatusLine(sql, 'product-1', 'First', '2026-11-01T00:00:00Z')
+		writeStatusLine(sql, 'product-1', 'Second', '2026-11-02T00:00:00Z')
+		writeStatusLine(sql, 'command-2', 'Data', '2026-11-03T00:00:00Z')
+		const lines = readStatusLines(sql)
+		expect(lines.get('product-1')).toEqual({
+			text: 'Second',
+			at: '2026-11-02T00:00:00Z',
+		})
+		expect(lines.size).toBe(2)
+	})
+})
+
+describe('the pre-meeting reports filed', () => {
+	it('are per project and per brief, and count a report from before', () => {
+		const { sql } = weeklyRoom()
+		const week = '2026-11-22T04:00:00Z'
+		recordProjectReport(sql, week, 'sunlo', 'm1')
+		recordProjectReport(sql, week, 'sunlo', 'm2')
+		recordProjectReport(sql, '2026-11-15T04:00:00Z', 'scenetest', 'm3')
+		expect(reportedProjects(sql, week)).toEqual({
+			projects: new Set(['sunlo']),
+			whole: false,
+		})
+		sql`insert into meeting_report (brief_at, message_id) values (${week}, 'm0')`
+		expect(reportedProjects(sql, week).whole).toBe(true)
 	})
 })
