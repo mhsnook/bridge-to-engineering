@@ -2960,14 +2960,17 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					place: message.place,
 				})
 			: null
+		// The card sits in the agent's own room, where a bare "#14" names no
+		// repository once two projects have one.
+		const repo = at?.repo ?? ''
 		const answer = {
 			actionId: FILE.id,
 			label:
 				input.draft.type === 'comment'
-					? `Commented on #${input.draft.issue}`
+					? `Commented on ${repo}#${input.draft.issue}`
 					: input.draft.type === 'milestone'
-						? 'Created the milestone'
-						: `Filed #${result.number}`,
+						? `Created the milestone on ${repo}`
+						: `Filed ${repo}#${result.number}`,
 			by: input.name,
 			at: now(),
 			url: result.url,
