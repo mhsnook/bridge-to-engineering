@@ -152,6 +152,18 @@ What needs you arrives in the room as a card:
 
 Every card can also be dismissed, with or without a line of feedback. Dismissing wakes nobody, so it never cuts into a reply the agent is writing: the agent hears it, and your feedback, at the start of its next run in the conversation that posted the card, and feedback becomes one of its memories, so it learns what you do not want.
 
+### Streamed replies
+
+An agent's own room can stream its replies: you watch the answer appear as the agent writes it, and the room keeps it as the agent's message when it ends. It is off for each agent until you turn it on, with "Stream replies in this room" in the room's details (the `dm_stream` table; `GET` and `PUT /api/crew/rooms/:room/streaming`).
+
+- **With it off**, your message reaches the agent as a `<room-message>` signal and it answers with `post_to_room`, as before.
+- **With it on**, your message reaches the agent's `memory` conversation as a user turn (`deliverDm` in `.flue/crew.ts`), and its answer is the text it writes. The room records the turn in `dm_turn`, follows it with Flue's `init().read(…, { onEvent })` while `keepAlive()` holds the room open, and cuts the reply out of the conversation's stream (`dmSegmenter` in `worker/crew/dm-stream.ts`): the text after your message, up to the next input or the end of the response. Text the agent writes for anything else, such as a ritual that joined the same response, is not part of it.
+- **The browser** gets the reply so far in a `dm-delta` socket event, a few times a second, and the whole of it again when it connects mid-reply, so a phone that slept picks up where it was. When the reply ends, the room saves it as the agent's message, and the bubble gives way to it. A reply that came to no text saves nothing.
+- **If the room cannot read the reply**, it asks the agent to post it with `post_to_room` instead. A run that fails partway keeps what it wrote.
+- **Two messages before the agent's next turn** get one answer, after the second.
+- **There is no stop button.** Flue's abort stops everything queued in the conversation too.
+- A component block that does not parse shows as its source, since a streamed reply cannot be refused the way a post can.
+
 ### Every room's charter
 
 Each agent's room keeps a **charter**: the admin's principles (philosophy, strategy, taste) and lessons (how they decide), which the room's agent proposes with `propose_charter` and which count only once you keep them. It shows in the room's details, and every run of that agent reads its kept entries.

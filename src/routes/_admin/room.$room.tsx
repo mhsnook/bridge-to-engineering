@@ -31,6 +31,10 @@ import { SidePanelSlot } from '@/components/crew/side-panel'
 import { RoomThreadCompose } from '@/components/crew/room-thread-compose'
 import { DetailsPanel, useDetailsPanel } from '@/components/crew/details-panel'
 import { RoomTimeline } from '@/components/crew/room-timeline'
+import {
+	StreamingReply,
+	useStreamingLength,
+} from '@/components/crew/streaming-reply'
 
 export const Route = createFileRoute('/_admin/room/$room')({
 	params: {
@@ -82,6 +86,7 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 	const runs = useRunParts(thread.messages, members, shown)
 	const liveSteps = runs.live.reduce((sum, run) => sum + run.steps.length, 0)
 	const myAuthor = adminAuthor(me.uid)
+	const streamed = useStreamingLength(room)
 
 	return (
 		<div className="flex h-full min-h-0">
@@ -108,7 +113,9 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 					</Button>
 				</header>
 				<MessageScroller
-					dependency={thread.messages.length + working.length + liveSteps}
+					dependency={
+						thread.messages.length + working.length + liveSteps + streamed
+					}
 				>
 					{thread.messages.length ? (
 						<RoomTimeline
@@ -123,6 +130,7 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 					)}
 					<WorkingMarker agents={working} />
 					<LiveRuns runs={runs.live} />
+					<StreamingReply agent={room} />
 				</MessageScroller>
 				<RoomThreadCompose
 					room={room}

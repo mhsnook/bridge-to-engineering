@@ -116,7 +116,12 @@ export function useCrewMember(
 			tagName: 'crew-context',
 			body: thread
 				? await room.threadContext(agent, thread)
-				: await room.agentContext(agent, messageId ?? null, run),
+				: await room.agentContext(
+						agent,
+						messageId ?? null,
+						run,
+						delivery.kind === 'user'
+					),
 		})
 	})
 	useAgentFinish(async () => {
@@ -226,6 +231,7 @@ function placeInstructions(shared: SharedPlaceType | null) {
 	if (!shared) {
 		return `This conversation is your own room, where the admin talks with you alone, and where your desk work arrives: your cards' answers, rituals and scheduled runs.
 - A <room-message> is the admin writing to you here. Answer it with post_to_room. Whatever the admin asks for, such as an analysis or a chart, comes back here.
+- A message from the admin with no tag around it is also the admin writing to you here. Your answer is the text you write: the admin watches it appear as you write it, and the room keeps it as your message. Do not post_to_room to answer it; use post_to_room only for a second, separate message.
 - To raise something in a shared room, post there with post_to_shared_room and its "room": "ready", or a project's key.
 
 ${rooms} What the admin tells you here stays here, unless they ask you to carry it, or it is plainly for the crew.`
@@ -252,7 +258,7 @@ The room keeps a list of parked items: the boxes that closed pull requests left 
 
 For a small favour from another room's officer, such as one check or one number, pass_note to them instead of asking in the Ready Room. It opens a side-thread off a note in your own room, and they see only that thread. A <thread-reply> is their answer: reply_in_thread with its thread id if you need more, and close it when you have what you need.
 
-Nobody reads your final reply. Post at most twice a run, and only what is worth the admin's attention. If nothing new needs you, post nothing.`
+Except for an untagged message from the admin, nobody reads the text you write: answer everything else with the tool for its room. Post at most twice a run, and only what is worth the admin's attention. If nothing new needs you, post nothing.`
 }
 
 const githubRepositories = `Each project lists its repositories on GitHub, its main one first, and your <crew-context> names them. Every GitHub tool takes \`project\`, a project's key, and \`repo\` (owner/name) for a project with several repositories. Leave \`project\` out when the message that woke you came from that project's room.

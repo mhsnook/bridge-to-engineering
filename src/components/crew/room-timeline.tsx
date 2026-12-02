@@ -51,6 +51,8 @@ import type { RunParts } from '@/lib/run-parts'
 type Group = { author: string; messages: Array<CrewMessageType> }
 
 // Consecutive messages from one author within ten minutes read as one turn.
+// A side-thread ends its turn, so what follows it reads as a new message, not
+// as part of the thread.
 function groupMessages(messages: Array<CrewMessageType>) {
 	const groups: Array<Group> = []
 	for (const message of messages) {
@@ -59,6 +61,7 @@ function groupMessages(messages: Array<CrewMessageType>) {
 		if (
 			last &&
 			previous &&
+			!previous.thread &&
 			last.author === message.author &&
 			dayLabel(previous.at) === dayLabel(message.at) &&
 			Date.parse(message.at) - Date.parse(previous.at) < 10 * 60_000

@@ -1171,3 +1171,6 @@ export type RoomEvent =
 	| { type: 'parked' }
 	// A run started, took a step, or ended.
 	| { type: 'run'; run: RunType }
+	// The agent's streamed reply to the admin's message `messageId` so far,
+	// whole each time, or null once the reply is saved or came to nothing.
+	| { type: 'dm-delta'; agent: CrewKey; messageId: string; text: string | null }
