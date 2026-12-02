@@ -18,7 +18,11 @@ describe("CrewRoom's migrations", () => {
 		expect(list.indexOf('keyGithubLogByProject')).toBe(15)
 	})
 
-	it("connects the seeded project's database reader 17th", () => {
-		expect(migrations().indexOf('connectSeededProject')).toBe(16)
+	it('scopes feedback by project 17th', () => {
+		expect(migrations().indexOf('scopeFeedbackByProject')).toBe(16)
+	})
+
+	it("connects the seeded project's database reader 18th", () => {
+		expect(migrations().indexOf('connectSeededProject')).toBe(17)
 	})
 })

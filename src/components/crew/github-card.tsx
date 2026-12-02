@@ -67,7 +67,9 @@ export function GithubCard({
 			]}
 		>
 			<div className="text-muted-foreground text-sm">
-				<CrewText text={message.body} />
+				<RefScope value={at?.project ?? null}>
+					<CrewText text={message.body} />
+				</RefScope>
 			</div>
 			{at?.repo && (
 				<p

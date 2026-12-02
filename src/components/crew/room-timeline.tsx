@@ -269,7 +269,11 @@ function AuthorGroup({
 										align={mine ? 'end' : 'start'}
 										className={cn(
 											'min-w-0 whitespace-normal',
-											blocks ? 'w-full max-w-2xl' : 'max-w-full @md:max-w-[80%]'
+											blocks
+												? 'w-full max-w-2xl'
+												: 'max-w-full @md:max-w-[80%]',
+											// A reference link's own colour is the bubble's.
+											mine && '[&_a]:text-inherit'
 										)}
 									>
 										<CrewText text={message.body} />

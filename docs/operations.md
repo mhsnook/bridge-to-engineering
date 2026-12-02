@@ -32,6 +32,7 @@ The commands, from this repository's root:
 | `GITHUB_APP_ID`              | The GitHub App the agents file and edit issues as (`worker/crew/github.ts`)        | Optional   | The same value, if previews should use GitHub               |
 | `GITHUB_APP_INSTALLATION_ID` | That app's installation on the projects' repositories                              | Optional   | The same value, if previews should use GitHub               |
 | `GITHUB_APP_PRIVATE_KEY`     | That app's private key, in PKCS#8                                                  | Optional   | A second key of the same app, if previews should use GitHub |
+| `FEEDBACK_TOKEN_<KEY>`       | Reads a project's feedback endpoint, one per project (`worker/feedback.ts`)        | Optional   | Leave it out; set it on one preview by name to test it      |
 
 `DEV_ADMIN_EMAIL` belongs in `.dev.vars` alone. The Worker honours it only for a request to `localhost`, so it does nothing elsewhere, and it has no place in production or the base config.
 
@@ -127,3 +128,20 @@ In this order. Each step says how to tell it worked.
 - [ ] **Workers Logs.** How to tell: the Worker's **Observability** tab shows the requests of the last few minutes, with their console output. Each preview keeps logs of its own, apart from production's; look for them from the preview's page in the Worker's **Previews** section.
 - [ ] **A preview end to end.** Push a branch, open its Preview URL from the bot's comment, sign in, and @mention an agent in the Ready Room. How to tell: the agent answers, its steps show under "is working…", and the run appears in the gateway's logs. The preview's room starts empty, with none of production's messages or memories.
 - [ ] **The AI Gateway, later.** Model calls go through the `sunlo-admin` gateway until this step. To move them to one named for the app, first create a gateway named `ready-room` under **AI › AI Gateway**, then change `"AI_GATEWAY_ID": "sunlo-admin"` to `"AI_GATEWAY_ID": "ready-room"` in both `vars` and `previews.vars` of `wrangler.jsonc`, in one commit. In that order: a deploy that names a gateway before it exists fails every model call. How to tell: after the change deploys, a message to an agent shows its model calls in the `ready-room` gateway's **Logs**.
+
+### `FEEDBACK_TOKEN_<KEY>`
+
+One secret per project whose feedback Ready Room reads: `FEEDBACK_TOKEN_` and the project's key in capitals, with dashes as underscores (`FEEDBACK_TOKEN_SUNLO`). The Worker reads no other name for that project. Without it, the project's section of the Feedback page says the token is not set, and nothing is fetched. The project's endpoint holds the same value (`docs/feedback-endpoint.md`).
+
+A preview with it reads strangers' feedback on the preview's hostname, so leave it out of the base config, and set it on one preview by name while you test feedback there.
+
+To set it, or rotate it, generate a value, give it to the project's endpoint, then set it here:
+
+```bash
+secret_file=$(mktemp)
+openssl rand -base64 32 > "$secret_file"
+pnpm exec wrangler secret put FEEDBACK_TOKEN_SUNLO < "$secret_file"
+cat "$secret_file"
+```
+
+Set what it prints as the endpoint's token in the project, then `rm "$secret_file"`. While rotating: between the two changes the endpoint refuses the old or the new token, and the Feedback page says the endpoint refused the token. Nothing is lost; the page reads again on the next load.
