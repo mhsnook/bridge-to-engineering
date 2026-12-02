@@ -17,7 +17,6 @@ import {
 	displayName,
 	githubAccess,
 	handleOf,
-	READY_ROOM,
 	type CrewKey,
 	type CrewMember,
 } from '../../shared/crew'
@@ -80,12 +79,11 @@ export function useCrewMember(
 	for (const tool of crewTools(agent, thread, { seesImages })) useTool(tool)
 	for (const tool of options.tools?.(thread) ?? []) useTool(tool)
 	const delivery = useDelivery()
+	const messageId =
+		delivery.kind === 'signal' ? delivery.attributes?.messageId : undefined
 	const github = githubAccess[agent]
 	if (github) {
-		const room =
-			delivery.kind === 'signal' ? delivery.attributes?.room : undefined
-		const wokenIn = room && room !== READY_ROOM ? room : null
-		for (const tool of githubTools(agent, github, thread, wokenIn)) {
+		for (const tool of githubTools(agent, github, thread, messageId ?? null)) {
 			useTool(tool)
 		}
 	}
@@ -95,8 +93,6 @@ export function useCrewMember(
 		useTool(runSqlTool)
 	}
 
-	const messageId =
-		delivery.kind === 'signal' ? delivery.attributes?.messageId : undefined
 	useAgentStart(async ({ append }) => {
 		const room = await roomFor()
 		append({

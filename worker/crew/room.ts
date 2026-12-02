@@ -785,14 +785,18 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			values ('sunlo', 'Sunlo', 'mhsnook/sunlo', 'https://sunlo.app', ${SUNLO_DESCRIPTION}, ${now()})`
 	}
 
-	// The GitHub log held one repository, and a project one `repo`.
+	// The GitHub log held one repository, and a project one `repo`. One
+	// transaction, so a failure leaves the old tables whole for the next
+	// start to try again.
 	private keyGithubLogByProject() {
-		keyGithubLogByProject(
-			this.sql.bind(this),
-			(table) => this.tableColumns(table),
-			this.ctx.storage.kv.get<string>(GITHUB_CHECKED_AT) ?? null
-		)
-		this.ctx.storage.kv.delete(GITHUB_CHECKED_AT)
+		this.ctx.storage.transactionSync(() => {
+			keyGithubLogByProject(
+				this.sql.bind(this),
+				(table) => this.tableColumns(table),
+				this.ctx.storage.kv.get<string>(GITHUB_CHECKED_AT) ?? null
+			)
+			this.ctx.storage.kv.delete(GITHUB_CHECKED_AT)
+		})
 	}
 
 	// There was one shared room, the Common Room, at the place "room". What
@@ -1817,9 +1821,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			commonKnowledge: this.commonKnowledge(),
 			projects: this.briefedProjects(),
 			focus: this.briefedFocus(),
-			wokenIn: projectOfPlace(
-				(messageId && this.messageById(messageId)?.place) || ''
-			),
+			wokenIn: this.wokenIn(messageId),
 			sitrep: this.sitrep(),
 			documents: this.documents(room),
 			github: githubAccess[agent]
@@ -3217,12 +3219,20 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	// The repository a GitHub tool call works on (resolveGithubTarget).
-	// `wokenIn` is the key of the project whose room woke the run.
+	// `messageId` is the message that woke the run, as its briefing had it.
 	githubTarget(
 		input: { project?: string; repo?: string },
-		wokenIn: string | null
+		messageId: string | null
 	) {
-		return resolveGithubTarget(this.projects(), input, wokenIn)
+		return resolveGithubTarget(this.projects(), input, this.wokenIn(messageId))
+	}
+
+	// The key of the project whose room the message that woke a run was
+	// written in, or null.
+	private wokenIn(messageId: string | null) {
+		return projectOfPlace(
+			(messageId && this.messageById(messageId)?.place) || ''
+		)
 	}
 
 	keepsakes(at: string) {

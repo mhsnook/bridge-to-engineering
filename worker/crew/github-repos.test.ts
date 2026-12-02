@@ -78,6 +78,16 @@ describe('keyGithubLogByProject', () => {
 		expect(projectRepos(sql)).toHaveLength(2)
 	})
 
+	it('finishes after an attempt that stopped before its rename', () => {
+		const sql = room((sql) => {
+			seedOldRoom(sql)
+			sql`create table github_item_by_project (project text)`
+			sql`create table github_deploy_by_project (project text)`
+		})
+		expect(githubItems(sql, NOW)).toHaveLength(1)
+		expect(githubDeploys(sql)).toHaveLength(1)
+	})
+
 	it('drops a log that no project had a repository for', () => {
 		const sql = room((sql) => {
 			sql`

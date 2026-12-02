@@ -96,6 +96,8 @@ export function keyGithubLogByProject(
 				order by created_at, key limit 1`[0]
 		: undefined
 	if (!columns('github_item').has('project')) {
+		// Left by an attempt that stopped before its rename.
+		sql`drop table if exists github_item_by_project`
 		sql`
 			create table github_item_by_project (
 				project text not null,
@@ -122,6 +124,7 @@ export function keyGithubLogByProject(
 		sql`alter table github_item_by_project rename to github_item`
 	}
 	if (!columns('github_deploy').has('project')) {
+		sql`drop table if exists github_deploy_by_project`
 		sql`
 			create table github_deploy_by_project (
 				project text not null,

@@ -56,15 +56,16 @@ const WHERE =
 // The GitHub tools, for the crew members in `githubAccess`. "write" drafts
 // cards for anything new, and edits epics, issues and milestones directly;
 // "read" only reads. None exist until the GitHub App's secrets are set.
-// `wokenIn` is the key of the project whose room woke the run, if one did.
+// `messageId` is the message that woke the run: a call that names no
+// project works on the project whose room it was written in.
 export function githubTools(
 	agent: CrewKey,
 	access: 'read' | 'write',
 	thread: RunKey,
-	wokenIn: string | null
+	messageId: string | null
 ) {
 	if (!githubConfigured(env)) return []
-	const target = targetFor(wokenIn)
+	const target = targetFor(messageId)
 	const read = readTools(target)
 	return access === 'write'
 		? [...read, ...writeTools(agent, thread, target)]
@@ -75,9 +76,9 @@ type Target = ReturnType<typeof targetFor>
 
 // An agent module cannot wait on the room, so the tools are defined before
 // the projects are known. Each call asks the room which repository it means.
-function targetFor(wokenIn: string | null) {
+function targetFor(messageId: string | null) {
 	return async (input: { project?: string; repo?: string }) => {
-		const found = await (await roomFor()).githubTarget(input, wokenIn)
+		const found = await (await roomFor()).githubTarget(input, messageId)
 		if (!found.ok) throw new Error(found.error)
 		const github = githubFor(env, found.at.repo)
 		if (!github) throw new Error('GitHub is not connected.')
