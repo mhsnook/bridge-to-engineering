@@ -32,7 +32,13 @@ import {
 	type RoomKey,
 	type SharedPlaceType,
 } from '../../../shared/crew'
-import { isNewFor, isWorking, roomQuery, threadQuery } from '@/lib/crew'
+import {
+	conversationShownIn,
+	isNewFor,
+	isWorkingIn,
+	roomQuery,
+	threadQuery,
+} from '@/lib/crew'
 import { projectsQuery } from '@/lib/projects'
 import { focusQuery } from '@/lib/focus'
 import { AdminAvatar, AgentAvatar } from './crew-parts'
@@ -229,7 +235,7 @@ function AgentRoomItem({
 			avatar={<AgentAvatar agent={agent} />}
 			name={roomNames[agent]}
 			preview={
-				isWorking(crewRoom?.statuses[agent])
+				isWorkingIn(crewRoom?.statuses[agent], conversationShownIn(null))
 					? 'Working…'
 					: last
 						? previewOf(last, myAuthor)
