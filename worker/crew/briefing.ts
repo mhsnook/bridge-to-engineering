@@ -84,7 +84,11 @@ export type UnreadTimeline = {
 }
 
 // A project, with the text of each rule the admin keeps for it.
-export type BriefedProjectType = ProjectType & { rules: Array<string> }
+export type BriefedProjectType = ProjectType & {
+	rules: Array<string>
+	// What the project's database reader lets the crew ask, in a line.
+	database?: string
+}
 
 export type BriefingInput = {
 	now: string
@@ -239,6 +243,7 @@ export function projectsText(projects: Array<BriefedProjectType>) {
 					`### ${project.name} (\`${project.key}\`)`,
 					project.description,
 					`${project.repos.length > 1 ? 'Repositories' : 'Repository'}: ${project.repos.join(', ') || 'none yet'}. Runs at: ${project.url ?? 'nowhere yet'}.`,
+					project.database ?? '',
 					rulesText(project.rules),
 				]
 					.filter(Boolean)

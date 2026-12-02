@@ -1132,6 +1132,8 @@ export type RoomEvent =
 	| { type: 'charter'; room: CharterKeyType }
 	// A project's focus changed.
 	| { type: 'focus' }
+	// A project's database reader changed (shared/project-data.ts).
+	| { type: 'project-data' }
 	| { type: 'common-knowledge' }
 	| { type: 'document'; id: number }
 	| { type: 'painter-styles' }

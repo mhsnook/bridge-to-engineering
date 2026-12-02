@@ -17,4 +17,8 @@ describe("CrewRoom's migrations", () => {
 		expect(list.indexOf('addAnswerLinks')).toBe(14)
 		expect(list.indexOf('keyGithubLogByProject')).toBe(15)
 	})
+
+	it("connects the seeded project's database reader 17th", () => {
+		expect(migrations().indexOf('connectSeededProject')).toBe(16)
+	})
 })

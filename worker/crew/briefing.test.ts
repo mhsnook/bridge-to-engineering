@@ -556,6 +556,22 @@ describe('projectsText', () => {
 		)
 		expect(text.match(/The admin's rules/g)).toHaveLength(1)
 	})
+	it('says under each project what its database reader lets the crew ask', () => {
+		const text = projectsText([
+			{
+				key: 'sunlo',
+				name: 'Sunlo',
+				repos: [],
+				url: null,
+				description: '',
+				rules: [],
+				database: 'Database reader: yes, read-only.',
+			},
+		])
+		expect(text).toContain(
+			'Runs at: nowhere yet.\n\nDatabase reader: yes, read-only.'
+		)
+	})
 })
 
 describe('rulesText', () => {
