@@ -3471,13 +3471,14 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// ---- GitHub's log -------------------------------------------------------
 
 	// One verified webhook delivery. Its line in the project's room has no
-	// routing, so it wakes nobody. False for a delivery the room has seen.
+	// routing, so it wakes nobody. False for a delivery, or a change, the room has seen.
 	githubDelivery(
 		delivery: string,
 		result: Extract<WebhookResult, { kind: 'item' | 'remove' | 'deploy' }>
 	) {
 		const sql = this.sql.bind(this)
 		if (!takeDelivery(sql, delivery)) return false
+		if (!takeDelivery(sql, result.sameAs)) return false
 		// The route matched the repository in an earlier call; the admin may
 		// have taken it off its project since.
 		const from =

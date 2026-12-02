@@ -170,6 +170,7 @@ describe('githubWebhook', () => {
 				url: `https://github.com/${REPO}/issues/851`,
 				repo: REPO,
 			},
+			sameAs: 'issues opened mhsnook/sunlo 851 2026-10-30T10:00:00Z',
 		})
 		const closed = githubWebhook(
 			'issues',
@@ -272,6 +273,7 @@ describe('githubWebhook', () => {
 				builtAt: '2026-11-01T23:13:35Z',
 				url: `https://github.com/${REPO}/runs/124996813730`,
 			},
+			sameAs: `check_run completed mhsnook/sunlo ready-room ${SHA} 2026-11-01T23:13:35Z deployed`,
 		})
 		const outcome = (conclusion: string) => {
 			const result = githubWebhook(
@@ -316,10 +318,43 @@ describe('githubWebhook', () => {
 	it('removes a deleted or transferred issue', () => {
 		expect(
 			githubWebhook('issues', payload('deleted', { issue: issue() }), REPOS)
-		).toEqual({ kind: 'remove', at: SUNLO, number: 851 })
+		).toMatchObject({ kind: 'remove', at: SUNLO, number: 851 })
 		expect(
 			githubWebhook('issues', payload('transferred', { issue: issue() }), REPOS)
-		).toEqual({ kind: 'remove', at: SUNLO, number: 851 })
+		).toMatchObject({ kind: 'remove', at: SUNLO, number: 851 })
+	})
+
+	it("reads the GitHub App's delivery like a repository webhook's", () => {
+		const hook = githubWebhook(
+			'issues',
+			payload('labeled', { issue: issue() }),
+			REPOS
+		)
+		const app = githubWebhook(
+			'issues',
+			{
+				...payload('labeled', { issue: issue() }),
+				installation: { id: 1, node_id: 'x' },
+			},
+			REPOS
+		)
+		expect(app).toEqual(hook)
+		const later = githubWebhook(
+			'issues',
+			payload('labeled', {
+				issue: issue({ updated_at: '2026-10-30T11:00:00Z' }),
+			}),
+			REPOS
+		)
+		const sameAs = (result: typeof hook) =>
+			'sameAs' in result ? result.sameAs : null
+		expect(sameAs(later)).not.toBe(sameAs(hook))
+		const closed = githubWebhook(
+			'issues',
+			payload('closed', { issue: issue() }),
+			REPOS
+		)
+		expect(sameAs(closed)).not.toBe(sameAs(hook))
 	})
 
 	it('ignores other events, other repositories and broken payloads', () => {

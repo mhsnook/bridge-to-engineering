@@ -185,14 +185,22 @@ const outcomeOf = (
 			? 'cancelled'
 			: 'failed'
 
+// `sameAs` names the change itself, from what the payload says, so the same
+// change delivered twice with two X-GitHub-Delivery ids, through a
+// repository's webhook and the GitHub App's, is taken once.
 export type WebhookResult =
 	| { kind: 'ping' }
 	| { kind: 'ignore' }
 	// The item left the repository, so it leaves the room's copy.
-	| { kind: 'remove'; at: GithubRepoType; number: number }
+	| { kind: 'remove'; at: GithubRepoType; number: number; sameAs: string }
 	// `event` is null for a change that posts no line, such as a new label.
-	| { kind: 'item'; item: GithubItemType; event: GithubEventType | null }
-	| { kind: 'deploy'; deploy: Omit<GithubDeployType, 'liveAt'> }
+	| {
+			kind: 'item'
+			item: GithubItemType
+			event: GithubEventType | null
+			sameAs: string
+	  }
+	| { kind: 'deploy'; deploy: Omit<GithubDeployType, 'liveAt'>; sameAs: string }
 
 const LINE_ACTIONS = new Set(['opened', 'closed', 'reopened'])
 
@@ -203,7 +211,9 @@ export const repoOf = (repos: Array<GithubRepoType>, fullName: string) =>
 
 // What one delivery means for the room, from its X-GitHub-Event name and its
 // payload. Anything but an issue, a pull request or a Workers Builds check
-// run on main of a repository in `repos` is ignored.
+// run on main of a repository in `repos` is ignored. A repository's webhook
+// and the GitHub App's send the same payload, the app's with `installation`
+// added, so both are read alike.
 export function githubWebhook(
 	name: string | null | undefined,
 	payload: unknown,
@@ -221,7 +231,21 @@ export function githubWebhook(
 	if (name === 'check_run') {
 		const deploy =
 			action === 'completed' ? githubDeployOf(parsed.data.check_run, at) : null
-		return deploy ? { kind: 'deploy', deploy } : { kind: 'ignore' }
+		return deploy
+			? {
+					kind: 'deploy',
+					deploy,
+					sameAs: [
+						name,
+						action,
+						at.repo.toLowerCase(),
+						deploy.worker,
+						deploy.sha,
+						deploy.builtAt,
+						deploy.outcome,
+					].join(' '),
+				}
+			: { kind: 'ignore' }
 	}
 	const kind = name === 'issues' ? 'issue' : 'pr'
 	const item = githubItemOf(
@@ -230,8 +254,15 @@ export function githubWebhook(
 		kind
 	)
 	if (!item) return { kind: 'ignore' }
+	const sameAs = [
+		name,
+		action,
+		at.repo.toLowerCase(),
+		item.number,
+		item.updatedAt,
+	].join(' ')
 	if (kind === 'issue' && (action === 'deleted' || action === 'transferred')) {
-		return { kind: 'remove', at, number: item.number }
+		return { kind: 'remove', at, number: item.number, sameAs }
 	}
 	const sha =
 		item.state === 'merged'
@@ -248,7 +279,7 @@ export function githubWebhook(
 				...(sha ? { sha } : {}),
 			}
 		: null
-	return { kind: 'item', item, event }
+	return { kind: 'item', item, event, sameAs }
 }
 
 // ---- The room's tables (github_item, github_delivery, github_deploy) ------
