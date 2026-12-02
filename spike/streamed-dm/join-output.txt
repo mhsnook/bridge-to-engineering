@@ -1,0 +1,45 @@
+
+== A-user-joins-signal
+    9 submission_queued 19566S dispatch
+   29 submission_running 19566S dispatch
+   54   useAgentStart for signal hi from the Ready Room
+   58   model call sees ["system:You are a spike. ## Available Agents None. No subagents are currently ","user:<shared-room-message type=\"shared-room.message\"> hi from the Ready Roo"]
+  224   model call sees ["toolResult:\"waited\""]
+  414 submission_queued 9TW1RY dispatch
+  539   useAgentStart for user DM: hello
+  545   model call sees ["user:DM: hello"]
+  800   useAgentFinish
+  802 submission_settled 9TW1RY completed
+  804 submission_settled 19566S completed
+  805 reply to first : "Checking. \n\nAnswering 1 new input(s): toolResult:\"waited\"\n\nAnswering 1 new input(s): user:DM: hello"
+  808 reply to second: "Checking. \n\nAnswering 1 new input(s): toolResult:\"waited\"\n\nAnswering 1 new input(s): user:DM: hello"
+  809 chunks: conversation-reset -> appended(system:hi from the Ready Room)@NjZT -> message-started@BFB2 -> delta@BFB2 -> tool-input@BFB2 -> message-completed@BFB2 -> tool-output -> message-started@BFB2 -> delta@BFB2x3 -> message-completed@BFB2 -> appended(user:DM: hello)@MVJZ -> message-started@BFB2 -> delta@BFB2x2 -> message-completed@BFB2 -> submission-settledx2
+  809 text_delta events so far: 6
+
+== B-signal-joins-user
+  809 submission_queued 25FXY0 dispatch
+  811 submission_running 25FXY0 dispatch
+  814   useAgentStart for user DM: write me a long answer
+  815   model call sees ["system:You are a spike. ## Available Agents None. No subagents are currently ","user:DM: write me a long answer"]
+ 1111 submission_queued QYBF2Q dispatch
+ 1398   useAgentStart for signal ready room ping
+ 1401   model call sees ["user:<shared-room-message type=\"shared-room.message\"> ready room ping </sha"]
+ 1558   model call sees ["toolResult:\"waited\""]
+ 1864   useAgentFinish
+ 1865 submission_settled QYBF2Q completed
+ 1866 submission_settled 25FXY0 completed
+ 1866 reply to first : "Answering 2 new input(s): system:You are a spike. ## Ava | user:DM: write me a long answe\n\nChecking. \n\nAnswering 1 new input(s): toolResult:\"waited\""
+ 1869 reply to second: "Answering 2 new input(s): system:You are a spike. ## Ava | user:DM: write me a long answe\n\nChecking. \n\nAnswering 1 new input(s): toolResult:\"waited\""
+ 1869 chunks: conversation-reset -> appended(user:DM: write me a long answ)@WFkw -> message-started@CC48 -> delta@CC48x6 -> message-completed@CC48 -> appended(system:ready room ping)@RjJR -> message-started@CC48 -> delta@CC48 -> tool-input@CC48 -> message-completed@CC48 -> tool-output -> message-started@CC48 -> delta@CC48x3 -> message-completed@CC48 -> submission-settledx2
+ 1869 text_delta events so far: 16
+
+== C-user-alone
+ 1870 submission_queued CQS1AP dispatch
+ 1871 submission_running CQS1AP dispatch
+ 1873   useAgentStart for user DM: just you
+ 1874   model call sees ["system:You are a spike. ## Available Agents None. No subagents are currently ","user:DM: just you"]
+ 2356   useAgentFinish
+ 2357 submission_settled CQS1AP completed
+ 2358 reply to first : "Answering 2 new input(s): system:You are a spike. ## Ava | user:DM: just you"
+ 2358 chunks: conversation-reset -> appended(user:DM: just you)@MUFQ -> message-started@JW0T -> delta@JW0Tx5 -> message-completed@JW0T -> submission-settled
+ 2358 text_delta events so far: 21
