@@ -77,7 +77,7 @@ The app is a set of group chats between you and AI agents named for their jobs. 
 - The **Ready Room**, where the app opens, is about every project at once: what to work on, and what holds everywhere.
 - Each project has **a room of its own**, at `/project/<key>`, for everything about that app. Adding a project on the Projects page adds its room. Sunlo's room holds what was said in a shared room, the one shared room there was before projects.
 
-The **details** beside a shared room (the Details button in the header) depend on the room. The Ready Room's hold the Situation Report, the focus and the crew's charter. A project's room's hold what the Projects page says about the project, with a link there to edit it, that project's focus, and the project's charter; Sunlo's room also holds Sunlo's activity charts (Overview), since they read Sunlo's database. The agents' profiles, to-dos and memory are in each agent's own room.
+The **details** beside a shared room (the Details button in the header) depend on the room. The Ready Room's hold the Situation Report, the focus, the crew's charter and the fleet standards. A project's room's hold what the Projects page says about the project, with a link there to edit it, that project's focus, the project's charter, and how its repositories stand on the fleet standards; Sunlo's room also holds Sunlo's activity charts (Overview), since they read Sunlo's database. The agents' profiles, to-dos and memory are in each agent's own room.
 
 In a shared room, CLEF decides who a message wakes ("How a message reaches an agent", below), and each agent answers in the room it was asked in. Each agent also has a room of its own ("Rooms", below).
 
@@ -137,11 +137,34 @@ Every card can also be dismissed, with or without a line of feedback. The agent 
 
 Each agent's room keeps a **charter**: the admin's principles (philosophy, strategy, taste) and lessons (how they decide), which the room's agent proposes with `propose_charter` and which count only once you keep them. It shows in the room's details, and every run of that agent reads its kept entries.
 
+### Fleet standards
+
+A fleet standard is a practice every repository of every project should adopt, such as "every repository has a /ship-pr skill" or "every repository gets a weekly scan for tech debt". Each project adopts it at its own pace, so the room tracks it per repository. You keep the standards in the Ready Room's details, under **Fleet standards**, and the same panel is the **Standards** tab on the Settings page.
+
+A standard has a short name, the rule in a sentence or two, how to detect the old pattern (a path, a grep, a thing to look for), a minimal and a fuller template in Markdown, and notes from adopting it. A standard you write is in force at once. An agent proposes one with `propose_standard`, which arrives as a card in its room and counts only once you keep it, as a charter entry does. Retiring a standard takes it off the grid and out of the briefings and keeps where each repository stood, as history; you can put it back in force.
+
+Each repository stands on each standard in one of four ways:
+
+- **Meets** it.
+- **Delegated**: something else covers it, named in a line, such as the org-wide workflow in `mhsnook/.github`.
+- **Differs**, with your sign-off: why, and a day to review it. Only you set it, and no agent can change a repository you signed off. Once the day has passed, the cell is outlined in red with a clock, and the briefing says the review is overdue.
+- **Not yet**, which is also where a repository with no record stands.
+
+The panel is a grid of every project's repositories against each standard in force, with a line per project ("2 standards not yet met, 1 review overdue"); click a cell to change it. A project's room's details show its own repositories in the same grid, after the project's charter, and list where the project differs with your reason and review day. The reason is kept with the repository's adoption, not as a rule in the project's charter: a rule can be edited, deleted or moved to another charter from three places, and none of them could keep a review day in step. Taking a repository off a project, or removing the project, removes its adoption rows.
+
+What the agents read and do:
+
+- Every briefing has a "Fleet standards" section with a line per project, the standards of the project whose room woke the run with where each of its repositories stands, and the agent's own sweeps. A standard's templates are not in it: an agent reads one in full with `read_standard`.
+- `set_adoption` records that a repository meets a standard, delegates it, or has not got to it yet, with a note. `note_standard` rewrites a standard's notes from adopting it. Both appear in the run's receipt.
+- **Sweeping.** "Ask Miles to sweep it" on a standard gives Miles a to-do to bring it to every repository, and his briefing lists the repositories still open. No agent can read a repository's code yet; the agents have issue and pull request tools only. So a sweep drafts, for each open repository, an issue with the rule, how to detect the old pattern and a template, on a card you file, for a Claude Code session to do the work. Miles marks the repository not yet with a note that it is drafted, and after the first one writes what he learned into the standard's notes, so the next goes faster. Only an agent that can draft on GitHub can sweep (`canSweep` in `shared/standards.ts`), which is Miles today. The sweep starts on his next run; write to him in his room to start it now.
+
+The room keeps standards in its `standard` table and each repository's adoption in `standard_adoption`, keyed by standard and repository (`worker/crew/standards.ts`). `GET /api/standards` returns both; `POST /api/standards` adds one, `PUT /api/standards/:id` edits or retires one, `PUT /api/standards/:id/adoption` sets a repository's adoption, and `POST /api/standards/:id/sweep` asks an agent to sweep it. The schemas are in `shared/standards.ts`.
+
 ### Settings
 
 The gear in the sidebar opens **Settings** (`/settings`), which shows everything the crew keeps, for every agent and every room, so you can tidy it in one place instead of room by room. The details panels stay as they are.
 
-- **What it shows**, one kind at a time: memories (with the writing-style notes and Data's playbook, which are memories of their own kinds), to-dos (done ones too, however old), open items, charter entries (the crew's charter, each project's rules and each agent's charter), documents, and characters. Each row says whose it is and when it was saved. It links to the Projects page, and to `GET /api/crew/export` to download everything as YAML ("Deploying", below).
+- **What it shows**, one kind at a time: memories (with the writing-style notes and Data's playbook, which are memories of their own kinds), to-dos (done ones too, however old), open items, charter entries (the crew's charter, each project's rules and each agent's charter), documents, characters, and the fleet standards ("Fleet standards", above). Each row says whose it is and when it was saved. It links to the Projects page, and to `GET /api/crew/export` to download everything as YAML ("Deploying", below).
 - **Filters**: whose (an agent, a charter or a room), a search over the text, and, for memories, facts, writing style or the playbook. They live in the URL, so the back button and a shared link keep them.
 - **Edit in place**: each row has the same edit and delete buttons as the details panels, through the same routes, a to-do can be ticked done, and a character opens in the same editor. A document opens in the details beside its room, where its revisions are.
 - **In bulk**: select rows, or every row shown, and move or delete them. A move goes between owners of the same kind: a memory, a to-do or an open item to another agent, and a charter entry to another charter. A project keeps rules and an agent's room principles and lessons, so a rule or a crew entry moving to an agent's charter becomes the kind you pick. Delete does what the details panels do for one row: a memory or to-do is deleted, an open item closed, a charter entry dropped. Documents and characters are not moved or deleted in bulk.
@@ -303,7 +326,7 @@ Anything written about a document links to it. The link is ordinary Markdown who
 
 ### What an agent can do
 
-Every run starts with a briefing that `worker/crew/briefing.ts` writes: the time, Common Knowledge, the focus, the projects, the Situation Report, the list of the room's documents, the cards in the agent's room, its workspace, and what is new in a shared room and in its room since its last run. Riker's room's members also get the charter and the weekly cycle, and the agents with GitHub tools get what is open on GitHub ("GitHub's running log"). The tools:
+Every run starts with a briefing that `worker/crew/briefing.ts` writes: the time, Common Knowledge, the focus, the projects, the fleet standards, the Situation Report, the list of the room's documents, the cards in the agent's room, its workspace, and what is new in a shared room and in its room since its last run. Riker's room's members also get the charter and the weekly cycle, and the agents with GitHub tools get what is open on GitHub ("GitHub's running log"). The tools:
 
 - `activity_between`: signups, reviews and each reviewer, new decks, and library and chat counts for a window
 - `run_sql`: one SELECT, run as `admin_reader` with an 8-second timeout and at most 200 rows
@@ -316,6 +339,7 @@ Every run starts with a briefing that `worker/crew/briefing.ts` writes: the time
 - `add_todo`, `update_todo`, `remember`, `forget`, `add_open_item`, `close_open_item`, `read_room`: the workspace
 - `look_at_image`, for an agent whose model takes images: one of the images the admin pasted into a message, with a question about it ("Images", above)
 - `propose_charter`: an entry for the agent's room's charter, as a card
+- `read_standard`, `set_adoption`, `note_standard` and `propose_standard`: the fleet standards ("Fleet standards", above)
 - Riker has `write_brief`, `start_meeting` (for a meeting the admin asks for outside his own room) and `close_meeting`, Data has `note_playbook` and `file_report`, and Keiko has `look_at_screen`, `sketch_screens` and `read_sketch` ("Keiko's sketches", above), and `painter_styles`, `paint` and `draw_svg` ("Keiko's painter").
 
 Every agent runs on the Workers AI model in `CREW_MODEL` (`@cf/zai-org/glm-5.3` today, which reads no images) unless its seat has a setting of its own: `MODEL_COMMAND_2` (the same GLM), `MODEL_PRODUCT_1` (`@cf/deepseek-ai/deepseek-v4.1-flash-1017`, which reads images, for Miles, the admin's main worker) and `MODEL_PRODUCT_2` (Claude Opus 5.5). They run through the Worker's `AI` binding, so no model API key is needed. Any Workers AI model that takes tools works, and changing the var is the only step. Flue retries a failed run at most 3 times, because every attempt is a paid model run.
@@ -468,7 +492,7 @@ A preview is where agent behaviour is tested, since it cannot run locally withou
 
 A preview takes its vars and bindings from the `previews` block, and its secrets from the previews' base configuration, which each new preview copies once when it is created. Every secret and var, where each is set and how to rotate it, and the dashboard settings to check, are in [`docs/operations.md`](docs/operations.md).
 
-`GET /api/crew/export` downloads what the room keeps apart from its conversation, as one YAML file grouped by agent: each agent's memory, to-dos, open items and edited character, Common Knowledge, the charters, the projects, the painter's styles, and each document's current text. Messages, runs and pictures are left out. Open it in a signed-in browser, or use the link on the Settings page, to save a copy before anything that could start the room afresh.
+`GET /api/crew/export` downloads what the room keeps apart from its conversation, as one YAML file grouped by agent: each agent's memory, to-dos, open items and edited character, Common Knowledge, the charters, the projects, the fleet standards with each repository's adoption, the painter's styles, and each document's current text. Messages, runs and pictures are left out. Open it in a signed-in browser, or use the link on the Settings page, to save a copy before anything that could start the room afresh.
 
 `wrangler.jsonc` serves `dist/client` as static assets with an SPA fallback and runs the Worker for `/api/*`. It has no `main`: `@flue/vite` generates the Worker entry, which serves `.flue/app.ts` and exports the room and agent Durable Objects. `vite build` also writes a redirect that points `wrangler deploy` at the built config, so the deploy command needs no flags. A new agent needs a new migration entry in `wrangler.jsonc`; never edit a deployed one. The `previews` block inherits nothing from the top level, so a new var or binding goes in both places.
 
