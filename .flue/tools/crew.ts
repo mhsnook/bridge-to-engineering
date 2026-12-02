@@ -459,7 +459,12 @@ Their answer comes back to you.`,
 			const helper = resolveHandle(data.to)
 			if (!helper) throw new Error(`No crew member answers to ${data.to}.`)
 			const note = await writeAndWake(step, data.body, async () =>
-				(await roomFor()).passNote({ asker: agent, helper, body: data.body })
+				(await roomFor()).passNote({
+					asker: agent,
+					helper,
+					body: data.body,
+					run,
+				})
 			)
 			return { output: { thread: note.message.id } }
 		},

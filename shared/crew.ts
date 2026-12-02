@@ -870,6 +870,10 @@ export const speakerOf = (message: CrewMessageType): CrewKey | null =>
 export const AgentStatusSchema = z.object({
 	state: z.enum(['idle', 'working']),
 	since: z.string(),
+	// The Flue conversations running now: `memory` for the agent's own room,
+	// `shared:<place>` for a shared room, `thread:<id>` for a side-thread.
+	// Missing on statuses saved before rooms had conversations of their own.
+	in: z.array(z.string()).optional(),
 })
 export type AgentStatusType = z.infer<typeof AgentStatusSchema>
 
@@ -1121,6 +1125,8 @@ export const RunSchema = z.object({
 	agent: z.enum(crewKeys),
 	// The side-thread's first message, for a run in a side-thread.
 	thread: z.string().nullable(),
+	// The Flue conversation the run is in (AgentStatusSchema's `in`).
+	conversation: z.string().nullable(),
 	startedAt: z.string(),
 	endedAt: z.string().nullable(),
 	outcome: z.enum(['working', 'done', 'failed']),

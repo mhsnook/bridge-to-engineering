@@ -138,13 +138,13 @@ describe('RunLog', () => {
 		log.start(main('a'), tick())
 		log.step(main('a'), toolStart('a-1'))
 		post('receipt', 'ready', 1)
-		log.noteTrigger('command-2', 'woke-a')
+		log.noteTrigger('command-2', 'woke-a', 'memory')
 		log.settle(main('a'), 'done', null)
 		expect(run(main('a'))?.messageId).toBe('receipt')
 
 		log.start(main('b'), tick())
 		log.step(main('b'), toolStart('b-1'))
-		log.noteTrigger('command-2', 'woke-b')
+		log.noteTrigger('command-2', 'woke-b', 'memory')
 		log.settle(main('b'), 'done', null)
 		expect(run(main('b'))?.messageId).toBe('woke-b')
 	})
@@ -182,7 +182,7 @@ describe('RunLog', () => {
 	it('marks a run whose close was lost as failed when the next one starts', () => {
 		log.start(main('lost'), tick())
 		log.step(main('lost'), toolStart('lost-1'))
-		log.noteTrigger('command-2', 'woke-lost')
+		log.noteTrigger('command-2', 'woke-lost', 'memory')
 		log.start(inThread('t'), tick())
 		expect(run(main('lost'))?.outcome).toBe('working')
 

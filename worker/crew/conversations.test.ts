@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
 import { columnsOf } from './github-log.fixture'
-import { keyRunsByConversation } from './conversations'
+import { addConversationPlaces, keyRunsByConversation } from './conversations'
 import type { Sql } from './paintings'
 
 // The run tables as production has them before the migration.
@@ -104,5 +104,16 @@ describe('keyRunsByConversation', () => {
 		expect(sql`select conversation from conversation_run`).toEqual([
 			{ conversation: 'thread:root-1' },
 		])
+	})
+})
+
+describe('addConversationPlaces', () => {
+	it('adds where a note and a side-thread belong, and runs again safely', () => {
+		const sql = oldRoom()
+		sql`create table admin_change (id integer primary key, agent text, what text, at text)`
+		addConversationPlaces(sql, columnsOf(sql))
+		addConversationPlaces(sql, columnsOf(sql))
+		expect(columnsOf(sql)('admin_change').has('place')).toBe(true)
+		expect(columnsOf(sql)('message').has('thread_from')).toBe(true)
 	})
 })

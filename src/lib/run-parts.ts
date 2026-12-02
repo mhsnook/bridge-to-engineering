@@ -59,10 +59,14 @@ const partOutcome = (
 export function placeRuns(
 	runs: Array<RunType>,
 	messages: Array<CrewMessageType>,
-	agents: ReadonlyArray<CrewKey>
+	agents: ReadonlyArray<CrewKey>,
+	// The conversations this room shows; a run from before conversations were
+	// recorded is shown wherever it posted.
+	shown: (conversation: string) => boolean = () => true
 ): RunParts {
 	const parts: RunParts = { above: new Map(), under: new Map(), live: [] }
 	for (const run of runs) {
+		if (run.conversation && !shown(run.conversation)) continue
 		// A side-thread's replies are not in `messages`; its run stays whole.
 		const posts = run.thread ? [] : postsOf(run, messages)
 		if (!posts.length) {

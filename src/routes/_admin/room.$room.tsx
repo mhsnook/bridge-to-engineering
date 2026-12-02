@@ -16,7 +16,8 @@ import {
 import {
 	charterQuery,
 	commandQuery,
-	isWorking,
+	conversationShownIn,
+	isWorkingIn,
 	markSeen,
 	painterStylesQuery,
 	roomQuery,
@@ -74,8 +75,11 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 	const [newSince] = useState(thread.seenAt)
 	const details = useDetailsPanel()
 	const members = [room]
-	const working = members.filter((key) => isWorking(crewRoom.statuses[key]))
-	const runs = useRunParts(thread.messages, members)
+	const shown = conversationShownIn(null)
+	const working = members.filter((key) =>
+		isWorkingIn(crewRoom.statuses[key], shown)
+	)
+	const runs = useRunParts(thread.messages, members, shown)
 	const liveSteps = runs.live.reduce((sum, run) => sum + run.steps.length, 0)
 	const myAuthor = adminAuthor(me.uid)
 

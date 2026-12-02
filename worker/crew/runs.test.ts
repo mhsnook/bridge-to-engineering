@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { mainRunPosted, settledStatus } from './runs'
+import {
+	conversationData,
+	MAIN_RUN,
+	mainRunPosted,
+	placeOfRun,
+	runOfConversation,
+	runOfPlace,
+	settledStatus,
+	sharedRun,
+	threadRun,
+	wakeRun,
+} from './runs'
 
 const THREAD = 'mhw1-abcd1234'
 
@@ -65,5 +76,71 @@ describe('settledStatus', () => {
 	it('changes nothing when the status already shows the runs', () => {
 		expect(settledStatus({ state: 'working', since: T1 }, T1, T3)).toBeNull()
 		expect(settledStatus({ state: 'idle', since: T1 }, null, T3)).toBeNull()
+	})
+})
+
+describe('conversations', () => {
+	it('gives each shared room a conversation, and the own room the main one', () => {
+		expect(runOfPlace('ready')).toBe('shared:ready')
+		expect(runOfPlace('project:sunlo')).toBe('shared:project:sunlo')
+		expect(runOfPlace('room:product-1')).toBe(MAIN_RUN)
+		expect(placeOfRun('shared:project:sunlo')).toBe('project:sunlo')
+		expect(placeOfRun(MAIN_RUN)).toBeNull()
+		expect(placeOfRun(threadRun(THREAD))).toBeNull()
+	})
+
+	it('creates each conversation with where it is, and reads it back', () => {
+		for (const run of [MAIN_RUN, sharedRun('ready'), threadRun(THREAD)]) {
+			expect(runOfConversation(conversationData(run))).toBe(run)
+		}
+		expect(conversationData(MAIN_RUN)).toBeUndefined()
+		expect(conversationData(sharedRun('project:sunlo'))).toEqual({
+			place: 'project:sunlo',
+		})
+	})
+
+	it('wakes an agent in the conversation where its answer is read', () => {
+		expect(wakeRun({ place: 'project:sunlo' })).toBe('shared:project:sunlo')
+		expect(wakeRun({ place: 'room:product-1' })).toBe(MAIN_RUN)
+		expect(
+			wakeRun({
+				place: 'room:product-1',
+				thread: { root: THREAD, to: 'helper' },
+			})
+		).toBe(threadRun(THREAD))
+		expect(
+			wakeRun({
+				place: 'room:product-1',
+				thread: { root: THREAD, to: 'asker', run: 'shared:ready' },
+			})
+		).toBe('shared:ready')
+		expect(
+			wakeRun({
+				place: 'room:product-1',
+				thread: { root: THREAD, to: 'asker' },
+			})
+		).toBe(MAIN_RUN)
+	})
+})
+
+describe('settledStatus with conversations', () => {
+	const T1 = '2026-10-30T10:01:00.000Z'
+	const T3 = '2026-10-30T10:03:00.000Z'
+
+	it('says which conversations are running, and changes when they do', () => {
+		const status = settledStatus(undefined, T1, T3, ['memory', 'shared:ready'])
+		expect(status).toEqual({
+			state: 'working',
+			since: T1,
+			in: ['memory', 'shared:ready'],
+		})
+		expect(
+			settledStatus(status!, T1, T3, ['memory', 'shared:ready'])
+		).toBeNull()
+		expect(settledStatus(status!, T1, T3, ['memory'])).toEqual({
+			state: 'working',
+			since: T1,
+			in: ['memory'],
+		})
 	})
 })

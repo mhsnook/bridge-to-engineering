@@ -16,7 +16,15 @@ import {
 	type CrewRoom,
 	type Wake,
 } from '../worker/crew/room'
-import { threadOfRun, threadRun } from '../worker/crew/runs'
+import {
+	conversationData,
+	MAIN_RUN,
+	placeOfRun,
+	threadOfRun,
+	wakeRun,
+	type ConversationData,
+	type RunKey,
+} from '../worker/crew/runs'
 import { stepChange } from '../worker/crew/steps'
 import { Command1 } from './agents/command-1'
 import { Command2 } from './agents/command-2'
@@ -42,15 +50,15 @@ const crewAgents = (): Partial<Record<CrewKey, Agent>> => ({
 // A triage run has a conversation of its own, one per batch, with no tool
 // that reaches a room or GitHub (useCrewMember). It triages one project's
 // items; a triage conversation from before projects has no `project`.
-export type ConversationData = {
-	thread?: string
-	triage?: true
-	project?: string
-}
-export const threadConversation = threadRun
+export type { ConversationData }
 export const triageConversation = (project: string, at: Date) =>
 	`triage:${project}:${at.toISOString()}`
-const threadOf = threadOfRun
+// The conversations whose runs the room logs: an agent's main one, its
+// shared rooms' and its side-threads', not a triage run's.
+const logged = (conversation: string) =>
+	conversation === CONVERSATION ||
+	placeOfRun(conversation) !== null ||
+	threadOfRun(conversation) !== null
 
 // One stub per isolate: getAgentByName initialises the room on every call.
 // A failed call drops it, in case the stub broke.
@@ -76,7 +84,7 @@ const record = (
 observe((event) => {
 	const conversation = event.instanceId
 	if (!conversation) return
-	if (conversation !== CONVERSATION && !threadOf(conversation)) return
+	if (!logged(conversation)) return
 	// Each agent's Flue identity is its crew key.
 	const agent = event.agentName
 	if (!agent || !isCrewKey(agent)) return
@@ -104,10 +112,9 @@ observe((event) => {
 // from the agent's own room.
 export async function wake(wakes: Array<Wake>, from: string) {
 	await Promise.all(
-		wakes.map(({ agent, body, messageId, place, thread, alsoTo }) => {
-			// The helper works in the thread's own conversation; the asker hears
-			// a reply in its main one.
-			const inThread = thread?.to === 'helper' ? thread.root : null
+		wakes.map((one) => {
+			const { agent, body, messageId, place, thread, alsoTo } = one
+			const inThread = thread?.to === 'helper'
 			const type = inThread
 				? 'thread.message'
 				: thread
@@ -124,7 +131,7 @@ export async function wake(wakes: Array<Wake>, from: string) {
 				...(thread ? { thread: thread.root } : {}),
 				...(alsoTo?.length ? { also: crewNames(alsoTo) } : {}),
 			}
-			return deliver(agent, type, body, attributes, inThread).catch(
+			return deliver(agent, type, body, attributes, wakeRun(one)).catch(
 				(error: unknown) => console.error(`Could not wake ${agent}`, error)
 			)
 		})
@@ -172,16 +179,16 @@ export async function deliver(
 	type: string,
 	body: string,
 	attributes?: Record<string, string>,
-	// The id of a side-thread's first message, for a message to the helper
-	// (the note, or the asker's later replies): it goes into that thread's
-	// conversation instead of the agent's main one.
-	thread: string | null = null
+	// The conversation that hears it: the agent's main one, a shared room's,
+	// or a side-thread's. A new one is created with where it is.
+	run: RunKey = MAIN_RUN
 ) {
 	const target = crewAgents()[agent]
 	if (!target) return
+	const initialData = conversationData(run)
 	await dispatch(target, {
-		id: thread ? threadConversation(thread) : CONVERSATION,
-		...(thread ? { initialData: { thread } satisfies ConversationData } : {}),
+		id: run,
+		...(initialData ? { initialData } : {}),
 		message: {
 			kind: 'signal',
 			type,

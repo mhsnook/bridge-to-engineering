@@ -17,10 +17,13 @@ import {
 	displayName,
 	githubAccess,
 	handleOf,
+	projectOfPlace,
+	READY_ROOM,
 	type CrewKey,
 	type CrewMember,
+	type SharedPlaceType,
 } from '../../shared/crew'
-import { roomFor, type ConversationData } from '../crew'
+import { roomFor } from '../crew'
 import { DATABASE_NOTES, databaseTools } from '../tools/database'
 import { crewTools } from '../tools/crew'
 import {
@@ -32,7 +35,14 @@ import { githubTools } from '../tools/github'
 import { STANDARDS_NOTES, standardTools } from '../tools/standards'
 import { handbookTools } from '../tools/handbook'
 import { parkedTools } from '../tools/rituals'
-import { MAIN_RUN, threadRun, type RunKey } from '../../worker/crew/runs'
+import {
+	MAIN_RUN,
+	placeOfRun,
+	runOfConversation,
+	threadOfRun,
+	type ConversationData,
+	type RunKey,
+} from '../../worker/crew/runs'
 
 export const CREW_DURABILITY = { maxAttempts: 3 }
 
@@ -72,11 +82,13 @@ export function useCrewMember(
 	const conversation = useInitialData<ConversationData | undefined>()
 	if (conversation?.triage)
 		return useTriageRun(agent, conversation.project ?? null)
-	// A side-thread's conversation is created with its thread, and keeps it;
-	// the main conversation has none. Every tool that edits the workspace
-	// needs the run, or the edit lands in the receipt of the agent's other run.
-	const thread = conversation?.thread ?? null
-	const run: RunKey = thread ? threadRun(thread) : MAIN_RUN
+	// A side-thread's or a shared room's conversation is created with where it
+	// is, and keeps it; the main conversation has neither. Every tool that
+	// edits the workspace needs the run, or the edit lands in the receipt of
+	// the agent's other run.
+	const run = runOfConversation(conversation)
+	const thread = threadOfRun(run)
+	const shared = placeOfRun(run)
 	for (const tool of crewTools(agent, run, { seesImages })) useTool(tool)
 	for (const tool of standardTools(agent, run)) useTool(tool)
 	for (const tool of handbookTools(agent)) useTool(tool)
@@ -93,7 +105,7 @@ export function useCrewMember(
 	}
 	const database = options.database ?? true
 	if (database) {
-		for (const tool of databaseTools(messageId ?? null)) useTool(tool)
+		for (const tool of databaseTools(messageId ?? null, run)) useTool(tool)
 	}
 
 	useAgentStart(async ({ append }) => {
@@ -104,18 +116,18 @@ export function useCrewMember(
 			tagName: 'crew-context',
 			body: thread
 				? await room.threadContext(agent, thread)
-				: await room.agentContext(agent, messageId ?? null),
+				: await room.agentContext(agent, messageId ?? null, run),
 		})
 	})
 	useAgentFinish(async () => {
 		const room = await roomFor()
 		if (thread) await room.finishThreadRun(agent, thread)
-		else await room.finishRun(agent)
+		else await room.finishRun(agent, run)
 	})
 
 	useInstruction(crewInstructions(agent, seesImages))
 	useInstruction(BLOCKS_GUIDE)
-	useInstruction(thread ? threadInstructions : runInstructions(agent))
+	useInstruction(thread ? threadInstructions : runInstructions(agent, shared))
 	if (github) useInstruction(githubInstructions(github))
 	useInstruction(STANDARDS_NOTES)
 	if (database) useInstruction(DATABASE_NOTES)
@@ -207,12 +219,28 @@ const threadInstructions = `## This run: a side-thread
 
 A <thread-message> is a favour another crew member asked of you in a side-thread. This run sees only that thread, as your <crew-context> shows it. Answer with reply_in_thread, as briefly as the favour allows, and set close when it is done. Save anything worth keeping with remember first: this conversation ends with the thread, and your memory is what carries over. Every other tool you have works here too, except pass_note: finish this favour before you ask anyone else for one. This run shows you no room's timeline, so read_room before you post to a room.`
 
-function runInstructions(agent: CrewKey) {
+// Where this conversation is. Each place has its own: the agent's own room,
+// which is also where its desk work arrives, and each shared room.
+function placeInstructions(shared: SharedPlaceType | null) {
+	const rooms = `You keep one conversation for each place you talk in: this one, your own room's, each shared room's, and each side-thread's. Your memory, to-dos, open items and charter are the same in all of them, and your <crew-context> shows what you said lately in the others.`
+	if (!shared) {
+		return `This conversation is your own room, where the admin talks with you alone, and where your desk work arrives: your cards' answers, rituals and scheduled runs.
+- A <room-message> is the admin writing to you here. Answer it with post_to_room. Whatever the admin asks for, such as an analysis or a chart, comes back here.
+- To raise something in a shared room, post there with post_to_shared_room and its "room": "ready", or a project's key.
+
+${rooms} What the admin tells you here stays here, unless they ask you to carry it, or it is plainly for the crew.`
+	}
+	const key = projectOfPlace(shared) ?? READY_ROOM
+	return `This conversation is a shared room: ${key === READY_ROOM ? 'the Ready Room, about every project at once' : `the room of the project \`${key}\`, about that project`}.
+- A <shared-room-message> is someone writing to you here. Answer it with post_to_shared_room and room "${key}".
+
+${rooms} What the admin told you in your own room stays there, unless they ask you to carry it, or it is plainly for the crew; then say where it came from.`
+}
+
+function runInstructions(agent: CrewKey, shared: SharedPlaceType | null) {
 	return `## Your runs
 
-Everything reaches you in this one conversation, from two kinds of place:
-- A <room-message> is the admin writing to you in your own room. Answer it there, with post_to_room. Whatever the admin asks for in the room, such as an analysis or a chart, goes back to the room.
-- A <shared-room-message> is someone writing to you in a shared room: the Ready Room, or a project's room. Its "room" attribute says which: "ready", or the project's key. Answer it there, with post_to_shared_room and the same "room". What is said in a project's room is about that project.
+${placeInstructions(shared)}
 
 When a message has an "also" attribute, it woke the crew members it names too, and they answer at the same time as you: answer only what is yours to answer. When the admin wants two views, each of you answers its own part, in its own message, without waiting for the others. The admin may then mark the answer they liked, and you hear which at the start of your next run. A pick is feedback on the answer, not a verdict on you.
 

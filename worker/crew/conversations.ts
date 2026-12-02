@@ -45,3 +45,20 @@ export function keyRunsByConversation(
 	sql`update message set thread_run_at = null where thread_run_at is not null`
 	sql`drop index if exists message_thread_run`
 }
+
+// Each shared room gets a conversation of its own. A note for the admin's
+// change can then belong to one room (admin_change.place, null for the
+// agent's own room and desk), and a side-thread remembers the conversation
+// that asked, so the reply goes back there (message.thread_from, null for
+// the asker's main one).
+export function addConversationPlaces(
+	sql: Sql,
+	columns: (table: string) => Set<string>
+) {
+	if (!columns('admin_change').has('place')) {
+		sql`alter table admin_change add column place text`
+	}
+	if (!columns('message').has('thread_from')) {
+		sql`alter table message add column thread_from text`
+	}
+}
