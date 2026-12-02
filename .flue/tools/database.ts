@@ -9,6 +9,7 @@ import {
 	runReadOnlyQuery,
 } from '../../worker/crew/queries'
 import type { DataNeed } from '../../worker/crew/project-data'
+import type { RunKey } from '../../worker/crew/runs'
 import { roomFor } from '../crew'
 
 const Timestamp = v.pipe(
@@ -32,12 +33,14 @@ function failed(error: unknown): never {
 
 // The database tools. An agent module cannot wait on the room, so the tools
 // are defined before the readers are known, and each call asks the room
-// which project and binding it reads. `messageId` is the message that woke
-// the run: a call that names no project reads the project whose room it was
-// written in.
-export function databaseTools(messageId: string | null) {
+// which project and binding it reads. A call that names no project reads the
+// project whose room the run is in, or whose room the message that woke the
+// run (`messageId`) was written in.
+export function databaseTools(messageId: string | null, run: RunKey) {
 	async function target(input: { project?: string }, need: DataNeed) {
-		const found = await (await roomFor()).dataTarget(input, messageId, need)
+		const found = await (
+			await roomFor()
+		).dataTarget(input, messageId, need, run)
 		if (!found.ok) throw new Error(found.error)
 		return found.at
 	}

@@ -45,3 +45,25 @@ export function keyRunsByConversation(
 	sql`update message set thread_run_at = null where thread_run_at is not null`
 	sql`drop index if exists message_thread_run`
 }
+
+// Each shared room gets a conversation of its own.
+// - A message records the conversation that posted it (message.run, null
+//   for posts from no run), so a card's answer and a side-thread's replies go
+//   back there, and a run's outcome counts only its own posts.
+// - A note for the admin's change records the conversation that should hear
+//   it (admin_change.conversation, null for `memory`).
+// - The cursors of the shared rooms go: `memory` read every shared room
+//   before, so each shared room's new conversation starts from the room's
+//   latest messages instead of the few since `memory` last read it.
+export function addConversationKeys(
+	sql: Sql,
+	columns: (table: string) => Set<string>
+) {
+	if (!columns('admin_change').has('conversation')) {
+		sql`alter table admin_change add column conversation text`
+	}
+	if (!columns('message').has('run')) {
+		sql`alter table message add column run text`
+	}
+	sql`delete from cursor where place not like 'room:%'`
+}

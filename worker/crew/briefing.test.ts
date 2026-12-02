@@ -76,10 +76,35 @@ const input = (
 		],
 		own: { since: false, messages: [] },
 	},
+	elsewhere: null,
 	...over,
 })
 
 describe('briefingText', () => {
+	it("gives a shared room's run that room only, and what was said elsewhere", () => {
+		const text = briefingText(
+			input('product-1', {
+				cards: null,
+				unread: {
+					shared: [
+						{
+							name: 'The Ready Room',
+							timeline: { since: true, messages: [] },
+						},
+					],
+					own: null,
+				},
+				elsewhere: '## What you said elsewhere lately\n\nYour own room: hi',
+			})
+		)
+		expect(text).toContain('## The Ready Room since your last run')
+		expect(text).not.toContain('## Your own room')
+		expect(text).not.toContain('## Cards in')
+		expect(text.indexOf('## What you said elsewhere lately')).toBeLessThan(
+			text.indexOf('## The Ready Room since your last run')
+		)
+	})
+
 	it('lists the handbook after the Situation Report, before the charter', () => {
 		const text = briefingText(
 			input('product-1', {

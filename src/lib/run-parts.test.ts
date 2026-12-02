@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CrewMessageType, RunStepType, RunType } from '../../shared/crew'
+import { conversationShownIn } from './crew'
 import { placeRuns } from './run-parts'
 
 const at = (second: number) =>
@@ -49,6 +50,7 @@ const run = (extra: Partial<RunType>): RunType => ({
 	id: 1,
 	agent: 'product-1',
 	thread: null,
+	conversation: null,
 	startedAt: at(0),
 	endedAt: null,
 	outcome: 'working',
@@ -144,5 +146,46 @@ describe('placeRuns', () => {
 	it('shows only the live steps of agents in the room', () => {
 		const working = run({ steps: [step('a', 1)] })
 		expect(placeRuns([working], [], ['command-1']).live).toEqual([])
+	})
+
+	it('shows only the runs of the conversation the room shows', () => {
+		const inDm = run({ id: 1, conversation: 'memory', steps: [step('a', 1)] })
+		const inReady = run({
+			id: 2,
+			conversation: 'shared:ready',
+			steps: [step('b', 1)],
+		})
+		const older = run({ id: 3, conversation: null, steps: [step('c', 1)] })
+		const ready = placeRuns(
+			[inDm, inReady, older],
+			[],
+			['product-1'],
+			conversationShownIn('ready')
+		)
+		expect(ready.live.map((r) => r.id)).toEqual([2, 3])
+		const own = placeRuns(
+			[inDm, inReady, older],
+			[],
+			['product-1'],
+			conversationShownIn(null)
+		)
+		expect(own.live.map((r) => r.id)).toEqual([1, 3])
+	})
+
+	it("keeps another conversation's steps above what it posted here", () => {
+		const fromDm = run({
+			conversation: 'memory',
+			outcome: 'done',
+			endedAt: at(30),
+			messageId: 'post',
+			steps: [step('a', 1)],
+		})
+		const parts = placeRuns(
+			[fromDm],
+			[message('post', 5)],
+			['product-1'],
+			conversationShownIn('ready')
+		)
+		expect(ids(parts.above.get('post'))).toEqual([['a']])
 	})
 })

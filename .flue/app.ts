@@ -455,9 +455,13 @@ api.post(
 		if (!result.ok) return c.json({ error: result.error }, result.status)
 		await Promise.all(
 			result.reports.map((report) =>
-				deliver(report.agent, 'crew.answer', report.body).catch(
-					logFailedDelivery
-				)
+				deliver(
+					report.agent,
+					'crew.answer',
+					report.body,
+					undefined,
+					report.run
+				).catch(logFailedDelivery)
 			)
 		)
 		return c.json({ ok: true })

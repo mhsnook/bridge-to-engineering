@@ -10,7 +10,7 @@ import {
 	type ProjectType,
 	type SharedPlaceType,
 } from '../../../shared/crew'
-import { isWorking, roomQuery } from '@/lib/crew'
+import { conversationShownIn, isWorkingIn, roomQuery } from '@/lib/crew'
 import { CREW } from '@/lib/documents'
 import { AgentAvatar, WorkingMarker } from './crew-parts'
 import { LiveRuns, useRunParts } from './run-steps'
@@ -40,8 +40,11 @@ export function SharedRoom({
 	// Captured once, so the "New since" line stays put while the admin reads.
 	const [newSince] = useState(room.seenAt)
 	const details = useDetailsPanel()
-	const working = crewKeys.filter((key) => isWorking(room.statuses[key]))
-	const runs = useRunParts(room.messages, crewKeys)
+	const shown = conversationShownIn(place)
+	const working = crewKeys.filter((key) =>
+		isWorkingIn(room.statuses[key], shown)
+	)
+	const runs = useRunParts(room.messages, crewKeys, shown)
 	const liveSteps = runs.live.reduce((sum, run) => sum + run.steps.length, 0)
 	const myAuthor = adminAuthor(uid)
 

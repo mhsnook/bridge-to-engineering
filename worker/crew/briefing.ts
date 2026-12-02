@@ -117,11 +117,11 @@ export type BriefingInput = {
 		log: GithubLogType
 	} | null
 	workspace: WorkspaceType
-	// The cards in the agent's own room.
+	// The cards in the agent's own room, for a run in its own room.
 	cards: {
 		waiting: Array<CrewMessageType>
 		answered: Array<CrewMessageType>
-	}
+	} | null
 	// The agent's own room's charter.
 	charter: Array<CharterEntryType>
 	// For the first officer and the science officer only.
@@ -129,11 +129,14 @@ export type BriefingInput = {
 		weekly: WeeklyType
 		meetingStartedAt: string | null
 	} | null
-	// Every shared room, then the agent's own room.
+	// The rooms this run's conversation follows: the shared room it is in,
+	// or the agent's own room.
 	unread: {
 		shared: Array<{ name: string; timeline: UnreadTimeline }>
-		own: UnreadTimeline
+		own: UnreadTimeline | null
 	}
+	// What the agent said lately in its other conversations (elsewhereText).
+	elsewhere: string | null
 }
 
 type Sitrep = Pick<DocumentSummaryType, 'id' | 'revision' | 'byName' | 'at'> & {
@@ -173,10 +176,11 @@ export function briefingText(input: BriefingInput) {
 	}
 	sections.push(
 		documentsText(room, input.documents),
-		cardsText(room, input.cards),
+		...(input.cards ? [cardsText(room, input.cards)] : []),
 		workspaceText(input.workspace),
+		...(input.elsewhere ? [input.elsewhere] : []),
 		...input.unread.shared.map((room) => unreadText(room.name, room.timeline)),
-		unreadText('Your own room', input.unread.own)
+		...(input.unread.own ? [unreadText('Your own room', input.unread.own)] : [])
 	)
 	return sections.join('\n\n')
 }
@@ -400,7 +404,7 @@ function commonKnowledgeText(entries: Array<CommonKnowledgeType>) {
 	].join('\n\n')
 }
 
-function cardsText(room: string, cards: BriefingInput['cards']) {
+function cardsText(room: string, cards: NonNullable<BriefingInput['cards']>) {
 	const waiting = cards.waiting
 		.map(
 			(message) =>

@@ -1002,3 +1002,18 @@ export function useCrewLive() {
 
 export const isWorking = (status: { state: string } | undefined) =>
 	status?.state === 'working'
+
+// Which of an agent's Flue conversations a room's timeline shows: a shared
+// room its own, and an agent's own room every other one.
+export const conversationShownIn =
+	(place: SharedPlaceType | null) => (conversation: string) =>
+		place
+			? conversation === `shared:${place}`
+			: !conversation.startsWith('shared:')
+
+// Working in the conversation a room shows. A status saved before rooms had
+// conversations of their own does not say where.
+export const isWorkingIn = (
+	status: { state: string; in?: Array<string> } | undefined,
+	shown: (conversation: string) => boolean
+) => isWorking(status) && (!status?.in || status.in.some(shown))

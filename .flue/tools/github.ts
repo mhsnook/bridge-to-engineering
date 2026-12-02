@@ -64,7 +64,7 @@ export function githubTools(
 	messageId: string | null
 ) {
 	if (!githubConfigured(env)) return []
-	const target = targetFor(messageId)
+	const target = targetFor(messageId, run)
 	const read = readTools(target)
 	return access === 'write'
 		? [...read, ...writeTools(agent, run, target)]
@@ -75,9 +75,9 @@ type Target = ReturnType<typeof targetFor>
 
 // An agent module cannot wait on the room, so the tools are defined before
 // the projects are known. Each call asks the room which repository it means.
-function targetFor(messageId: string | null) {
+function targetFor(messageId: string | null, run: RunKey) {
 	return async (input: { project?: string; repo?: string }) => {
-		const found = await (await roomFor()).githubTarget(input, messageId)
+		const found = await (await roomFor()).githubTarget(input, messageId, run)
 		if (!found.ok) throw new Error(found.error)
 		const github = githubFor(env, found.at.repo)
 		if (!github) throw new Error('GitHub is not connected.')

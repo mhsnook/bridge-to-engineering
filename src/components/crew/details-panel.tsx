@@ -28,7 +28,8 @@ import {
 import {
 	documentQuery,
 	documentsQuery,
-	isWorking,
+	conversationShownIn,
+	isWorkingIn,
 	roomQuery,
 	useCloseOpenItem,
 	useEditOpenItem,
@@ -513,7 +514,9 @@ function ProfileCard({ agent }: { agent: CrewKey }) {
 					<p className="text-muted-foreground text-xs">
 						{member.title}
 						{member.schedule ? ` · ${member.schedule}` : ''}
-						{isWorking(room?.statuses[agent]) ? ' · working now' : ''}
+						{isWorkingIn(room?.statuses[agent], conversationShownIn(null))
+							? ' · working now'
+							: ''}
 					</p>
 				</div>
 			</div>

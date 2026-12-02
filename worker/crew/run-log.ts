@@ -5,7 +5,7 @@ import {
 	type RunType,
 } from '../../shared/crew'
 import type { Sql } from './paintings'
-import { MAIN_RUN, threadOfRun, type RunKey } from './runs'
+import { threadOfRun, type RunKey } from './runs'
 import { applyStep, RUNS_KEPT, type StepChange } from './steps'
 
 // One Flue submission of one agent, in one of its conversations.
@@ -37,6 +37,7 @@ const toRun = (row: RunRow): RunType => ({
 	id: row.id,
 	agent: row.agent,
 	thread: row.thread,
+	conversation: row.conversation,
 	startedAt: row.started_at,
 	endedAt: row.ended_at,
 	outcome: row.outcome,
@@ -104,11 +105,11 @@ export class RunLog {
 
 	// A main run's trigger leaves the room's records when the run finishes,
 	// before its submission settles, so the run keeps it until then.
-	noteTrigger(agent: CrewKey, messageId: string | null) {
+	noteTrigger(agent: CrewKey, messageId: string | null, run: RunKey) {
 		if (!messageId) return
 		this.sql`
 			update run set message_id = ${messageId}
-			where agent = ${agent} and conversation = ${MAIN_RUN}
+			where agent = ${agent} and conversation = ${run}
 				and ended_at is null`
 	}
 

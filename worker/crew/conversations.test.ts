@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
 import { columnsOf } from './github-log.fixture'
-import { keyRunsByConversation } from './conversations'
+import { addConversationKeys, keyRunsByConversation } from './conversations'
 import type { Sql } from './paintings'
 
 // The run tables as production has them before the migration.
@@ -104,5 +104,21 @@ describe('keyRunsByConversation', () => {
 		expect(sql`select conversation from conversation_run`).toEqual([
 			{ conversation: 'thread:root-1' },
 		])
+	})
+})
+
+describe('addConversationKeys', () => {
+	it('records conversations, starts shared rooms afresh, and runs again safely', () => {
+		const sql = oldRoom()
+		sql`create table admin_change (id integer primary key, agent text, what text, at text)`
+		sql`create table cursor (agent text, place text, at text, pending_at text)`
+		sql`insert into cursor (agent, place, at) values ('product-1', 'ready', 'x')`
+		sql`insert into cursor (agent, place, at) values ('product-1', 'project:sunlo', 'x')`
+		sql`insert into cursor (agent, place, at) values ('product-1', 'room:product-1', 'x')`
+		addConversationKeys(sql, columnsOf(sql))
+		addConversationKeys(sql, columnsOf(sql))
+		expect(columnsOf(sql)('admin_change').has('conversation')).toBe(true)
+		expect(columnsOf(sql)('message').has('run')).toBe(true)
+		expect(sql`select place from cursor`).toEqual([{ place: 'room:product-1' }])
 	})
 })

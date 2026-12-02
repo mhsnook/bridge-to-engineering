@@ -176,10 +176,11 @@ export function RunTrace({
 // idle, while its main run goes on.
 export function useRunParts(
 	messages: Array<CrewMessageType>,
-	agents: ReadonlyArray<CrewKey>
+	agents: ReadonlyArray<CrewKey>,
+	shown?: (conversation: string) => boolean
 ): RunParts {
 	const { data: runs = [] } = useQuery(runsQuery())
-	return placeRuns(runs, messages, agents)
+	return placeRuns(runs, messages, agents, shown)
 }
 
 export function MessageRunParts({

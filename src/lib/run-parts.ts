@@ -59,13 +59,19 @@ const partOutcome = (
 export function placeRuns(
 	runs: Array<RunType>,
 	messages: Array<CrewMessageType>,
-	agents: ReadonlyArray<CrewKey>
+	agents: ReadonlyArray<CrewKey>,
+	// The conversations this room shows. A run in another conversation still
+	// folds above and under what it posted here, but is not live here, and
+	// does not fold under the message that woke it.
+	shown: (conversation: string) => boolean = () => true
 ): RunParts {
 	const parts: RunParts = { above: new Map(), under: new Map(), live: [] }
 	for (const run of runs) {
+		const here = !run.conversation || shown(run.conversation)
 		// A side-thread's replies are not in `messages`; its run stays whole.
 		const posts = run.thread ? [] : postsOf(run, messages)
 		if (!posts.length) {
+			if (!here) continue
 			if (working(run)) {
 				if (run.steps.length && agents.includes(run.agent)) parts.live.push(run)
 			} else if (run.messageId && hasContent(run)) {
@@ -95,7 +101,9 @@ export function placeRuns(
 		const last = posts.at(-1)!
 		const tail: RunType = { ...run, steps: rest, dropped }
 		if (working(run)) {
-			if (rest.length && agents.includes(run.agent)) parts.live.push(tail)
+			if (here && rest.length && agents.includes(run.agent)) {
+				parts.live.push(tail)
+			}
 		} else if (rest.length + dropped > 0) {
 			push(parts.under, last.id, tail)
 		} else if (before.length) {
