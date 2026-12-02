@@ -44,6 +44,10 @@ import {
 	type MessagePlaceType,
 	roomOf,
 	SITREP,
+	ATTENTION_LOG,
+	DOCUMENT_MAX,
+	WEEKLY_PLAN,
+	WEEKLY_PLAN_MAX,
 	SKETCHES_PER_HOUR,
 	type ActionType,
 	type AgentStatusType,
@@ -74,6 +78,7 @@ import {
 	type RoomStateType,
 	type RoomThreadType,
 	dmThreadHref,
+	documentHref,
 	type DmThreadStartType,
 	type DmThreadType,
 	type RoutingType,
@@ -230,6 +235,30 @@ import {
 	type DmThreadRow,
 } from './dm-threads'
 import { ELSEWHERE_DAYS, elsewhereText } from './elsewhere'
+import {
+	appendLog,
+	checkinLine,
+	checkinOfThread,
+	checkinReminder,
+	checkinText,
+	endCheckin,
+	insertCheckin,
+	lastCheckin,
+	openRoomCheckin,
+	readCheckinSettings,
+	sinceFor,
+	writeCheckinSettings,
+	type CheckinRow,
+} from './checkin'
+import {
+	CHECKIN_OPENING,
+	COACH,
+	COACH_RITUAL,
+	localDate,
+	type CheckinSettingsInputType,
+	type CheckinSettingsType,
+} from '../../shared/checkin'
+import { feedbackWaiting } from '../feedback'
 import {
 	dmOfRun,
 	dmRun,
@@ -1152,6 +1181,24 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				closed_by text
 			);
 			create index if not exists dm_thread_agent on dm_thread (agent);
+			-- Each morning check-in (worker/crew/checkin.ts): in a thread in the
+			-- first officer's room (thread, its root), or in the room itself
+			-- (null). full: the first of the admin's week, the full review.
+			create table if not exists checkin (
+				id integer primary key autoincrement,
+				thread text,
+				at text not null,
+				full integer not null,
+				ended_at text
+			);
+			-- The admin's check-in settings, one row: the sprint calendar as
+			-- JSON (shared/checkin.ts) and the cap on open milestones and epics.
+			create table if not exists checkin_setting (
+				id integer primary key check (id = 1),
+				calendar text,
+				cap integer,
+				updated_at text not null
+			);
 			create table if not exists schema_version (version integer not null);
 		`
 		const version =
@@ -2095,6 +2142,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			projects: this.briefedProjects(),
 			focus: this.briefedFocus(),
 			sitrep: this.sitrep(),
+			plan: this.weeklyPlan(),
 			handbook: briefedHandbook(this.sql.bind(this), agent),
 			charter: this.charter(roomOf(agent)),
 			workspace: this.workspace(agent),
@@ -2201,6 +2249,24 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				card: null,
 				place,
 			})
+		} else if (input.start.from === 'checkin') {
+			const refused = this.checkinRefusal(agent)
+			if (refused) return { ok: false, status: 409, error: refused }
+			const today = this.todaysCheckinThread()
+			if (today) {
+				const thread = this.toDmThread(today, input.uid)
+				if (thread) return { ok: true, thread, wake: [] }
+			}
+			kind = 'checkin'
+			root = this.insert({
+				author,
+				authorName: input.name,
+				body: input.body || CHECKIN_OPENING,
+				images: input.images,
+				routing: null,
+				card: null,
+				place,
+			})
 		} else if (input.start.from === 'message') {
 			const found = this.messageById(input.start.messageId)
 			if (!found || found.place !== place) {
@@ -2281,6 +2347,13 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			started_by: author,
 			at,
 		})
+		if (kind === 'checkin') {
+			insertCheckin(sql, {
+				thread: root.id,
+				at,
+				timezone: this.state.weekly.timezone,
+			})
+		}
 		if (source && isSharedPlace(source.place)) {
 			this.insert({
 				author: agent,
@@ -2593,6 +2666,228 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		)
 	}
 
+	// ---- The morning check-in (worker/crew/checkin.ts) ---------------------
+
+	// Why a check-in cannot start, or null.
+	private checkinRefusal(agent: CrewKey) {
+		if (agent !== COACH) {
+			return `Check-ins are with ${displayName(COACH)}, in ${displayName(COACH)}'s room.`
+		}
+		if (!ritual(this.sql.bind(this), COACH_RITUAL)?.enabled) {
+			return 'The admin has turned the morning check-in off. It is under Rituals.'
+		}
+		return null
+	}
+
+	// The check-in thread the admin started today and has not closed: the
+	// button opens it again rather than starting a second.
+	private todaysCheckinThread(): DmThreadRow | null {
+		const row = this.sql<DmThreadRow>`
+			select * from dm_thread
+			where agent = ${COACH} and kind = 'checkin' and closed_at is null
+			order by at desc limit 1`[0]
+		const { timezone } = this.state.weekly
+		return row && localDate(row.at, timezone) === localDate(now(), timezone)
+			? row
+			: null
+	}
+
+	checkinSettings(): CheckinSettingsType {
+		return readCheckinSettings(this.sql.bind(this))
+	}
+
+	setCheckinSettings(input: CheckinSettingsInputType): CheckinSettingsType {
+		return writeCheckinSettings(this.sql.bind(this), input, now())
+	}
+
+	// A thread's check-in section: everything on its first run, and a line
+	// after that, since the conversation holds the first.
+	private async checkinSection(dm: string) {
+		const sql = this.sql.bind(this)
+		const checkin = checkinOfThread(sql, dm)
+		if (!checkin) return null
+		return dmThreadRow(sql, dm)?.seeded
+			? checkinReminder(checkin)
+			: await this.checkinBriefing(checkin)
+	}
+
+	// What the check-in starts from, counted by the room. Feedback is read
+	// from each active project's endpoint and only counted.
+	private async checkinBriefing(checkin: CheckinRow) {
+		const sql = this.sql.bind(this)
+		const { timezone } = this.state.weekly
+		const previous = lastCheckin(sql, checkin.id)
+		const full = checkin.full === 1
+		const coach = ritual(sql, COACH_RITUAL)
+		const only = coach?.project ?? null
+		const facts = this.weeklyFacts(sinceFor(full, previous, now()))
+		const sources = feedbackSources(sql)
+		const deps = {
+			env: this.env as unknown as Record<string, unknown>,
+			fetch: (input: string, init: RequestInit) => fetch(input, init),
+			room: {
+				feedbackTriage: (project: string) =>
+					Promise.resolve(this.feedbackTriage(project)),
+				settleFeedback: (
+					source: { project: string; url: string },
+					cursor: string | null
+				) => Promise.resolve(this.settleFeedback(source, cursor)),
+			},
+			now: new Date(),
+		}
+		const feedback = await Promise.all(
+			facts.projects
+				.filter(
+					(project) =>
+						project.focus.state === 'active' && (!only || project.key === only)
+				)
+				.map((project) =>
+					feedbackWaiting(
+						project.key,
+						sources.find((source) => source.project === project.key),
+						deps
+					)
+				)
+		)
+		const log = this.findDocument(COACH, ATTENTION_LOG)
+		return checkinText({
+			facts,
+			github: this.githubLog().items,
+			feedback,
+			cap: this.checkinSettings().cap,
+			full,
+			only,
+			checkin,
+			previous,
+			timezone,
+			settings: this.checkinSettings(),
+			ritual: coach,
+			plan: this.weeklyPlan(),
+			log: log && this.document(log.id),
+		})
+	}
+
+	// The coach's check_in: a check-in in the conversation it runs in, a
+	// thread in its room or the room itself, with what the room counted.
+	async beginCheckin(
+		agent: CrewKey,
+		run: RunKey
+	): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
+		const refused = this.checkinRefusal(agent)
+		if (refused) return { ok: false, error: refused }
+		if (placeOfRun(run) || threadOfRun(run)) {
+			return {
+				ok: false,
+				error:
+					'A check-in happens in your own room or a thread there, with the admin.',
+			}
+		}
+		const sql = this.sql.bind(this)
+		const { timezone } = this.state.weekly
+		const dm = dmOfRun(run)
+		if (dm && dmThreadRow(sql, dm)?.closed_at) {
+			return { ok: false, error: 'The admin closed this thread.' }
+		}
+		const checkin = dm
+			? (checkinOfThread(sql, dm) ??
+				insertCheckin(sql, { thread: dm, at: now(), timezone }))
+			: (openRoomCheckin(sql, now(), timezone) ??
+				insertCheckin(sql, { thread: null, at: now(), timezone }))
+		return { ok: true, text: await this.checkinBriefing(checkin) }
+	}
+
+	// The coach's end_checkin: the plan replaces the last, the log gains an
+	// entry, and the Ready Room gets a line that links both.
+	endCheckin(input: {
+		agent: CrewKey
+		run: RunKey
+		plan: string
+		log: string | null
+		summary: string
+	}):
+		| { ok: true; plan: string; log: string | null }
+		| { ok: false; error: string } {
+		const { agent, run } = input
+		if (agent !== COACH) {
+			return { ok: false, error: `Only ${displayName(COACH)} holds check-ins.` }
+		}
+		const sql = this.sql.bind(this)
+		const { timezone } = this.state.weekly
+		const dm = dmOfRun(run)
+		const checkin = dm
+			? checkinOfThread(sql, dm)
+			: placeOfRun(run) || threadOfRun(run)
+				? null
+				: openRoomCheckin(sql, now(), timezone)
+		if (!checkin) {
+			return {
+				ok: false,
+				error:
+					'There is no check-in in this conversation. Call check_in first, with the admin.',
+			}
+		}
+		const plan = input.plan.trim()
+		if (plan.length > WEEKLY_PLAN_MAX) {
+			return {
+				ok: false,
+				error: `Nothing was saved: the plan holds at most ${WEEKLY_PLAN_MAX} characters, and this one has ${plan.length}. Every crew member reads it on every run, so cut it.`,
+			}
+		}
+		const at = now()
+		const today = localDate(at, timezone)
+		const byName = displayName(agent)
+		const save = (name: string, text: string, summary: string) => {
+			const document = this.findDocument(COACH, name)
+			const saved = this.saveRevision({
+				room: COACH,
+				name,
+				document,
+				text,
+				baseRevision: document?.revision ?? 0,
+				summary,
+				by: agent,
+				byName,
+			})
+			if (saved.ok) {
+				this.workspaceEdited(
+					agent,
+					`saved ${name} revision ${saved.revision}`,
+					run
+				)
+			}
+			return saved
+		}
+		const savedPlan = save(WEEKLY_PLAN, plan, `The check-in on ${today}`)
+		if (!savedPlan.ok) return { ok: false, error: savedPlan.error }
+		let logLink: string | null = null
+		if (input.log?.trim()) {
+			const current = this.findDocument(COACH, ATTENTION_LOG)
+			const text = appendLog(
+				current ? (this.document(current.id)?.text ?? null) : null,
+				input.log,
+				today,
+				DOCUMENT_MAX
+			)
+			const savedLog = save(ATTENTION_LOG, text, `The check-in on ${today}`)
+			if (savedLog.ok) logLink = documentHref(savedLog.id)
+		}
+		endCheckin(sql, checkin.id, at)
+		this.insert({
+			author: agent,
+			authorName: byName,
+			body: checkinLine({
+				summary: input.summary,
+				plan: savedPlan.id,
+				thread: checkin.thread,
+			}),
+			routing: null,
+			card: null,
+			place: READY_ROOM,
+			receipt: true,
+		})
+		return { ok: true, plan: documentHref(savedPlan.id), log: logLink }
+	}
+
 	// Every card can also be dismissed, with or without feedback, which the
 	// agent keeps as a memory so it learns what the admin does not want.
 	answer(input: {
@@ -2811,12 +3106,12 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// finished run, and, for the first officer and the science officer, the weekly
 	// cycle. Called once for each message a run receives: messages that
 	// reach a busy agent join its run.
-	agentContext(
+	async agentContext(
 		agent: CrewKey,
 		delivered: string | null,
 		run: RunKey = MAIN_RUN,
 		userTurn = false
-	): string {
+	): Promise<string> {
 		// A user turn carries no attributes, so its message is the one the room
 		// recorded when it sent the turn.
 		const messageId = userTurn ? this.claimDmTurn(agent, run) : delivered
@@ -2842,6 +3137,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			standards: this.briefedStandards(),
 			wokenIn: this.wokenIn(messageId, run),
 			sitrep: this.sitrep(),
+			plan: this.weeklyPlan(),
 			handbook: briefedHandbook(this.sql.bind(this), agent),
 			documents: this.documents(room),
 			github: githubAccess[agent]
@@ -2895,7 +3191,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					? null
 					: this.openThreads(agent),
 		})
-		return checks ? `${briefing}\n\n${checks}` : briefing
+		const checkin = dm ? await this.checkinSection(dm) : null
+		return [briefing, checks, checkin].filter(Boolean).join('\n\n')
 	}
 
 	// A thread's first message, when the admin wrote it to open the thread,
@@ -5057,6 +5354,12 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return sitrep && this.document(sitrep.id)
 	}
 
+	// Read by every agent at the top of every run, under WEEKLY_PLAN_MAX.
+	weeklyPlan(): DocumentType | null {
+		const plan = this.findDocument(COACH, WEEKLY_PLAN)
+		return plan && this.document(plan.id)
+	}
+
 	// Any room's document, by name, for an agent. The refusal names the
 	// documents the room does keep.
 	readDocument(
@@ -5216,12 +5519,13 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// Every project's numbers for the week, and each started agent's open
 	// work, from the room's own tables (worker/crew/weekly-facts.ts).
-	private weeklyFacts() {
+	private weeklyFacts(since?: string) {
 		const sql = this.sql.bind(this)
 		const lines = readStatusLines(sql)
 		const log = this.githubLog()
 		return weeklyFacts({
 			now: now(),
+			since,
 			projects: this.projects(),
 			focus: this.focus(),
 			github: log.items,

@@ -10,6 +10,7 @@ import {
 	checkSourceUrl,
 	feedbackItems,
 	feedbackToken,
+	feedbackWaiting,
 	FeedbackReadError,
 	projectFeedback,
 	readFeedback,
@@ -562,5 +563,55 @@ describe('projectFeedback', () => {
 		expect(section.error).toContain('FEEDBACK_TOKEN_SUNLO')
 		expect(section.source?.token_set).toBe(false)
 		expect(calls).toHaveLength(0)
+	})
+})
+
+describe('feedbackWaiting', () => {
+	const now = new Date('2026-12-02T00:00:00Z')
+	const row: FeedbackSourceRow = {
+		project: 'sunlo',
+		url: ENDPOINT,
+		secret: 'FEEDBACK_TOKEN_SUNLO',
+		settled_cursor: null,
+	}
+	const deps = (fetch: Fetcher, triaged: Array<string> = []): FeedbackDeps => ({
+		env: { FEEDBACK_TOKEN_SUNLO: FAKE_FEEDBACK_TOKEN },
+		fetch,
+		room: {
+			feedbackTriage: () => Promise.resolve(triaged.map((id) => triage(id))),
+			settleFeedback: () => Promise.resolve(),
+		},
+		now,
+	})
+
+	it('counts what waits and dates the oldest, with none of the text', async () => {
+		const items = fakeFeedbackItems(now.getTime())
+		const { fetch } = fakeFetch(items)
+		const waiting = await feedbackWaiting('sunlo', row, deps(fetch, ['fb-001']))
+		const untriaged = items.filter((item) => item.id !== 'fb-001')
+		expect(waiting).toEqual({
+			project: 'sunlo',
+			state: 'ok',
+			waiting: untriaged.length,
+			oldest: untriaged
+				.map((item) => new Date(item.created_at).toISOString())
+				.toSorted()[0],
+			more: false,
+		})
+		const said = JSON.stringify(waiting)
+		for (const item of items) expect(said).not.toContain(item.message)
+	})
+
+	it('says when there is no source, or the read failed', async () => {
+		const { fetch, calls } = fakeFetch()
+		expect(
+			await feedbackWaiting('sunlo', undefined, deps(fetch))
+		).toMatchObject({ state: 'none', waiting: 0 })
+		expect(calls).toHaveLength(0)
+		const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
+		expect(
+			await feedbackWaiting('sunlo', row, deps(answer('nope', { status: 503 })))
+		).toMatchObject({ state: 'error', waiting: 0, oldest: null })
+		quiet.mockRestore()
 	})
 })

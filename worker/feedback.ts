@@ -437,3 +437,43 @@ export async function projectFeedback(
 		return { ...section, error: error.message }
 	}
 }
+
+/** How many of a project's items wait for triage, for the check-in. */
+export type FeedbackWaitingType = {
+	project: string
+	// `none`: the project has no source; `error`: it could not be read.
+	state: 'none' | 'error' | 'ok'
+	waiting: number
+	// When the oldest waiting item was sent, if any.
+	oldest: string | null
+	// More pages were left unread, so `waiting` is at least this.
+	more: boolean
+}
+
+/**
+ * Counts a project's untriaged items. Only the count and the oldest date
+ * leave this function, never an item's text: the check-in that reads them
+ * runs in a conversation that can act.
+ */
+export async function feedbackWaiting(
+	project: string,
+	source: FeedbackSourceRow | undefined,
+	deps: FeedbackDeps
+): Promise<FeedbackWaitingType> {
+	const none = { project, waiting: 0, oldest: null, more: false }
+	if (!source) return { ...none, state: 'none' }
+	try {
+		const { read, triaged } = await readProjectFeedback(source, deps)
+		const waiting = read.items.filter((item) => !triaged.has(item.id))
+		return {
+			project,
+			state: 'ok',
+			waiting: waiting.length,
+			oldest: waiting.map((item) => item.created_at).toSorted()[0] ?? null,
+			more: read.more,
+		}
+	} catch (error) {
+		console.error('Could not count feedback for a check-in', error)
+		return { ...none, state: 'error' }
+	}
+}

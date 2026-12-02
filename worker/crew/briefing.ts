@@ -106,6 +106,8 @@ export type BriefingInput = {
 	// The project whose room the run was woken in, if any.
 	wokenIn: string | null
 	sitrep: Sitrep | null
+	// The first officer's weekly plan from the last check-in, if any.
+	plan: Sitrep | null
 	// The handbook's documents, and the text of the ones the agent must read.
 	handbook: BriefedHandbookType
 	// The agent's own room's documents, without their text.
@@ -171,6 +173,7 @@ export function briefingText(input: BriefingInput) {
 		projectsText(input.projects),
 		standardsText(input.standards, input.agent, input.wokenIn),
 		sitrepText(input.sitrep),
+		...planText(input.plan),
 		handbookText(input.handbook),
 		charterText(room, input.charter),
 	]
@@ -201,6 +204,7 @@ export type ThreadBriefingInput = Pick<
 	| 'projects'
 	| 'focus'
 	| 'sitrep'
+	| 'plan'
 	| 'handbook'
 	| 'charter'
 	| 'workspace'
@@ -222,6 +226,7 @@ export function threadBriefingText(input: ThreadBriefingInput) {
 		focusText(input.focus),
 		projectsText(input.projects),
 		sitrepText(input.sitrep),
+		...planText(input.plan),
 		handbookText(input.handbook),
 		charterText('your own room', input.charter),
 		workspaceText(input.workspace),
@@ -298,6 +303,20 @@ export function sitrepText(sitrep: Sitrep | null) {
 			? `${sitrep.text}\n\n(Revision ${sitrep.revision}, saved by ${sitrep.byName}, ${stamp(sitrep.at)}. Link to it as [the Situation Report](${documentHref(sitrep.id)}).)`
 			: '(Nobody has written it yet.)',
 	].join('\n\n')
+}
+
+// The plan from the last morning check-in, which tells the whole crew what
+// this week is for. Capped at WEEKLY_PLAN_MAX when it is saved.
+export function planText(plan: Sitrep | null) {
+	if (!plan?.at) return []
+	return [
+		[
+			"## This week's plan",
+			`The plan the admin agreed with ${displayName('command-1')} at the last check-in: what this week is for. Weigh your work against it.`,
+			plan.text,
+			`(Revision ${plan.revision}, saved by ${plan.byName}, ${stamp(plan.at)}. Link to it as [the weekly plan](${documentHref(plan.id)}).)`,
+		].join('\n\n'),
+	]
 }
 
 type GithubProject = Pick<ProjectType, 'key' | 'name' | 'repos'>

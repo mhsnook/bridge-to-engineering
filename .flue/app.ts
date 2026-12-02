@@ -67,6 +67,7 @@ import { deliver, roomFor, startTriage, wake } from './crew'
 import { requestBrief, requestReport } from './weekly'
 import { pullRequestClosed, ritualRoutes } from './rituals'
 import { handbookRoutes } from './handbook'
+import { checkinRoutes } from './checkin'
 
 setProvider(crewProvider(env.AI, env.AI_GATEWAY_ID))
 
@@ -1330,6 +1331,7 @@ api.put(
 
 ritualRoutes(api)
 handbookRoutes(api)
+checkinRoutes(api)
 
 // The room's WebSocket, opened by useAgent. worker/api.ts has checked the
 // admin.

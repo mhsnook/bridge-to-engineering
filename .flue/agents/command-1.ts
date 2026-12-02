@@ -1,11 +1,12 @@
 'use agent'
+import { checkinTools } from '../tools/checkin'
 import { firstOfficerTools } from '../tools/command'
 import { CREW_DURABILITY, useCrewMember } from './use-crew-member'
 
 export function Command1() {
 	return useCrewMember('command-1', {
 		database: false,
-		tools: () => firstOfficerTools(),
+		tools: (run) => [...firstOfficerTools(), ...checkinTools(run)],
 	})
 }
 

@@ -950,9 +950,18 @@ export const MAX_SPEECH_CHARS = 2000
 // whole of it at the top of every run, so it has a cap of its own.
 export const SITREP = 'Situation Report'
 export const SITREP_MAX = 4000
+// The first officer's documents from the morning check-in: the plan every
+// run reads, under a cap of its own, and the week-by-week log.
+export const WEEKLY_PLAN = 'Weekly plan'
+export const WEEKLY_PLAN_MAX = 2000
+export const ATTENTION_LOG = 'Attention log'
 export const DOCUMENT_MAX = 40_000
 export const documentMax = (name: string) =>
-	name === SITREP ? SITREP_MAX : DOCUMENT_MAX
+	name === SITREP
+		? SITREP_MAX
+		: name === WEEKLY_PLAN
+			? WEEKLY_PLAN_MAX
+			: DOCUMENT_MAX
 
 // A link to a document is `[the Roadmap](doc:3)`. It names the id, not the
 // name, because two names can slug alike and an id never changes.
@@ -1080,6 +1089,8 @@ export const DmThreadStartSchema = z.union([
 	z.object({ from: z.literal('message'), messageId: z.string() }),
 	// A message in a project's room, which the thread links back to.
 	z.object({ from: z.literal('project'), messageId: z.string() }),
+	// A morning check-in, in the first officer's room only.
+	z.object({ from: z.literal('checkin') }),
 ])
 export type DmThreadStartType = z.infer<typeof DmThreadStartSchema>
 

@@ -1,15 +1,17 @@
 import { z } from 'zod'
+import { COACH, COACH_RITUAL } from './checkin'
 import { crewKeys, type CrewKey, GithubRepoSchema } from './crew'
 
 // What starts a ritual. A closed set, stored as text in `ritual.trigger`, so
 // a new trigger (a schedule, a Dependabot alert) is a new entry here and a
 // case where the room fires it, with no migration.
-export const ritualTriggers = ['pull_request.closed'] as const
+export const ritualTriggers = ['pull_request.closed', 'checkin'] as const
 export const RitualTriggerSchema = z.enum(ritualTriggers)
 export type RitualTriggerType = z.infer<typeof RitualTriggerSchema>
 
 export const ritualTriggerLabels: Record<RitualTriggerType, string> = {
 	'pull_request.closed': 'When a pull request closes, merged or not',
+	checkin: 'When the admin starts a check-in',
 }
 
 export const RITUAL_PROMPT_MAX = 6000
@@ -36,6 +38,20 @@ const parkAndMoveOn = `A pull request just closed. The room has parked the boxes
 
 Then post one short message in your own room: how many items, the groups, the issues you drafted and the items you dropped. A closed pull request that was not merged usually means the work moved elsewhere: check before drafting anything.`
 
+// The default is plain on purpose: the admin pastes their own coach prompt
+// over it in the app, and it never belongs in this repository.
+const morningCheckIn = `You are the admin's attention coach for this check-in. Your <crew-context> carries what the room counted: where today is in the sprint calendar, each project's focus, what moved since the last check-in, what is open and for how long, the cap on open milestones and epics, the current weekly plan, and the end of the attention log.
+
+On the first check-in of the week, review all of it. On other days, keep it short: how yesterday went against the plan, and what today is for.
+
+1. Start from the numbers, then ask the admin what they are working on. Ask about work the room cannot see, such as sessions and threads outside GitHub, and offer to track what is worth tracking.
+2. Tick off what is plainly done, and say what you ticked.
+3. Propose the plan: a line for each day or pair of days, naming the project and the two or three items that matter (pull requests and issues by number, an admin task, a block of thinking time), and a line for any break.
+4. Give three or four short paragraphs of advice, each a habit tied to this week's risk.
+5. When the admin agrees, end the check-in with the plan, a log entry and a one-line summary.
+
+Tone: never judge the choice of work. Be direct about drift in working hours and about more open work than the cap allows. Respect breaks: on a break, keep it to what cannot wait.`
+
 // The rituals the app offers. The admin's edited prompt lives in the room
 // and wins while it exists; restoring the original deletes it, so a change
 // to a default prompt here reaches every room that has not edited it.
@@ -46,6 +62,14 @@ export const defaultRituals: ReadonlyArray<DefaultRitual> = [
 		trigger: 'pull_request.closed',
 		agent: 'product-1',
 		prompt: parkAndMoveOn,
+		enabled: true,
+	},
+	{
+		key: COACH_RITUAL,
+		name: 'Morning check-in',
+		trigger: 'checkin',
+		agent: COACH,
+		prompt: morningCheckIn,
 		enabled: true,
 	},
 ]

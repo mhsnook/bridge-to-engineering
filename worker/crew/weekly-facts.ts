@@ -50,6 +50,8 @@ export type CrewFactsType = {
 
 export type WeeklyFactsInput = {
 	now: string
+	// Where "this week" starts; the WEEK_DAYS before `now` when left out.
+	since?: string
 	projects: Array<FactsProject>
 	// Rows as the room keeps them; a project with none is active.
 	focus: Array<FocusType>
@@ -127,9 +129,9 @@ const readerOf = (
 // Every project's numbers for the week, from the room's own tables. Nothing
 // here is counted by a model.
 export function weeklyFacts(input: WeeklyFactsInput): WeeklyFactsType {
-	const since = new Date(
-		Date.parse(input.now) - WEEK_DAYS * 86_400_000
-	).toISOString()
+	const since =
+		input.since ??
+		new Date(Date.parse(input.now) - WEEK_DAYS * 86_400_000).toISOString()
 	const today = input.now.slice(0, 10)
 	const thisWeek = (at: string | null) => !!at && at >= since
 	const focus = focusOf(input.projects, input.focus)
