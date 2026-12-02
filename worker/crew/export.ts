@@ -1,5 +1,6 @@
 import { stringify } from 'yaml'
 import { crewKeys, displayName } from '../../shared/crew'
+import { handbookKeepsakes } from './handbook'
 import type { Sql } from './paintings'
 
 type Row = Record<string, string | number | null>
@@ -70,6 +71,7 @@ export function keepsakes(sql: Sql, at: string) {
 			left join document_revision r
 				on r.document = d.id and r.revision = d.revision
 			order by d.room, d.name`.map((row) => tidy(row)),
+		handbook: handbookKeepsakes(sql),
 	}
 }
 

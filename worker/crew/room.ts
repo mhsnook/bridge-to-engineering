@@ -57,6 +57,7 @@ import {
 	type ProjectType,
 	type CrewKey,
 	type CrewMessageType,
+	type DocumentRoomType,
 	type DocumentSummaryType,
 	type DocumentType,
 	type GithubDraftType,
@@ -123,6 +124,27 @@ import {
 import { clefRequest, readClefReply, type ClefExample } from './clef'
 import { answeredEntry, CHARTER_ACTIONS, editedEntry } from './charter'
 import { checkSave, startingDocuments, type SavedDocument } from './documents'
+import {
+	addHandbookDocument,
+	addSuggestion,
+	briefedHandbook,
+	changedNote,
+	decideSuggestion,
+	editHandbookDocument,
+	findHandbookDocument,
+	handbook,
+	linkSuggestion,
+	orderHandbook,
+	requiredReaders,
+	settleSuggestion,
+	suggestionBody,
+	type HandbookNote,
+} from './handbook'
+import type {
+	HandbookDocumentInputType,
+	HandbookEditType,
+	HandbookType,
+} from '../../shared/handbook'
 import { openingLines } from '../../shared/blocks'
 import { defaultCharacter } from '../../shared/characters'
 import {
@@ -351,7 +373,7 @@ type SitrepRow = {
 
 type DocumentRow = {
 	id: number
-	room: RoomKey
+	room: DocumentRoomType
 	name: string
 	revision: number
 	by_name: string | null
@@ -632,6 +654,32 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				by_name text not null,
 				at text not null,
 				primary key (document, revision)
+			);
+			-- The crew's handbook: the Ready Room's documents
+			-- (worker/crew/handbook.ts), which only the admin writes.
+			create table if not exists handbook (
+				document integer primary key,
+				description text not null default '',
+				position integer not null,
+				retired_at text,
+				updated_at text not null
+			);
+			create table if not exists handbook_reader (
+				document integer not null,
+				agent text not null,
+				primary key (document, agent)
+			);
+			-- state is proposed, kept, applied or declined.
+			create table if not exists handbook_suggestion (
+				id integer primary key autoincrement,
+				document integer not null,
+				agent text not null,
+				passage text not null,
+				why text not null,
+				state text not null,
+				message_id text,
+				at text not null,
+				decided_at text
 			);
 			-- command-2's pre-meeting report for each week's brief.
 			create table if not exists meeting_report (
@@ -1849,6 +1897,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			projects: this.briefedProjects(),
 			focus: this.briefedFocus(),
 			sitrep: this.sitrep(),
+			handbook: briefedHandbook(this.sql.bind(this), agent),
 			charter: this.charter(roomOf(agent)),
 			workspace: this.workspace(agent),
 			thread: { root, replies: this.threadReplies(rootId).map(toMessage) },
@@ -1973,6 +2022,12 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				this.push({ type: 'standards' })
 			}
 		}
+		if (message.card.kind === 'handbook' && ref) {
+			const sql = this.sql.bind(this)
+			if (decideSuggestion(sql, ref, action.id === 'keep', at)) {
+				this.push({ type: 'handbook' })
+			}
+		}
 		this.push({ type: 'message', message: { ...message, answer } })
 		this.push({ type: 'workspace', agent })
 		if (roomOfPlace(message.place)) this.openCardsChanged()
@@ -2022,7 +2077,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				? 'proposed change'
 				: message.card.kind === 'question'
 					? 'question'
-					: `${message.card.kind} card`
+					: message.card.kind === 'handbook'
+						? 'suggestion for the handbook'
+						: `${message.card.kind} card`
 		const body = dismissed
 			? `${input.name} dismissed your ${what}: ${subject}${input.feedback ? `\n\nTheir feedback: ${input.feedback}` : ''}`
 			: `${input.name} answered "${action.label}" to your ${what}: ${subject}`
@@ -2079,6 +2136,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			standards: this.briefedStandards(),
 			wokenIn: this.wokenIn(messageId),
 			sitrep: this.sitrep(),
+			handbook: briefedHandbook(this.sql.bind(this), agent),
 			documents: this.documents(room),
 			github: githubAccess[agent]
 				? {
@@ -2374,6 +2432,14 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return this.sql<AdminChangeType>`
 			delete from admin_change where agent = ${agent}
 			returning what, at`.toSorted((a, b) => a.at.localeCompare(b.at))
+	}
+
+	// A note that replaces the same note the agent has not read yet, so it
+	// hears once however often the admin repeats the change.
+	private noteOnce(note: HandbookNote) {
+		this.sql`
+			delete from admin_change where agent = ${note.agent} and what = ${note.what}`
+		this.adminChanged(note.agent, note.what)
 	}
 
 	addTodo(agent: CrewKey, text: string, note: string | null, thread: RunKey) {
@@ -3808,7 +3874,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// ---- Room documents -----------------------------------------------------
 
-	documents(room: RoomKey): Array<DocumentSummaryType> {
+	documents(room: DocumentRoomType): Array<DocumentSummaryType> {
 		return this.allDocuments().filter((doc) => doc.room === room)
 	}
 
@@ -3853,16 +3919,18 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// Any room's document, by name, for an agent. The refusal names the
 	// documents the room does keep.
 	readDocument(
-		room: RoomKey,
+		room: DocumentRoomType,
 		name: string
 	): { ok: true; document: DocumentType } | { ok: false; error: string } {
 		const found = this.findDocument(room, name)
 		const document = found && this.document(found.id)
 		if (document) return { ok: true, document }
 		const names = this.documents(room).map((doc) => `"${doc.name}"`)
+		const where =
+			room === READY_ROOM ? 'The handbook' : `${displayName(room)}'s room`
 		return {
 			ok: false,
-			error: `${displayName(room)}'s room has no document named "${name}". ${names.length ? `It keeps ${names.join(', ')}.` : 'It keeps none yet.'}`,
+			error: `${where} has no document named "${name}". ${names.length ? `It keeps ${names.join(', ')}.` : 'It keeps none yet.'}`,
 		}
 	}
 
@@ -3880,6 +3948,13 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const room = roomOf(input.agent)
 		const existing = this.findDocument(room, input.name)
 		const name = existing?.name ?? input.name.trim()
+		if (!existing && this.findDocument(READY_ROOM, name)) {
+			return {
+				ok: false,
+				status: 409,
+				error: `Nothing was saved: "${name}" is in the handbook, which only the admin writes. Suggest a change with suggest_handbook_change.`,
+			}
+		}
 		if (!existing) {
 			const elsewhere = roomKeys.find(
 				(other) => other !== room && this.findDocument(other, name)
@@ -3926,15 +4001,23 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		if (!document) {
 			return { ok: false, status: 404, error: 'No document with that id' }
 		}
-		return this.saveRevision({
+		const saved = this.saveRevision({
 			...input,
 			room: document.room,
 			name: document.name,
 			document,
 		})
+		if (saved.ok && document.room === READY_ROOM) {
+			const sql = this.sql.bind(this)
+			for (const agent of requiredReaders(sql, document.id)) {
+				this.noteOnce({ agent, what: changedNote(document) })
+			}
+			this.push({ type: 'handbook' })
+		}
+		return saved
 	}
 
-	private findDocument(room: RoomKey, name: string) {
+	private findDocument(room: DocumentRoomType, name: string) {
 		const row = this.sql<{ id: number }>`
 			select id from document where room = ${room} and name = ${name.trim()}`[0]
 		return row ? this.documentSummary(row.id) : null
@@ -3945,7 +4028,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	private saveRevision(input: {
-		room: RoomKey
+		room: DocumentRoomType
 		name: string
 		// Null to start a new document.
 		document: DocumentSummaryType | null
@@ -3984,6 +4067,80 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				select started_at from meeting where brief_at = ${briefAt}`[0]
 				?.started_at ?? null
 		)
+	}
+
+	// ---- The handbook (worker/crew/handbook.ts) -----------------------------
+
+	handbook(): HandbookType {
+		return handbook(this.sql.bind(this))
+	}
+
+	addHandbookDocument(input: Required<HandbookDocumentInputType>) {
+		const added = addHandbookDocument(this.sql.bind(this), input, now())
+		if (added.ok) this.handbookChanged(added.id)
+		return added
+	}
+
+	editHandbookDocument(id: number, edit: HandbookEditType) {
+		const edited = this.ctx.storage.transactionSync(() =>
+			editHandbookDocument(this.sql.bind(this), id, edit, now())
+		)
+		if (!edited.ok) return edited
+		for (const note of edited.notes) this.noteOnce(note)
+		this.handbookChanged(id)
+		return { ok: true as const }
+	}
+
+	orderHandbook(ids: ReadonlyArray<number>) {
+		this.ctx.storage.transactionSync(() =>
+			orderHandbook(this.sql.bind(this), ids, now())
+		)
+		this.push({ type: 'handbook' })
+	}
+
+	settleSuggestion(id: number, state: 'applied' | 'declined') {
+		const settled = settleSuggestion(this.sql.bind(this), id, state, now())
+		if (settled) this.push({ type: 'handbook' })
+		return settled
+	}
+
+	// An agent's suggested change to a handbook document, as a card in its
+	// own room. Keeping it records it for the admin to apply by hand.
+	suggestHandbookChange(input: {
+		agent: CrewKey
+		document: string | number
+		passage: string
+		why: string
+	}): { ok: true; messageId: string } | { ok: false; error: string } {
+		const sql = this.sql.bind(this)
+		const doc = findHandbookDocument(sql, input.document)
+		if (!doc) {
+			return {
+				ok: false,
+				error: `The handbook has no document "${input.document}" in force. Your <crew-context> lists the ones it has under "Handbook".`,
+			}
+		}
+		const messageId = this.ctx.storage.transactionSync(() => {
+			const id = addSuggestion(sql, { ...input, document: doc.id }, now())
+			const messageId = this.bringToAdmin({
+				author: input.agent,
+				kind: 'handbook',
+				title: `A change to ${doc.name}`,
+				body: suggestionBody(doc, input.passage, input.why),
+				actions: CHARTER_ACTIONS,
+				ref: id,
+			})
+			linkSuggestion(sql, id, messageId)
+			return messageId
+		})
+		this.push({ type: 'handbook' })
+		return { ok: true, messageId }
+	}
+
+	// The document list carries a handbook document's name.
+	private handbookChanged(id: number) {
+		this.push({ type: 'document', id })
+		this.push({ type: 'handbook' })
 	}
 
 	// ---- Rituals and parked items -------------------------------------------
