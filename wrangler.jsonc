@@ -111,10 +111,10 @@
 		// The Clef decision model CLEF asks whether a message wakes an agent
 		// (worker/crew/clef.ts). @cf/cloudflare/clef-flash is the faster one.
 		"CLEF_MODEL": "@cf/cloudflare/clef",
-		// Every model call goes through this AI Gateway, so the admin's usage
-		// stays apart from the app's (sunlo-app). It must exist in the
-		// dashboard; only `default` is created on demand.
-		"AI_GATEWAY_ID": "sunlo-admin",
+		// Every model call goes through this AI Gateway. It must exist in the
+		// dashboard before a deploy names it; only `default` is created on
+		// demand.
+		"AI_GATEWAY_ID": "ready-room",
 	},
 	// Worker Previews: Workers Builds makes one per branch off main, at
 	// <preview name>.ready.emju.in (the route's previews_enabled). Nothing in
@@ -132,7 +132,7 @@
 			"MODEL_PRODUCT_1": "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
 			"MODEL_PRODUCT_2": "anthropic/claude-opus-5-5",
 			"CLEF_MODEL": "@cf/cloudflare/clef",
-			"AI_GATEWAY_ID": "sunlo-admin",
+			"AI_GATEWAY_ID": "ready-room",
 		},
 		"durable_objects": {
 			"bindings": [{ "name": "CREW_ROOM", "class_name": "CrewRoom" }],
