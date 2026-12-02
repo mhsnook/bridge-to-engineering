@@ -54,7 +54,10 @@ describe('blockErrors', () => {
 
 const transform = (text: string) => {
 	const tree = fromMarkdown(text)
-	remarkCrew({ projects: ['sunlo', 'scenetest'] })(tree)
+	remarkCrew({
+		projects: ['sunlo', 'scenetest'],
+		repos: ['mhsnook/sunlo', 'mhsnook/scenetest', 'mhsnook/scenetest-cli'],
+	})(tree)
 	return tree
 }
 
@@ -107,6 +110,10 @@ describe('remarkCrew', () => {
 			'github:scenetest#4',
 		])
 		expect(links('C#7 and notes#2')).toBeNull()
+		expect(links('MHSnook/Scenetest-CLI#3')).toEqual([
+			'github:MHSnook/Scenetest-CLI#3',
+		])
+		expect(links('See docs/notes.md#3 and someone/else#4.')).toBeNull()
 	})
 
 	it('leaves a number that is not a reference alone', () => {

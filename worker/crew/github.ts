@@ -200,6 +200,16 @@ export function githubClient(request: Request, repository: string) {
 			}
 		},
 
+		// The first `perPage` comments on an issue or pull request, as GitHub
+		// returns them, oldest first.
+		async comments(issueNumber: number, perPage: number) {
+			const { data } = await request(
+				'GET /repos/{owner}/{repo}/issues/{issue_number}/comments',
+				{ ...at, issue_number: issueNumber, per_page: perPage }
+			)
+			return data as Array<unknown>
+		},
+
 		// Null when the repository has no milestone with that number.
 		async milestone(milestoneNumber: number) {
 			try {

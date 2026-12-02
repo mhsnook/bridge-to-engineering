@@ -1142,5 +1142,8 @@ export type RoomEvent =
 	| { type: 'github' }
 	// A check of a merged pull request changed (shared/verify.ts).
 	| { type: 'verification' }
+	// A ritual, or the list of parked items, changed (shared/rituals.ts).
+	| { type: 'rituals' }
+	| { type: 'parked' }
 	// A run started, took a step, or ended.
 	| { type: 'run'; run: RunType }

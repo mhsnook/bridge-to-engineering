@@ -110,13 +110,16 @@ const keepRefLinks = (url: string) =>
 // hover, and a fenced block in a component's language (```chart, ```stats,
 // ```table, ```mermaid) renders as that component.
 export function CrewText({ text }: { text: string }) {
-	const { data: projects } = useQuery({
+	const { data: listed } = useQuery({
 		...projectsQuery(),
-		select: (list) => list.map((project) => project.key),
+		select: (list) => ({
+			projects: list.map((project) => project.key),
+			repos: list.flatMap((project) => project.repos),
+		}),
 	})
 	return (
 		<Markdown
-			remarkPlugins={[remarkGfm, [remarkCrew, { projects }]]}
+			remarkPlugins={[remarkGfm, [remarkCrew, listed ?? {}]]}
 			urlTransform={keepRefLinks}
 			components={{
 				p: ({ children }) => <p className="not-first:mt-2">{children}</p>,
