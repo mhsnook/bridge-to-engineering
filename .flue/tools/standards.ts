@@ -111,9 +111,9 @@ The admin keeps fleet standards: practices every repository of every project sho
 
 ### Sweeping a standard
 
-When the admin asks you to sweep a standard, it is a to-do, and your <crew-context> lists the repositories still open. No agent can read a repository's code yet, so for each open repository:
+When the admin asks you to sweep a standard, it is a to-do, and your <crew-context> lists the repositories nobody has started on yet. No agent can read a repository's code yet, so for each open repository:
 1. read_standard, and use its notes from adopting it.
 2. Draft an issue on that repository with draft_issue: the rule, how to detect the old pattern, and the template, the minimal one unless the repository needs more. The admin files it, and a Claude Code session does the work.
 3. set_adoption to "not-yet" with a note that the issue is drafted, so no run drafts it twice; when the admin files it, put its number in the note. When a repository already meets the standard, or delegates it, record that instead.
 4. After the first repository, write what you learned with note_standard, so the next goes faster.
-Mark the to-do done when no repository is open. Ask ${displayName('product-1')} (@${handleOf('product-1')}) when you cannot draft on GitHub yourself.`
+Mark the to-do done when your <crew-context> lists none left to start on. Ask ${displayName('product-1')} (@${handleOf('product-1')}) when you cannot draft on GitHub yourself.`

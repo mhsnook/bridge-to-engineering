@@ -16,7 +16,7 @@ import {
 	editStandard,
 	findStandard,
 	noteStandard,
-	openRepos,
+	reposToSweep,
 	proposalBody,
 	pruneAdoption,
 	readStandards,
@@ -118,7 +118,7 @@ describe('keeping standards', () => {
 			},
 		])
 		expect(addStandard(sql, { ...shipPr, name: 'Ship-PR' }, AT)).toEqual({
-			error: 'A standard is already named "Ship-PR"',
+			error: 'A standard is already named "ship-pr"',
 		})
 	})
 
@@ -152,12 +152,34 @@ describe('keeping standards', () => {
 		expect('id' in addStandard(sql, shipPr, AT)).toBe(true)
 	})
 
-	it('holds its name while it waits, so the admin cannot write a second', () => {
+	it('holds its name while it waits, and says where its card is', () => {
 		const { sql } = room()
 		addStandard(sql, shipPr, AT, { by: 'product-1', why: 'x' })
 		expect(addStandard(sql, shipPr, AT)).toEqual({
-			error: 'A standard is already named "ship-pr"',
+			error:
+				'Miles proposed a standard named "ship-pr": keep it or drop it on its card in Miles\'s room first',
 		})
+	})
+
+	it('finds a standard named like a number by its name when no id answers', () => {
+		const { sql } = room()
+		const id = added(sql)
+		addStandard(sql, { ...shipPr, name: '2027' }, AT)
+		expect(findStandard(sql, '2027')?.name).toBe('2027')
+		expect(findStandard(sql, String(id))?.name).toBe('ship-pr')
+	})
+
+	it("keeps the notes when the admin's edit leaves them out", () => {
+		const { sql } = room()
+		const id = added(sql)
+		noteStandard(sql, id, 'Written by Miles meanwhile', AT)
+		editStandard(sql, id, { ...shipPr, rule: 'Edited', status: 'in-force' }, AT)
+		expect(findStandard(sql, id)).toMatchObject({
+			rule: 'Edited',
+			notes: 'Written by Miles meanwhile',
+		})
+		editStandard(sql, id, { ...shipPr, notes: '', status: 'in-force' }, AT)
+		expect(findStandard(sql, id)?.notes).toBe('')
 	})
 
 	it('edits and retires one, and finds one by id or name', () => {
@@ -351,6 +373,13 @@ describe('what the admin sends for an adoption', () => {
 		expect(
 			parse({ state: 'differs', note: 'Why', reviewAt: '2027-02-30' }).success
 		).toBe(false)
+		// A malformed day fails the schema rather than throwing.
+		expect(
+			parse({ state: 'differs', note: 'Why', reviewAt: '2024-13-01' }).success
+		).toBe(false)
+		expect(
+			parse({ state: 'differs', note: 'Why', reviewAt: 'abc' }).success
+		).toBe(false)
 		expect(
 			parse({ state: 'differs', note: 'Why', reviewAt: '2027-03-01' }).data
 		).toMatchObject({
@@ -442,14 +471,22 @@ describe("a project's standing", () => {
 		)
 	})
 
-	it('lists the repositories still open, oldest project first', () => {
+	it('sweeps the repositories nobody has started on, oldest project first', () => {
 		expect(
-			openRepos(
+			reposToSweep(
 				{ id: 1 },
-				[row({ repo: 'mhsnook/scenetest', project: 'scene' })],
+				[
+					row({ repo: 'mhsnook/scenetest', project: 'scene' }),
+					row({ state: 'not-yet', note: 'Issue drafted' }),
+					row({
+						repo: 'mhsnook/scenetest-cli',
+						project: 'scene',
+						state: 'not-yet',
+					}),
+				],
 				PROJECTS
 			)
-		).toEqual(['mhsnook/sunlo', 'mhsnook/scenetest-cli'])
+		).toEqual(['mhsnook/scenetest-cli'])
 	})
 })
 
@@ -528,15 +565,45 @@ describe("the briefing's section", () => {
 		)
 	})
 
-	it("lists the agent's own sweeps with the repositories still open", () => {
+	it("lists the agent's own sweeps with the repositories nobody has started on", () => {
 		const swept = input({
 			standards: [standard({ sweep: { agent: 'product-1', at: AT } })],
-			adoption: [row({})],
+			adoption: [
+				row({}),
+				row({
+					repo: 'mhsnook/scenetest',
+					project: 'scene',
+					state: 'not-yet',
+					note: 'Issue drafted',
+				}),
+			],
 		})
 		expect(standardsText(swept, 'product-1', null)).toContain(
-			'- "ship-pr" (standard 1): 2 repositories still open: mhsnook/scenetest, mhsnook/scenetest-cli.'
+			'- "ship-pr" (standard 1): mhsnook/scenetest-cli.'
 		)
 		expect(standardsText(swept, 'command-1', null)).not.toContain('sweep these')
+	})
+
+	it('drops a sweep once every repository is started on or settled', () => {
+		const swept = input({
+			standards: [standard({ sweep: { agent: 'product-1', at: AT } })],
+			adoption: [
+				row({}),
+				row({
+					repo: 'mhsnook/scenetest',
+					project: 'scene',
+					state: 'delegated',
+					note: 'x',
+				}),
+				row({
+					repo: 'mhsnook/scenetest-cli',
+					project: 'scene',
+					state: 'not-yet',
+					note: 'Issue drafted',
+				}),
+			],
+		})
+		expect(standardsText(swept, 'product-1', null)).not.toContain('sweep these')
 	})
 })
 

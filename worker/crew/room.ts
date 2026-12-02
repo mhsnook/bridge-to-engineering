@@ -99,7 +99,7 @@ import {
 	editStandard,
 	findStandard,
 	noteStandard,
-	openRepos,
+	reposToSweep,
 	proposalBody,
 	pruneAdoption,
 	readStandards,
@@ -110,11 +110,7 @@ import {
 	type AdoptionChange,
 	type BriefedStandardsType,
 } from './standards'
-import {
-	canSweep,
-	type StandardEditType,
-	type StandardInputType,
-} from '../../shared/standards'
+import { canSweep, type StandardInputType } from '../../shared/standards'
 import {
 	FocusInputSchema,
 	focusOf,
@@ -3285,7 +3281,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return added
 	}
 
-	editStandard(id: number, edit: Required<StandardEditType>) {
+	editStandard(id: number, edit: Parameters<typeof editStandard>[2]) {
 		const edited = editStandard(this.sql.bind(this), id, edit, now())
 		if ('ok' in edited) this.push({ type: 'standards' })
 		return edited
@@ -3328,11 +3324,29 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				error: `${displayName(agent)} cannot draft GitHub issues, so cannot sweep`,
 			}
 		}
+		const repos = reposToSweep(
+			standard,
+			this.standards().adoption,
+			this.projects()
+		)
+		if (!repos.length) {
+			return {
+				ok: false,
+				status: 409,
+				error: 'Every repository is settled or started on already',
+			}
+		}
 		assignSweep(this.sql.bind(this), id, agent, now())
-		const open = openRepos(standard, this.standards().adoption, this.projects())
-		const todo = this.addTodoForAgent(agent, sweepTodo(standard, open), null)
 		this.push({ type: 'standards' })
-		return { ok: true, todo }
+		const open = this.sql<IdRow>`
+			select id from todo
+			where agent = ${agent} and done = 0
+				and text like ${`%(read_standard ${id})%`}`[0]
+		if (open) return { ok: true, todo: open.id }
+		return {
+			ok: true,
+			todo: this.addTodoForAgent(agent, sweepTodo(standard, repos), null),
+		}
 	}
 
 	// For read_standard: the standard in full, with every repository.
@@ -3353,21 +3367,25 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		standard: Required<StandardInputType>
 		why: string
 	}): { ok: true; messageId: string } | { ok: false; error: string } {
-		const added = addStandard(this.sql.bind(this), input.standard, now(), {
-			by: input.author,
-			why: input.why,
+		// One transaction, so a proposal never waits without its card.
+		const proposed = this.ctx.storage.transactionSync(() => {
+			const added = addStandard(this.sql.bind(this), input.standard, now(), {
+				by: input.author,
+				why: input.why,
+			})
+			if ('error' in added) return { ok: false as const, error: added.error }
+			const messageId = this.bringToAdmin({
+				author: input.author,
+				kind: 'standard',
+				title: input.standard.name,
+				body: proposalBody(input.standard, input.why),
+				actions: CHARTER_ACTIONS,
+				ref: added.id,
+			})
+			return { ok: true as const, messageId }
 		})
-		if ('error' in added) return { ok: false, error: added.error }
-		this.push({ type: 'standards' })
-		const messageId = this.bringToAdmin({
-			author: input.author,
-			kind: 'standard',
-			title: input.standard.name,
-			body: proposalBody(input.standard, input.why),
-			actions: CHARTER_ACTIONS,
-			ref: added.id,
-		})
-		return { ok: true, messageId }
+		if (proposed.ok) this.push({ type: 'standards' })
+		return proposed
 	}
 
 	// An agent's adoption change, which its run's receipt lists.

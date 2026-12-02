@@ -38,6 +38,7 @@ import {
 	STANDARD_RULE_MAX,
 	STANDARD_TEMPLATE_MAX,
 	standingLine,
+	untouched,
 	type AdoptionStateType,
 	type AdoptionType,
 	type StandardType,
@@ -399,11 +400,19 @@ function AdoptionDialog({
 	const [reviewAt, setReviewAt] = useState(row?.reviewAt ?? '')
 	const submit = (event: FormEvent) => {
 		event.preventDefault()
+		if ((state === 'delegated' || state === 'differs') && !note.trim()) {
+			toastError(
+				state === 'delegated'
+					? 'Say what it is delegated to.'
+					: 'Say why it differs.'
+			)
+			return
+		}
 		save.mutate(
 			{
 				repo,
 				state,
-				note,
+				note: note.trim(),
 				reviewAt: state === 'differs' ? reviewAt || null : null,
 			},
 			{ onSuccess: onClose, onError: (error) => toastError(error.message) }
@@ -509,10 +518,20 @@ function StandardCard({
 	const open = repos.filter((repo) =>
 		isOpen(adoptionOf(adoption, standard.id, repo))
 	)
+	const toSweep = repos.filter((repo) =>
+		untouched(adoptionOf(adoption, standard.id, repo))
+	)
 	const retired = standard.status === 'retired'
 	const setStatus = (status: 'in-force' | 'retired') =>
 		edit.mutate(
-			{ ...standard, status },
+			{
+				name: standard.name,
+				rule: standard.rule,
+				minimal: standard.minimal,
+				fuller: standard.fuller,
+				detect: standard.detect,
+				status,
+			},
 			{ onError: (error) => toastError(error.message) }
 		)
 	if (editing) {
@@ -580,7 +599,12 @@ function StandardCard({
 							key={agent}
 							size="sm"
 							variant="soft"
-							disabled={sweep.isPending || !open.length}
+							disabled={sweep.isPending || !toSweep.length}
+							title={
+								toSweep.length
+									? undefined
+									: 'Every repository is settled or started on already'
+							}
 							onClick={() =>
 								sweep.mutate(agent, {
 									onError: (error) => toastError(error.message),
@@ -638,6 +662,7 @@ function StandardForm({
 		fuller: standard?.fuller ?? '',
 		notes: standard?.notes ?? '',
 	})
+	const [openedNotes] = useState(standard?.notes ?? '')
 	const set = (field: keyof typeof fields) => (value: string) =>
 		setFields((prev) => ({ ...prev, [field]: value }))
 	const pending = add.isPending || edit.isPending
@@ -648,9 +673,13 @@ function StandardForm({
 			onError: (error: Error) => toastError(error.message),
 		}
 		if (standard) {
+			const { notes, ...rest } = fields
 			edit.mutate(
 				{
-					...fields,
+					...rest,
+					// Unchanged notes stay out, so notes an agent wrote while this
+					// form was open survive the save.
+					...(notes === openedNotes ? {} : { notes }),
 					status: standard.status === 'retired' ? 'retired' : 'in-force',
 				},
 				done

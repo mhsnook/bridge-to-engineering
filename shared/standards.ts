@@ -44,10 +44,11 @@ export const StandardInputSchema = z.object({
 })
 export type StandardInputType = z.input<typeof StandardInputSchema>
 
-// What the admin sends to `PUT /api/standards/:id`: every field, the notes
-// from adopting it, and whether it is in force or retired.
+// What the admin sends to `PUT /api/standards/:id`: every field, and whether
+// it is in force or retired. `notes` is sent only when the admin changed
+// them, so a save never undoes notes an agent wrote while the form was open.
 export const StandardEditSchema = StandardInputSchema.extend({
-	notes: text(STANDARD_NOTES_MAX),
+	notes: text(STANDARD_NOTES_MAX).optional(),
 	status: z.enum(['in-force', 'retired']),
 })
 export type StandardEditType = z.input<typeof StandardEditSchema>
@@ -94,10 +95,14 @@ export const adoptionLabels: Record<AdoptionStateType, string> = {
 export const DaySchema = z
 	.string()
 	.regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD')
-	.refine(
-		(day) => new Date(`${day}T00:00:00Z`).toISOString().slice(0, 10) === day,
-		'No such day'
-	)
+	.refine((day) => {
+		// Zod runs this after a failed regex too, and an Invalid Date throws
+		// on toISOString.
+		const date = new Date(`${day}T00:00:00Z`)
+		return (
+			!Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === day
+		)
+	}, 'No such day')
 
 // One repository's adoption of one standard. `note` is what it was
 // delegated to, why it differs, or a note on meeting it or not yet.
@@ -171,6 +176,10 @@ export const adoptionOf = (
 // Not yet: no row, or a row that says so.
 export const isOpen = (row: AdoptionType | null) =>
 	!row || row.state === 'not-yet'
+
+// Not yet, and nobody has noted anything on it, such as an issue drafted
+// for it: what a sweep still has to start on.
+export const untouched = (row: AdoptionType | null) => isOpen(row) && !row?.note
 
 // A differing repository whose review day is before `today` (YYYY-MM-DD).
 export const reviewOverdue = (row: AdoptionType | null, today: string) =>

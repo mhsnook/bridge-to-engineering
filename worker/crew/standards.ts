@@ -7,11 +7,11 @@ import {
 import {
 	adoptionLabels,
 	adoptionOf,
-	isOpen,
 	plural,
 	projectStanding,
 	reviewOverdue,
 	standingLine,
+	untouched,
 	StandardStatusSchema,
 	AdoptionStateSchema,
 	type AdoptionStateType,
@@ -113,23 +113,31 @@ export function standardById(sql: Sql, id: number) {
 // dropped proposal is no standard.
 export function findStandard(sql: Sql, ref: string | number) {
 	const id = typeof ref === 'number' ? ref : Number(ref.trim())
-	const row = Number.isInteger(id)
-		? sql<StandardRow>`select * from standard where id = ${id}`[0]
-		: sql<StandardRow>`
-				select * from standard where name = ${String(ref).trim()} collate nocase
-				order by status = 'dropped', id desc limit 1`[0]
-	return row && row.status !== 'dropped' ? toStandard(row) : null
+	const byId = Number.isInteger(id)
+		? sql<StandardRow>`
+				select * from standard where id = ${id} and status != 'dropped'`[0]
+		: undefined
+	const row =
+		byId ??
+		sql<StandardRow>`
+			select * from standard
+			where name = ${String(ref).trim()} collate nocase and status != 'dropped'`[0]
+	return row ? toStandard(row) : null
 }
 
-const nameTaken = (sql: Sql, name: string, except: number | null) =>
-	sql`
-		select 1 from standard
+// The error for a name another standard holds, or null. A proposal holds
+// its name while its card waits.
+function nameTaken(sql: Sql, name: string, except: number | null) {
+	const taken = sql<Pick<StandardRow, 'name' | 'status' | 'proposed_by'>>`
+		select name, status, proposed_by from standard
 		where name = ${name} collate nocase and status != 'dropped'
-			and id is not ${except}`.length > 0
-
-const takenError = (name: string) => ({
-	error: `A standard is already named "${name}"`,
-})
+			and id is not ${except}`[0]
+	if (!taken) return null
+	const by = crewKeyOrNull(taken.proposed_by)
+	return taken.status === 'proposed'
+		? `${by ? displayName(by) : 'An agent'} proposed a standard named "${taken.name}": keep it or drop it on its card${by ? ` in ${displayName(by)}'s room` : ''} first`
+		: `A standard is already named "${taken.name}"`
+}
 
 // The admin's standard is in force at once; an agent's waits on its card.
 export function addStandard(
@@ -138,7 +146,8 @@ export function addStandard(
 	at: string,
 	proposal: { by: CrewKey; why: string } | null = null
 ): { id: number } | { error: string } {
-	if (nameTaken(sql, input.name, null)) return takenError(input.name)
+	const taken = nameTaken(sql, input.name, null)
+	if (taken) return { error: taken }
 	const [row] = sql<{ id: number }>`
 		insert into standard
 			(name, rule, minimal, fuller, detect, status, why, proposed_by, at, updated_at)
@@ -154,7 +163,7 @@ export function addStandard(
 export function editStandard(
 	sql: Sql,
 	id: number,
-	edit: Required<StandardEditType>,
+	edit: Omit<Required<StandardEditType>, 'notes'> & { notes?: string },
 	at: string
 ): { ok: true } | { error: string; status: 404 | 409 } {
 	const standard = standardById(sql, id)
@@ -164,13 +173,13 @@ export function editStandard(
 	if (standard.status === 'proposed') {
 		return { error: 'Keep it or drop it on its card first', status: 409 }
 	}
-	if (nameTaken(sql, edit.name, id)) {
-		return { ...takenError(edit.name), status: 409 }
-	}
+	const taken = nameTaken(sql, edit.name, id)
+	if (taken) return { error: taken, status: 409 }
 	sql`
 		update standard set name = ${edit.name}, rule = ${edit.rule},
 			minimal = ${edit.minimal}, fuller = ${edit.fuller}, detect = ${edit.detect},
-			notes = ${edit.notes}, status = ${edit.status}, updated_at = ${at}
+			notes = coalesce(${edit.notes ?? null}, notes), status = ${edit.status},
+			updated_at = ${at}
 		where id = ${id}`
 	return { ok: true }
 }
@@ -303,16 +312,16 @@ export function pruneAdoption(sql: Sql) {
 		returning standard`.length
 }
 
-// The repositories of every project that have not got to a standard yet,
-// oldest project first.
-export function openRepos(
+// The repositories of every project that a sweep has still to start on:
+// not yet, with no note such as an issue drafted. Oldest project first.
+export function reposToSweep(
 	standard: Pick<StandardType, 'id'>,
 	adoption: ReadonlyArray<AdoptionType>,
 	projects: ReadonlyArray<Pick<ProjectType, 'repos'>>
 ) {
 	return projects.flatMap((project) =>
 		project.repos.filter((repo) =>
-			isOpen(adoptionOf(adoption, standard.id, repo))
+			untouched(adoptionOf(adoption, standard.id, repo))
 		)
 	)
 }
@@ -378,7 +387,10 @@ export function standardsText(
 			`- ${project.name} (\`${project.key}\`): ${standingLine(projectStanding(inForce, input.adoption, project.repos, input.today))}.`
 	)
 	const here = withRepos.find((project) => project.key === wokenIn)
-	const sweeps = inForce.filter((s) => s.sweep?.agent === agent)
+	const sweeps = inForce.flatMap((s) => {
+		const repos = reposToSweep(s, input.adoption, input.projects)
+		return s.sweep?.agent === agent && repos.length ? [{ ...s, repos }] : []
+	})
 	return [
 		heading,
 		`Practices the admin wants in every repository: ${plural(inForce.length, 'standard', 'standards')} in force. Each repository meets a standard, delegates it, differs from it with the admin's sign-off, or has not got to it yet. Read one in full with read_standard, and record where a repository stands with set_adoption.`,
@@ -397,11 +409,10 @@ export function standardsText(
 					.join('\n')}`
 			: '',
 		sweeps.length
-			? `The admin asked you to sweep these across the repositories (see "Sweeping a standard" in your instructions):\n${sweeps
-					.map((s) => {
-						const open = openRepos(s, input.adoption, input.projects)
-						return `- "${s.name}" (standard ${s.id}): ${open.length ? `${plural(open.length, 'repository', 'repositories')} still open: ${open.join(', ')}` : 'every repository is settled'}.`
-					})
+			? `The admin asked you to sweep these across the repositories (see "Sweeping a standard" in your instructions). The repositories nobody has started on yet:\n${sweeps
+					.map(
+						(s) => `- "${s.name}" (standard ${s.id}): ${s.repos.join(', ')}.`
+					)
 					.join('\n')}`
 			: '',
 	]
