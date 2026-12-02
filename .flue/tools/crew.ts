@@ -293,10 +293,10 @@ Their answer comes back to you.`,
 
 	const readDocument = defineTool({
 		name: 'read_document',
-		description: `Read a room's document: its current Markdown, its revision, and the \`link\` target to write about it with. Leave out \`room\` for your own room's own documents, which your <crew-context> lists.`,
+		description: `Read a room's document: its current Markdown, its revision, and the \`link\` target to write about it with. Leave out \`room\` for your own room's own documents, which your <crew-context> lists, and set it to "ready" for the handbook's.`,
 		input: v.object({
 			name: v.pipe(Text, v.maxLength(80)),
-			room: v.optional(v.picklist(roomKeys)),
+			room: v.optional(v.picklist([...roomKeys, READY_ROOM])),
 		}),
 		annotations: { readOnlyHint: true },
 		async run({ data }) {
