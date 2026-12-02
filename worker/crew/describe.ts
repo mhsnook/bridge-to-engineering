@@ -43,9 +43,11 @@ const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
 
 // `table` narrows the catalog to one table or view, by name or schema.name.
 async function readableColumns(sql: Sql, table: string | null) {
-	const [schema, name] = table?.includes('.')
-		? table.split('.', 2)
-		: [null, table]
+	const dot = table?.indexOf('.') ?? -1
+	const [schema, name] =
+		table && dot > 0
+			? [table.slice(0, dot), table.slice(dot + 1)]
+			: [null, table]
 	return sql<Array<ColumnRow>>`
 		select n.nspname as schema, c.relname as name, c.relkind as kind,
 			greatest(c.reltuples, -1)::bigint::text as rows,
@@ -107,6 +109,7 @@ export async function describeDatabase(
 	table: string | null = null
 ): Promise<string> {
 	const text = await sql.begin(async (tx) => {
+		await tx`set transaction read only`
 		await tx`set local statement_timeout = '8s'`
 		const rows = await readableColumns(tx as unknown as Sql, table)
 		const tables = groupTables(rows)

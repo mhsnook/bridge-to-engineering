@@ -19,6 +19,7 @@ import {
 import {
 	DATA_NOTES_MAX,
 	ProjectDataInputSchema,
+	type DataReadersType,
 } from '../../shared/project-data'
 import type { ProjectType } from '../../shared/crew'
 
@@ -30,6 +31,25 @@ const NONE = ''
 // change to wrangler.jsonc.
 export function ProjectDataForm({ project }: { project: ProjectType }) {
 	const { data } = useSuspenseQuery(dataReadersQuery())
+	const reader = data.readers.find((item) => item.project === project.key)
+	return (
+		<ReaderForm
+			key={reader?.updatedAt ?? 'none'}
+			project={project}
+			data={data}
+		/>
+	)
+}
+
+// Its fields start from the reader as saved, and start again when the room
+// sends a newer one.
+function ReaderForm({
+	project,
+	data,
+}: {
+	project: ProjectType
+	data: DataReadersType
+}) {
 	const reader = data.readers.find((item) => item.project === project.key)
 	const save = useSetProjectData(project.key)
 	const remove = useRemoveProjectData(project.key)

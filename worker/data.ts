@@ -43,16 +43,30 @@ export function withReader<T>(
 	return withSql(hyperdrive, ms, run)
 }
 
-// Every username and user id in the databases whose schema the activity
-// queries fit, for keeping them off public GitHub. A database that fails to
-// answer fails the whole check, so a write is refused rather than let
-// through unchecked.
+// Postgres's codes for a table that is not there, and one the role may not
+// read: such a database holds no people this check can see.
+const NO_PEOPLE_TABLE = new Set(['42P01', '42501'])
+
+const noPeople = (): PeopleIndex => ({ usernames: new Set(), uids: new Set() })
+
+// Every username and user id in the projects' databases, for keeping them
+// off public GitHub. A database without a readable public.user_profile adds
+// nothing; any other failure fails the whole check, so a write is refused
+// rather than let through unchecked.
 export async function peopleOf(
 	env: Env,
 	bindings: Array<string>
 ): Promise<PeopleIndex> {
 	const indexes = await Promise.all(
-		bindings.map((binding) => withReader(env, binding, 10_000, peopleIndex))
+		bindings.map((binding) =>
+			withReader(env, binding, 10_000, peopleIndex).catch((error: unknown) => {
+				const code = (error as { code?: unknown } | null)?.code
+				if (typeof code === 'string' && NO_PEOPLE_TABLE.has(code)) {
+					return noPeople()
+				}
+				throw error
+			})
+		)
 	)
 	return {
 		usernames: new Set(indexes.flatMap((index) => [...index.usernames])),

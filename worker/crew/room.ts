@@ -3310,11 +3310,11 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		)
 	}
 
-	// The bindings whose databases hold the app's users, for the check that
-	// keeps usernames and user ids off GitHub.
+	// Every connected reader's binding, for the check that keeps the apps'
+	// usernames and user ids off GitHub (peopleOf in worker/data.ts).
 	peopleBindings() {
 		return this.projectData()
-			.filter((reader) => reader.connected && reader.activityQueries)
+			.filter((reader) => reader.connected)
 			.map((reader) => reader.connection.binding)
 	}
 

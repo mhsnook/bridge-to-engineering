@@ -227,18 +227,36 @@ describe('resolveDataTarget', () => {
 			error:
 				'Say which project with `project` (its key). The projects with a database reader: sunlo (Sunlo); scenetest (Scenetest).',
 		})
-		expect(target({}, 'notes')).toMatchObject({ ok: false })
 	})
 
-	it('reads the only project with a reader', () => {
-		expect(target({}, 'notes', 'sql', readers.slice(1))).toEqual({
+	it('reads the only project with a reader, from outside any project room', () => {
+		expect(target({}, null, 'sql', readers.slice(1))).toEqual({
 			ok: true,
 			at: { project: 'scenetest', binding: 'HYPERDRIVE_SCENETEST' },
 		})
 	})
 
-	it('runs the activity queries only where they fit', () => {
+	it("never reads another project's database for a project room's run", () => {
+		expect(target({}, 'notes', 'sql', readers.slice(1))).toMatchObject({
+			ok: false,
+			error: expect.stringContaining(
+				"Notes's database reader names HYPERDRIVE_NOTES"
+			) as string,
+		})
+		expect(target({}, 'notes', 'sql', readers.slice(0, 2))).toMatchObject({
+			ok: false,
+			error: expect.stringContaining('Notes has no database reader.') as string,
+		})
 		expect(target({}, 'scenetest', 'activity')).toMatchObject({
+			ok: false,
+			error: expect.stringContaining(
+				"The activity queries do not fit Scenetest's database"
+			) as string,
+		})
+	})
+
+	it('runs the activity queries only where they fit', () => {
+		expect(target({}, 'sunlo', 'activity')).toMatchObject({
 			ok: true,
 			at: { project: 'sunlo' },
 		})

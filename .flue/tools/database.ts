@@ -70,9 +70,10 @@ export function databaseTools(messageId: string | null) {
 		async run({ data }) {
 			const at = await target(data, 'sql')
 			try {
-				return await withReader(env, at.binding, 20_000, (sql) =>
+				const rows = await withReader(env, at.binding, 20_000, (sql) =>
 					runReadOnlyQuery(sql, data.query)
 				)
+				return `${at.project}'s database: ${rows}`
 			} catch (error) {
 				failed(error)
 			}

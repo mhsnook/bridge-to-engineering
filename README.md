@@ -83,7 +83,9 @@ The Worker checks the name twice: when you save, and on every connection. It mus
 
 Every briefing says, under each project, whether it has a reader and whether `activity_between` fits it, so every agent knows what it can ask Data. The database tools take `project`; without it, they read the project of the room that woke the run, else the only project with a reader, and otherwise refuse with a list of the projects that have one (`resolveDataTarget` in `worker/crew/project-data.ts`).
 
-The activity queries (`activity_between`, the Activity page and the Overview charts) were written for Sunlo's schema, and run only for a project whose reader says they fit. For any other project, Data learns the schema with `describe_database` and writes its own queries with `run_sql`, and keeps what it learns about the schema in its memory. The same setting marks the databases whose `user_profile` the GitHub tools read, to keep the app's usernames and user ids off GitHub ("GitHub: milestones and epics", below).
+The activity queries (`activity_between`, the Activity page and the Overview charts) were written for Sunlo's schema, and run only for a project whose reader says they fit. For any other project, Data learns the schema with `describe_database` and writes its own queries with `run_sql`, and keeps what it learns about the schema in its memory. The GitHub tools read `public.user_profile` in every connected reader's database to keep the apps' usernames and user ids off GitHub ("GitHub: milestones and epics", below); a database without that table adds nothing, and one that does not answer refuses the write.
+
+`run_sql` and `describe_database` run in a read-only transaction with an 8-second statement timeout, so a reader whose role could write still cannot write through them.
 
 The room started with one reader: the seeded Sunlo project, through `HYPERDRIVE`, with the activity queries and the schema notes the agents' instructions used to carry.
 
@@ -323,7 +325,7 @@ Anything written about a document links to it. The link is ordinary Markdown who
 Every run starts with a briefing that `worker/crew/briefing.ts` writes: the time, Common Knowledge, the focus, the projects, the Situation Report, the list of the room's documents, the cards in the agent's room, its workspace, and what is new in a shared room and in its room since its last run. Riker's room's members also get the charter and the weekly cycle, and the agents with GitHub tools get what is open on GitHub ("GitHub's running log"). The tools:
 
 - `activity_between`: signups, reviews and each reviewer, new decks, and library and chat counts for a window, for a project whose database the activity queries fit
-- `run_sql`: one SELECT against a project's database, through its reader, with an 8-second timeout and at most 200 rows
+- `run_sql`: one SELECT against a project's database, through its reader, in a read-only transaction with an 8-second timeout and at most 200 rows
 - `describe_database`: the admin's notes on a project's database, then each table and view its reader can read, with the readable columns and their types; with `table`, one table in full
 - `post_to_shared_room`: a message in the Ready Room or a project's room, optionally with 2 or 3 buttons
 - `post_to_room`: a message in the agent's own room

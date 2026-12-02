@@ -121,9 +121,11 @@ const readerList = (
 
 // The project a database tool call reads, and the binding it reads through.
 // `project` names one outright. Without it, it is the project of the room
-// the run was woken in (`wokenIn`, a project's key) when that project has a
-// reader, else the only project with one. `need` is what the tool runs:
-// activity_between needs a reader whose schema the activity queries fit.
+// the run was woken in (`wokenIn`, a project's key), else the only project
+// with a reader. A run woken in a project's room never falls back to
+// another project's database: rows read there would pass for that room's
+// app. `need` is what the tool runs: activity_between needs a reader whose
+// schema the activity queries fit.
 export function resolveDataTarget(
 	projects: Array<Listed>,
 	readers: Array<ProjectDataType>,
@@ -139,18 +141,18 @@ export function resolveDataTarget(
 	)
 	const what =
 		need === 'activity'
-			? 'a database reader that the activity queries fit'
-			: 'a database reader'
+			? 'database reader that the activity queries fit'
+			: 'database reader'
 	if (!able.length) {
 		return {
 			ok: false,
-			error: `No project has ${what}. The admin connects one on the Projects page.`,
+			error: `No project has a ${what}. The admin connects one on the Projects page.`,
 		}
 	}
-	const listing = `The projects with ${what}: ${readerList(projects, readers, need)}.`
+	const listing = `The projects with a ${what}: ${readerList(projects, readers, need)}.`
 	const key =
 		input.project ??
-		(wokenIn && able.some((project) => project.key === wokenIn)
+		(wokenIn && projects.some((project) => project.key === wokenIn)
 			? wokenIn
 			: able.length === 1
 				? able[0].key
@@ -196,7 +198,7 @@ export function databaseLine(reader: ProjectDataType | undefined) {
 	if (!reader.connected) {
 		return `Database reader: set up, but its binding (${reader.connection.binding}) is missing from the Worker, so nobody can query it until the admin fixes that.`
 	}
-	return `Database reader: yes, read-only. run_sql and describe_database read it${reader.activityQueries ? ', and activity_between fits its schema' : '; activity_between does not fit its schema'}.`
+	return `Database reader: yes, read-only. The crew's database tools can query it${reader.activityQueries ? ', and activity_between fits its schema' : '; activity_between does not fit its schema'}.`
 }
 
 // ---- The migration ---------------------------------------------------------

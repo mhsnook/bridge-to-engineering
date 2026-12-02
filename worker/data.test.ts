@@ -74,6 +74,17 @@ describe('peopleOf', () => {
 		await expect(peopleOf(env, ['HYPERDRIVE'])).rejects.toThrow('down')
 	})
 
+	it('takes a database without a readable user_profile as holding no people', async () => {
+		peopleIndex.mockRejectedValueOnce(
+			Object.assign(new Error('relation does not exist'), { code: '42P01' })
+		)
+		peopleIndex.mockRejectedValueOnce(
+			Object.assign(new Error('permission denied'), { code: '42501' })
+		)
+		const people = await peopleOf(env, ['HYPERDRIVE', 'HYPERDRIVE_SCENETEST'])
+		expect(people.usernames.size + people.uids.size).toBe(0)
+	})
+
 	it("checks nothing when no database holds the app's people", async () => {
 		const people = await peopleOf(env, [])
 		expect(people.usernames.size + people.uids.size).toBe(0)

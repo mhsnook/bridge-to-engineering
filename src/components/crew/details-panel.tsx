@@ -70,7 +70,7 @@ const roomTitle = (room: DetailsRoom, project: ProjectType | null) =>
 // charter, the agent's profile, to-dos, what is open with the admin and
 // memory, then the room's own settings. The Ready Room: the crew's charter
 // and the Situation Report. A project's room: the project, its charter, and
-// for Sunlo, whose database the Worker reads, its activity. On a phone the
+// its activity when the activity queries fit its database. On a phone the
 // sections fold, with the first open. A document opens in the panel itself.
 export function DetailsPanel({
 	room,

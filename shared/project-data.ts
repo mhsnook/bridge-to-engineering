@@ -36,8 +36,8 @@ export type DataConnectionType = z.infer<typeof DataConnectionSchema>
 export const ProjectDataInputSchema = z.object({
 	connection: DataConnectionSchema,
 	// Whether the hand-written activity queries fit this database's schema:
-	// the Activity page, the charts in the project's room, activity_between,
-	// and the check that keeps the app's usernames off GitHub.
+	// the Activity page, the charts in the project's room and
+	// activity_between.
 	activityQueries: z.boolean(),
 	notes: z.string().trim().max(DATA_NOTES_MAX),
 })

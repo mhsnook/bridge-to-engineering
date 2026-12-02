@@ -161,9 +161,12 @@ function writeTools(agent: CrewKey, thread: RunKey, target: Target) {
 	// calls the tool again.
 	async function assertNoPersonalData(text: string, outcome: string) {
 		if (!text) return
-		people ??= roomFor().then(async (room) =>
-			peopleOf(env, await room.peopleBindings())
-		)
+		people ??= roomFor()
+			.then(async (room) => peopleOf(env, await room.peopleBindings()))
+			.catch((error: unknown) => {
+				people = null
+				throw error
+			})
 		const found = findPersonalData(text, await people)
 		if (found) throw new Error(personalDataRefusal(outcome, found))
 	}
