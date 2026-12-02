@@ -13,9 +13,9 @@ import type { Sql } from './paintings'
 
 // How a thread began: from the compose bar, from a message already in the
 // agent's room (which becomes its first), from a message in a project's room
-// (by the admin, or by the agent itself with take_to_thread), or a morning
-// check-in (worker/crew/checkin.ts).
-export type DmThreadKind = 'compose' | 'message' | 'project' | 'checkin'
+// (by the admin, or by the agent itself with take_to_thread), or the weekly
+// meeting (worker/crew/weekly-plan.ts).
+export type DmThreadKind = 'compose' | 'message' | 'project' | 'meeting'
 
 // The room's `dm_thread` table (README, "Threads in an agent's room").
 export type DmThreadRow = {
@@ -106,8 +106,8 @@ export function dmThreadText(input: {
 			? ` from a message in ${input.sourceRoom ?? 'a shared room'}`
 			: thread.kind === 'message'
 				? ' from a message in your own room'
-				: thread.kind === 'checkin'
-					? ' for a morning check-in'
+				: thread.kind === 'meeting'
+					? ' for the weekly meeting'
 					: ''
 	const about = thread.project
 		? ` It is about the project \`${thread.project}\`; the GitHub and database tools default to it.`

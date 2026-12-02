@@ -17,7 +17,9 @@ import {
 	roomQuery,
 	useAddCharter,
 	useEditCharter,
+	commandQuery,
 	useRequestBrief,
+	useSetCap,
 	useSetTimezone,
 } from '@/lib/crew'
 import { dayLabel } from '@/lib/format'
@@ -208,6 +210,56 @@ export function WeeklySettings() {
 				</Button>
 			)}
 			<BriefNow />
+		</form>
+	)
+}
+
+// How many milestones, and how many epics, may be open at once across the
+// active projects; the first officer argues for it in the weekly meeting.
+export function OpenWorkCap() {
+	const { data: command } = useQuery(commandQuery())
+	const setCap = useSetCap()
+	const [draft, setDraft] = useState<string | null>(null)
+	const current = command?.cap?.toString() ?? ''
+	const value = draft ?? current
+	return (
+		<form
+			className="flex flex-wrap items-center gap-2 pt-2 text-sm"
+			onSubmit={(event) => {
+				event.preventDefault()
+				setCap.mutate(value ? Number(value) : null, {
+					onSuccess: () => {
+						setDraft(null)
+						toastSuccess('Cap saved')
+					},
+					onError: (error) => toastError(error.message),
+				})
+			}}
+		>
+			<label htmlFor="open-work-cap" className="text-muted-foreground">
+				Open milestones, and open epics, at most
+			</label>
+			<Input
+				id="open-work-cap"
+				type="number"
+				min={1}
+				max={20}
+				value={value}
+				onChange={(event) => setDraft(event.target.value)}
+				placeholder="No cap"
+				className="w-24"
+				data-testid="open-work-cap"
+			/>
+			{draft !== null && draft !== current && (
+				<Button
+					size="sm"
+					type="submit"
+					disabled={setCap.isPending}
+					data-testid="open-work-cap-save"
+				>
+					Save
+				</Button>
+			)}
 		</form>
 	)
 }

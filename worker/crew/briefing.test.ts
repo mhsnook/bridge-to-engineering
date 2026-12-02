@@ -320,7 +320,7 @@ describe('planText', () => {
 	it('gives the whole plan after the Situation Report, in every run', () => {
 		const text = briefingText(input('product-1', { plan }))
 		expect(text).toContain(
-			"## This week's plan\n\nThe plan the admin agreed with Cmdr Riker at the last check-in"
+			"## This week's plan\n\nThe plan the admin agreed with Cmdr Riker at the last weekly meeting"
 		)
 		expect(text).toContain(
 			'Mon–Tue: sunlo#12 and sunlo#14.\nWed: thinking time.'

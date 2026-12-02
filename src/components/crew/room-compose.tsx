@@ -22,7 +22,6 @@ import { VoiceControls } from './voice-controls'
 import { AttachImageButton, DraftImageStrip, useDraftImages } from './images'
 import { RoutingMenu, routingNote } from './routing-menu'
 import { StartMeeting } from './meeting-banner'
-import { CheckinButton } from './checkin'
 
 // While the admin types, the chip shows only what is certain: "..." stacks
 // and an @mention routes. Otherwise CLEF decides when the message is sent,
@@ -67,12 +66,7 @@ export function RoomCompose({
 
 	return (
 		<div className="mx-auto w-full max-w-3xl space-y-1 px-4 pt-2 pb-3">
-			{place === READY_ROOM && !text && (
-				<div className="flex flex-wrap gap-2 empty:hidden">
-					<StartMeeting />
-					<CheckinButton />
-				</div>
-			)}
+			{place === READY_ROOM && !text && <StartMeeting />}
 			{text && (
 				<RoutingMenu
 					label="Where should this go?"

@@ -1,4 +1,4 @@
-import { COACH } from '../../shared/checkin'
+import { COACH } from '../../shared/weekly-plan'
 import {
 	READY_ROOM,
 	SITREP,

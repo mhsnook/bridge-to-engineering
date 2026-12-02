@@ -67,7 +67,7 @@ import { deliver, roomFor, startTriage, wake } from './crew'
 import { requestBrief, requestReport } from './weekly'
 import { pullRequestClosed, ritualRoutes } from './rituals'
 import { handbookRoutes } from './handbook'
-import { checkinRoutes } from './checkin'
+import { OpenWorkCapInputSchema } from '../shared/weekly-plan'
 
 setProvider(crewProvider(env.AI, env.AI_GATEWAY_ID))
 
@@ -849,7 +849,7 @@ api.post('/crew/meeting', async (c) => {
 	if (started.report) {
 		await requestReport(started.report).catch(logFailedDelivery)
 	}
-	return c.json(started.message)
+	return c.json(started.thread)
 })
 
 // The admin asking for this week's brief now, instead of at Sunday 04:00.
@@ -1329,9 +1329,14 @@ api.put(
 	}
 )
 
+api.put(
+	'/crew/weekly/cap',
+	json(OpenWorkCapInputSchema, 'Send { cap }: a number from 1 to 20, or null'),
+	async (c) => c.json(await (await roomFor()).setCap(c.req.valid('json').cap))
+)
+
 ritualRoutes(api)
 handbookRoutes(api)
-checkinRoutes(api)
 
 // The room's WebSocket, opened by useAgent. worker/api.ts has checked the
 // admin.

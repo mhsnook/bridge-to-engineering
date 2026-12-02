@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { COACH_RITUAL } from '../../shared/checkin'
+import { COACH_RITUAL } from '../../shared/weekly-plan'
 import { defaultRituals, PARK_AND_MOVE_ON } from '../../shared/rituals'
 import { ritualRoom } from './rituals.fixture'
 import { boxesOf, parkBoxes, parkedItems } from './parked'
@@ -40,8 +40,8 @@ describe('rituals', () => {
 			},
 			{
 				key: COACH_RITUAL,
-				name: 'Morning check-in',
-				trigger: 'checkin',
+				name: 'Weekly meeting',
+				trigger: 'meeting',
 				agent: 'command-1',
 				prompt: defaultRituals[1].prompt,
 				original: defaultRituals[1].prompt,

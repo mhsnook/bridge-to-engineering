@@ -438,7 +438,7 @@ export async function projectFeedback(
 	}
 }
 
-/** How many of a project's items wait for triage, for the check-in. */
+/** How many of a project's items wait for triage, for the weekly meeting. */
 export type FeedbackWaitingType = {
 	project: string
 	// `none`: the project has no source; `error`: it could not be read.
@@ -452,7 +452,7 @@ export type FeedbackWaitingType = {
 
 /**
  * Counts a project's untriaged items. Only the count and the oldest date
- * leave this function, never an item's text: the check-in that reads them
+ * leave this function, never an item's text: the weekly meeting that reads them
  * runs in a conversation that can act.
  */
 export async function feedbackWaiting(
@@ -473,7 +473,7 @@ export async function feedbackWaiting(
 			more: read.more,
 		}
 	} catch (error) {
-		console.error('Could not count feedback for a check-in', error)
+		console.error('Could not count feedback for the weekly meeting', error)
 		return { ...none, state: 'error' }
 	}
 }

@@ -1,16 +1,10 @@
 import {
-	CheckinSettingsInputSchema,
 	COACH,
+	dateLine,
 	dayName,
 	LOG_TAIL_MAX,
 	localDate,
-	positionText,
-	sprintPosition,
-	SprintCalendarSchema,
-	weekStart,
-	type CheckinSettingsInputType,
-	type CheckinSettingsType,
-} from '../../shared/checkin'
+} from '../../shared/weekly-plan'
 import {
 	displayName,
 	dmThreadHref,
@@ -28,133 +22,83 @@ import type { FeedbackWaitingType } from '../feedback'
 import { stamp } from './briefing'
 import type { Sql } from './paintings'
 import { clip } from './steps'
-import {
-	WEEK_DAYS,
-	type ProjectFactsType,
-	type WeeklyFactsType,
-} from './weekly-facts'
+import { type ProjectFactsType, type WeeklyFactsType } from './weekly-facts'
 
-// The room's `checkin` table: one row for each check-in, in a thread in the
-// coach's room (`thread`, its root) or in the coach's own room (null).
-export type CheckinRow = {
+// The room's `meeting_session` table: one row for each weekly meeting the
+// admin holds with the coach, in a thread in the coach's room (`thread`,
+// its root) or in the room itself (null). `brief_at` is the brief it
+// follows, as `weekly.briefAt` was when it started.
+export type SessionRow = {
 	id: number
+	brief_at: string
 	thread: string | null
 	at: string
-	full: number
-	// When a briefing first carried the check-in's section.
+	// When a briefing first carried the meeting's section.
 	briefed_at: string | null
 	ended_at: string | null
 }
 
-// ---- Settings --------------------------------------------------------------
+// ---- The cap ---------------------------------------------------------------
 
-type SettingRow = {
-	calendar: string | null
-	cap: number | null
-	updated_at: string
-}
+export const readCap = (sql: Sql): number | null =>
+	sql<{ cap: number | null }>`select cap from weekly_setting where id = 1`[0]
+		?.cap ?? null
 
-// A calendar that no longer parses reads as none, so one stale row never
-// breaks a check-in.
-export function readCheckinSettings(sql: Sql): CheckinSettingsType {
-	const row = sql<SettingRow>`select * from checkin_setting where id = 1`[0]
-	if (!row) return { calendar: null, cap: null, updatedAt: null }
-	let calendar = null
-	try {
-		const parsed = SprintCalendarSchema.safeParse(
-			row.calendar ? JSON.parse(row.calendar) : null
-		)
-		calendar = parsed.success ? parsed.data : null
-	} catch {
-		calendar = null
-	}
-	return { calendar, cap: row.cap, updatedAt: row.updated_at }
-}
-
-export function writeCheckinSettings(
-	sql: Sql,
-	input: CheckinSettingsInputType,
-	at: string
-): CheckinSettingsType {
-	const { calendar, cap } = CheckinSettingsInputSchema.parse(input)
-	const text = calendar ? JSON.stringify(calendar) : null
+export function writeCap(sql: Sql, cap: number | null, at: string) {
 	sql`
-		insert into checkin_setting (id, calendar, cap, updated_at)
-		values (1, ${text}, ${cap}, ${at})
-		on conflict (id) do update set
-			calendar = excluded.calendar, cap = excluded.cap,
-			updated_at = excluded.updated_at`
-	return readCheckinSettings(sql)
+		insert into weekly_setting (id, cap, updated_at) values (1, ${cap}, ${at})
+		on conflict (id) do update set cap = excluded.cap, updated_at = excluded.updated_at`
+	return readCap(sql)
 }
 
-// ---- Check-ins -------------------------------------------------------------
+// ---- Sessions --------------------------------------------------------------
 
-// The first check-in of the admin's week is the full review: none since
-// this week's Monday, in their time zone.
-export const isFullReview = (
-	previous: string | null,
-	now: string,
-	timezone: string
-) =>
-	!previous ||
-	localDate(previous, timezone) < weekStart(localDate(now, timezone))
-
-export const lastCheckin = (sql: Sql, before?: number): CheckinRow | null =>
-	(before === undefined
-		? sql<CheckinRow>`select * from checkin order by id desc limit 1`
-		: sql<CheckinRow>`
-				select * from checkin where id < ${before} order by id desc limit 1`)[0] ??
-	null
-
-export function insertCheckin(
+export const insertSession = (
 	sql: Sql,
-	input: { thread: string | null; at: string; timezone: string }
-): CheckinRow {
-	const previous = lastCheckin(sql)
-	const full = isFullReview(previous?.at ?? null, input.at, input.timezone)
-	return sql<CheckinRow>`
-		insert into checkin (thread, at, full) values (${input.thread}, ${input.at}, ${full ? 1 : 0})
+	input: { briefAt: string; thread: string | null; at: string }
+): SessionRow =>
+	sql<SessionRow>`
+		insert into meeting_session (brief_at, thread, at)
+		values (${input.briefAt}, ${input.thread}, ${input.at})
 		returning *`[0]
-}
 
-export const checkinOfThread = (sql: Sql, root: string): CheckinRow | null =>
-	sql<CheckinRow>`
-		select * from checkin where thread = ${root} order by id desc limit 1`[0] ??
-	null
-
-// The latest check-in held in the coach's own room that has not ended.
-export const openRoomCheckin = (sql: Sql): CheckinRow | null =>
-	sql<CheckinRow>`
-		select * from checkin where thread is null and ended_at is null
+export const sessionOfThread = (sql: Sql, root: string): SessionRow | null =>
+	sql<SessionRow>`
+		select * from meeting_session where thread = ${root}
 		order by id desc limit 1`[0] ?? null
 
-// The check-in the admin started today in a thread they have not closed,
-// however it started: the button opens it again rather than a second.
-export function todaysCheckinThread(
-	sql: Sql,
-	now: string,
-	timezone: string
-): string | null {
-	const row = sql<{ thread: string; at: string }>`
-		select checkin.thread, checkin.at from checkin
-		join dm_thread on dm_thread.root = checkin.thread
-		where dm_thread.closed_at is null
-		order by checkin.id desc limit 1`[0]
-	return row && localDate(row.at, timezone) === localDate(now, timezone)
-		? row.thread
-		: null
-}
+// The session of this week's meeting, the latest if the admin started more
+// than one place.
+export const sessionOfBrief = (sql: Sql, briefAt: string): SessionRow | null =>
+	sql<SessionRow>`
+		select * from meeting_session where brief_at = ${briefAt}
+		order by id desc limit 1`[0] ?? null
 
-// True the first time a briefing carries the check-in's section, so the
+// The latest meeting held in the coach's own room that has not closed.
+export const openRoomSession = (sql: Sql): SessionRow | null =>
+	sql<SessionRow>`
+		select * from meeting_session where thread is null and ended_at is null
+		order by id desc limit 1`[0] ?? null
+
+// True the first time a briefing carries the meeting's section, so the
 // messages that join that run get the short line instead.
-export const takeCheckinBriefing = (sql: Sql, id: number, at: string) =>
+export const takeSessionBriefing = (sql: Sql, id: number, at: string) =>
 	sql`
-		update checkin set briefed_at = ${at}
+		update meeting_session set briefed_at = ${at}
 		where id = ${id} and briefed_at is null
 		returning id`.length > 0
 
-export const endCheckin = (sql: Sql, id: number, at: string) =>
-	sql`update checkin set ended_at = ${at} where id = ${id}`
+export const endSession = (sql: Sql, id: number, at: string) =>
+	sql`update meeting_session set ended_at = ${at} where id = ${id}`
+
+// What moved since the last meeting closed, or in the last week when there
+// was none, and at most the last fortnight.
+export function sinceFor(lastMeetingAt: string | null, now: string) {
+	const back = (days: number) =>
+		new Date(Date.parse(now) - days * 86_400_000).toISOString()
+	if (!lastMeetingAt) return back(7)
+	return lastMeetingAt < back(14) ? back(14) : lastMeetingAt
+}
 
 // ---- The attention log -----------------------------------------------------
 
@@ -168,7 +112,7 @@ export function appendLog(
 ) {
 	// A heading of the entry's own would read as the start of another entry.
 	const body = entry.trim().replace(/^#{1,3}(?=\s)/gm, '####')
-	const added = `### ${dayName(day)}, ${day.slice(0, 4)}\n\n${body}`
+	const added = `### ${dayName(day)}\n\n${body}`
 	let entries = [...splitEntries(log ?? ''), added]
 	while (entries.length > 1 && entries.join('\n\n').length > max) {
 		entries = entries.slice(1)
@@ -200,9 +144,8 @@ export function logTail(log: string, max = LOG_TAIL_MAX) {
 
 // ---- What the room counted -------------------------------------------------
 
-// How many items each list names in a full review, and in a short check-in.
-export const LIST_FULL = 6
-export const LIST_SHORT = 3
+// How many items each list names; the count is always the whole.
+export const LIST_MAX = 6
 const TITLE_MAX = 100
 
 const daysAgo = (now: string, at: string) =>
@@ -258,22 +201,21 @@ const feedbackLine = (feedback: FeedbackWaitingType | undefined, now: string) =>
 				? `${feedback.waiting}${feedback.more ? ' or more' : ''} waiting for triage, the oldest sent ${ago(daysAgo(now, feedback.oldest ?? now))}`
 				: 'none waiting for triage'
 
-export type CheckinFactsInput = {
+export type MeetingFactsInput = {
 	facts: WeeklyFactsType
 	// Every project's open items and those closed lately.
 	github: Array<GithubItemType>
 	feedback: Array<FeedbackWaitingType>
 	cap: number | null
-	full: boolean
 	// The project the ritual runs for alone, if any.
 	only: string | null
 }
 
-// The numbers a check-in starts from. Titles come from GitHub, where anyone
+// The numbers the meeting starts from, beside the brief's. Titles come from GitHub, where anyone
 // can write, so they are quoted and marked as data; feedback is counts only.
-export function checkinFactsText(input: CheckinFactsInput) {
+export function meetingFactsText(input: MeetingFactsInput) {
 	const { facts } = input
-	const max = input.full ? LIST_FULL : LIST_SHORT
+	const max = LIST_MAX
 	const ref = (item: GithubItemType) =>
 		githubRef(item, githubPrefix(facts.projects, item))
 	const named = (item: GithubItemType) =>
@@ -353,84 +295,80 @@ export function checkinFactsText(input: CheckinFactsInput) {
 
 const day = (iso: string) => iso.slice(0, 10)
 
-// ---- The check-in's section of the briefing --------------------------------
+// ---- The meeting's section of the briefing ---------------------------------
 
 type Doc = Pick<DocumentType, 'id' | 'revision' | 'byName' | 'at' | 'text'>
 
-export type CheckinTextInput = CheckinFactsInput & {
-	checkin: CheckinRow
-	previous: CheckinRow | null
+// The brief the meeting follows, as Riker wrote it in the Ready Room.
+export const BRIEF_QUOTED_MAX = 6000
+
+export type MeetingTextInput = MeetingFactsInput & {
 	timezone: string
-	settings: CheckinSettingsType
+	// When the last weekly meeting closed, if ever.
+	lastMeetingAt: string | null
 	ritual: RitualType | null
+	brief: { id: string; title: string; body: string } | null
+	// Projects Data was asked to report on when the meeting started.
+	reporting: Array<string>
 	plan: Doc | null
 	log: Doc | null
 }
 
-// What a check-in starts from, built by the room: read on the check-in's
-// first run, and returned by check_in.
-export function checkinText(input: CheckinTextInput) {
-	const { checkin, previous, timezone } = input
-	const today = localDate(input.facts.now, timezone)
-	const position = input.settings.calendar
-		? positionText(sprintPosition(input.settings.calendar, today))
-		: null
-	const kind = input.full
-		? `This is the full review: the first check-in of the admin's week. The numbers cover the last ${WEEK_DAYS} days.`
-		: `This is a short check-in: the full review was earlier this week. The numbers since the last check-in, on ${stamp(previous?.at ?? checkin.at)}.`
-	const helpers = `Gather what the room cannot count from the crew with pass_note, which comes back to this conversation: @${handleOf('product-1')} for the state of the repositories and anything security-related (open Dependabot alerts, with security_alerts), and @${handleOf('command-2')} for numbers, only for a project with a database reader. Each favour is a paid run and counts against the crew's wakes an hour, so ask only for what the numbers below do not answer, and say so to the admin while you wait.`
+// What the meeting starts from, built by the room: read on the meeting's
+// first run, and returned by start_meeting.
+export function meetingText(input: MeetingTextInput) {
+	const { timezone, facts } = input
+	const today = localDate(facts.now, timezone)
+	const last = input.lastMeetingAt
+		? `The last weekly meeting closed on ${dateLine(localDate(input.lastMeetingAt, timezone))}.`
+		: 'There has been no weekly meeting before this one.'
+	const science = displayName('command-2')
+	const reports = input.reporting.length
+		? `${science} is writing the pre-meeting reports for ${input.reporting.map((key) => `\`${key}\``).join(', ')}. They arrive in this conversation as a message from ${science} when they land: read them, say what they change, and carry on with post_to_room, since nobody reads the text you write for a message that is not the admin's.`
+		: `${science} files no pre-meeting report this time: either the reports are already in, or no active project has a database reader.`
 	const mechanics = [
-		'#### How a check-in runs here',
-		`- ${helpers}`,
+		'#### How the meeting runs here',
+		`- ${reports}`,
+		`- For what the numbers below do not answer, pass_note to @${handleOf('product-1')} for the state of the repositories and anything security-related (open Dependabot alerts, with security_alerts), and to @${handleOf('command-2')} for numbers on a project with a database reader. Each favour is a paid run and counts against the crew's wakes an hour, so ask only for what the room cannot count, and say so to the admin while you wait. Their replies come back to this conversation.`,
 		'- The room sees only what is on GitHub and in the rooms. Ask the admin about work it cannot see, such as sessions and threads elsewhere, and for each one worth tracking, suggest an issue.',
 		`- Tick off what is plainly done: mark_parked for a parked follow-up, close_open_item and update_todo for your own. Anything new on GitHub is a card first: ask @${handleOf('product-1')} with pass_note to draft it (the admin files it), and to make any edit to an issue or a milestone.`,
-		'- When the admin agrees the plan, call end_checkin with the plan, an entry for the attention log and a one-line summary. The plan replaces the last one, and every crew member reads it at the top of each run. The room posts a line in the Ready Room that links to it.',
+		'- Keep a ledger of directives only where the plan gives a crew member something specific to do: the plan itself reaches every crew member through their briefing.',
+		'- When the admin agrees the plan, call close_meeting with the plan, an entry for the attention log, a one-line summary and the directives. The plan replaces the last one; the room posts a line in the Ready Room that links it.',
 	].join('\n')
 	const prompt = input.ritual
-		? `#### The admin's coach prompt\n\nThe admin keeps this prompt for the check-in (the ritual "${input.ritual.name}"). Follow it:\n\n${input.ritual.prompt}`
-		: '#### The coach prompt\n\nThe ritual is missing, so run the check-in from the numbers.'
+		? `#### The admin's coach prompt\n\nThe admin keeps this prompt for the weekly meeting (the ritual "${input.ritual.name}"). Follow it:\n\n${input.ritual.prompt}`
+		: '#### The coach prompt\n\nThe ritual is missing, so run the meeting from the brief and the numbers.'
+	const brief = input.brief
+		? `#### The brief this meeting follows\n\nYour brief in the Ready Room, "${input.brief.title}":\n\n${clip(input.brief.body, BRIEF_QUOTED_MAX)}`
+		: '#### The brief\n\nThe room could not find the brief in the Ready Room.'
 	const plan = input.plan?.at
-		? `#### The current weekly plan\n\n${input.plan.text}\n\n(Revision ${input.plan.revision}, saved by ${input.plan.byName}, ${stamp(input.plan.at)}: [the weekly plan](${documentHref(input.plan.id)}). Say how it went.)`
-		: '#### The current weekly plan\n\nThere is none yet.'
+		? `#### Last week's plan\n\n${input.plan.text}\n\n(Revision ${input.plan.revision}, saved by ${input.plan.byName}, ${stamp(input.plan.at)}: [the weekly plan](${documentHref(input.plan.id)}). Say how it went.)`
+		: "#### Last week's plan\n\nThere is none yet."
 	const tail = input.log?.at ? logTail(input.log.text) : null
 	const log = tail
 		? `#### The attention log, latest entries\n\n${tail.text}${tail.left ? `\n\n(${tail.left} older entries are in [the attention log](${documentHref(input.log!.id)}).)` : ''}`
-		: '#### The attention log\n\nNothing yet. end_checkin starts it.'
+		: '#### The attention log\n\nNothing yet. close_meeting starts it.'
 	return [
-		'## This is a morning check-in',
-		[
-			`Today is ${dayName(today)} in the admin's time zone (${timezone}).`,
-			position,
-			kind,
-		]
-			.filter(Boolean)
-			.join(' '),
+		'## This is the weekly meeting',
+		`Today is ${dateLine(today)}, in the admin's time zone (${timezone}). ${last}`,
 		prompt,
 		mechanics,
-		checkinFactsText(input),
+		brief,
+		meetingFactsText(input),
 		plan,
 		log,
 	].join('\n\n')
 }
 
-// On a later run in a check-in's thread: the check-in's section was in its
-// first run, which this conversation still holds.
-export const checkinReminder = (checkin: CheckinRow) =>
-	`## This is a morning check-in\n\nThis thread is the check-in that began on ${stamp(checkin.at)}${checkin.ended_at ? `, and you ended it on ${stamp(checkin.ended_at)}; end_checkin again saves a new plan` : ''}. What the room counted is earlier in this conversation; if it is not, or to read it fresh, call check_in.`
+// On a later run in the meeting's thread: its section was in the first
+// run, which this conversation still holds.
+export const meetingReminder = (session: SessionRow) =>
+	`## This is the weekly meeting\n\nThis thread is the weekly meeting that began on ${stamp(session.at)}${session.ended_at ? `, and you closed it on ${stamp(session.ended_at)}; close_meeting again saves a new plan` : ''}. What the room counted is earlier in this conversation; if it is not, or to read it fresh, call start_meeting.`
 
-// The line in the Ready Room when a check-in ends.
-export const checkinLine = (input: {
+// The line in the Ready Room when the meeting closes.
+export const meetingLine = (input: {
 	summary: string
 	plan: number
 	thread: string | null
 }) =>
-	`Check-in with ${displayName(COACH)}: ${input.summary.trim()} [The weekly plan](${documentHref(input.plan)})${input.thread ? ` · [the check-in](${dmThreadHref(roomOf(COACH), input.thread)})` : ''}`
-
-export const sinceFor = (
-	full: boolean,
-	previous: CheckinRow | null,
-	now: string
-) => {
-	const week = new Date(Date.parse(now) - WEEK_DAYS * 86_400_000).toISOString()
-	return full || !previous || previous.at < week ? week : previous.at
-}
+	`Weekly meeting with ${displayName(COACH)}: ${input.summary.trim()} [The weekly plan](${documentHref(input.plan)})${input.thread ? ` · [the meeting](${dmThreadHref(roomOf(COACH), input.thread)})` : ''}`

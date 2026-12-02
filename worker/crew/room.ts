@@ -239,29 +239,26 @@ import {
 import { ELSEWHERE_DAYS, elsewhereText } from './elsewhere'
 import {
 	appendLog,
-	checkinLine,
-	checkinOfThread,
-	checkinReminder,
-	checkinText,
-	endCheckin,
-	insertCheckin,
-	lastCheckin,
-	openRoomCheckin,
-	readCheckinSettings,
+	endSession,
+	insertSession,
+	meetingLine,
+	meetingReminder,
+	meetingText,
+	openRoomSession,
+	readCap,
+	sessionOfBrief,
+	sessionOfThread,
 	sinceFor,
-	takeCheckinBriefing,
-	todaysCheckinThread,
-	writeCheckinSettings,
-	type CheckinRow,
-} from './checkin'
+	takeSessionBriefing,
+	writeCap,
+	type SessionRow,
+} from './weekly-plan'
 import {
-	CHECKIN_OPENING,
 	COACH,
 	COACH_RITUAL,
 	localDate,
-	type CheckinSettingsInputType,
-	type CheckinSettingsType,
-} from '../../shared/checkin'
+	MEETING_OPENING,
+} from '../../shared/weekly-plan'
 import { feedbackWaiting } from '../feedback'
 import {
 	dmOfRun,
@@ -1185,22 +1182,22 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				closed_by text
 			);
 			create index if not exists dm_thread_agent on dm_thread (agent);
-			-- Each morning check-in (worker/crew/checkin.ts): in a thread in the
-			-- first officer's room (thread, its root), or in the room itself
-			-- (null). full: the first of the admin's week, the full review.
-			create table if not exists checkin (
+			-- Each weekly meeting the admin holds with the first officer
+			-- (worker/crew/weekly-plan.ts): in a thread in its room (thread, the
+			-- root), or in the room itself (null). brief_at is the brief it
+			-- follows; briefed_at is when a briefing first carried its section.
+			create table if not exists meeting_session (
 				id integer primary key autoincrement,
+				brief_at text not null,
 				thread text,
 				at text not null,
-				full integer not null,
 				briefed_at text,
 				ended_at text
 			);
-			-- The admin's check-in settings, one row: the sprint calendar as
-			-- JSON (shared/checkin.ts) and the cap on open milestones and epics.
-			create table if not exists checkin_setting (
+			-- The admin's weekly settings beyond the synced state, one row: the
+			-- cap on open milestones and epics.
+			create table if not exists weekly_setting (
 				id integer primary key check (id = 1),
-				calendar text,
 				cap integer,
 				updated_at text not null
 			);
@@ -1658,9 +1655,17 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	command(): CommandType {
+		const sql = this.sql.bind(this)
+		const meetingStartedAt = this.meetingStartedAt()
+		const { briefAt } = this.weekly()
 		return {
-			meetingStartedAt: this.meetingStartedAt(),
-			waitingBriefs: waitingBriefs(this.sql.bind(this)),
+			meetingStartedAt,
+			meetingThread:
+				meetingStartedAt && briefAt
+					? (sessionOfBrief(sql, briefAt)?.thread ?? null)
+					: null,
+			cap: readCap(sql),
+			waitingBriefs: waitingBriefs(sql),
 		}
 	}
 
@@ -2254,25 +2259,6 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				card: null,
 				place,
 			})
-		} else if (input.start.from === 'checkin') {
-			const refused = this.checkinRefusal(agent)
-			if (refused) return { ok: false, status: 409, error: refused }
-			const today = todaysCheckinThread(sql, now(), this.state.weekly.timezone)
-			const open = today && dmThreadRow(sql, today)
-			if (open) {
-				const thread = this.toDmThread(open, input.uid)
-				if (thread) return { ok: true, thread, wake: [] }
-			}
-			kind = 'checkin'
-			root = this.insert({
-				author,
-				authorName: input.name,
-				body: input.body || CHECKIN_OPENING,
-				images: input.images,
-				routing: null,
-				card: null,
-				place,
-			})
 		} else if (input.start.from === 'message') {
 			const found = this.messageById(input.start.messageId)
 			if (!found || found.place !== place) {
@@ -2353,13 +2339,6 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			started_by: author,
 			at,
 		})
-		if (kind === 'checkin') {
-			insertCheckin(sql, {
-				thread: root.id,
-				at,
-				timezone: this.state.weekly.timezone,
-			})
-		}
 		if (source && isSharedPlace(source.place)) {
 			this.insert({
 				author: agent,
@@ -2672,49 +2651,35 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		)
 	}
 
-	// ---- The morning check-in (worker/crew/checkin.ts) ---------------------
+	// ---- The weekly meeting's plan (worker/crew/weekly-plan.ts) -------------
 
-	// Why a check-in cannot start, or null.
-	private checkinRefusal(agent: CrewKey) {
-		if (agent !== COACH) {
-			return `Check-ins are with ${displayName(COACH)}, in ${displayName(COACH)}'s room.`
-		}
-		if (!ritual(this.sql.bind(this), COACH_RITUAL)?.enabled) {
-			return 'The admin has turned the morning check-in off. It is under Rituals.'
-		}
-		return null
+	setCap(cap: number | null) {
+		writeCap(this.sql.bind(this), cap, now())
+		this.push({ type: 'command' })
+		return this.command()
 	}
 
-	checkinSettings(): CheckinSettingsType {
-		return readCheckinSettings(this.sql.bind(this))
-	}
-
-	setCheckinSettings(input: CheckinSettingsInputType): CheckinSettingsType {
-		return writeCheckinSettings(this.sql.bind(this), input, now())
-	}
-
-	// A thread's check-in section: everything the first time, and a line
-	// after that, since the conversation holds the first. A check-in that
-	// check_in started has had its section as the tool's answer.
-	private async checkinSection(dm: string) {
+	// The meeting thread's section: everything the first time, and a line
+	// after that, since the conversation holds the first. A meeting that
+	// start_meeting began has had its section as the tool's answer.
+	private async meetingSection(dm: string) {
 		const sql = this.sql.bind(this)
-		const checkin = checkinOfThread(sql, dm)
-		if (!checkin) return null
-		return takeCheckinBriefing(sql, checkin.id, now())
-			? await this.checkinBriefing(checkin)
-			: checkinReminder(checkin)
+		const session = sessionOfThread(sql, dm)
+		if (!session) return null
+		return takeSessionBriefing(sql, session.id, now())
+			? await this.meetingBriefing(session)
+			: meetingReminder(session)
 	}
 
-	// What the check-in starts from, counted by the room. Feedback is read
+	// What the meeting starts from, counted by the room. Feedback is read
 	// from each active project's endpoint and only counted.
-	private async checkinBriefing(checkin: CheckinRow) {
+	private async meetingBriefing(session: SessionRow) {
 		const sql = this.sql.bind(this)
-		const { timezone } = this.state.weekly
-		const previous = lastCheckin(sql, checkin.id)
-		const full = checkin.full === 1
-		const coach = ritual(sql, COACH_RITUAL)
+		const { timezone, meetingAt } = this.state.weekly
+		const kept = ritual(sql, COACH_RITUAL)
+		const coach = kept?.enabled ? kept : null
 		const only = coach?.project ?? null
-		const facts = this.weeklyFacts(sinceFor(full, previous, now()))
+		const facts = this.weeklyFacts(sinceFor(meetingAt, now()))
 		const sources = feedbackSources(sql)
 		const deps = {
 			env: this.env as unknown as Record<string, unknown>,
@@ -2743,150 +2708,88 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					)
 				)
 		)
+		const reported = reportedProjects(sql, session.brief_at)
+		const reporting = reported.whole
+			? []
+			: reportable(this.weeklyFacts())
+					.map((project) => project.key)
+					.filter((key) => !reported.projects.has(key))
+		const brief = this.sql<MessageRow>`
+			select * from message
+			where place = ${READY_ROOM} and at >= ${session.brief_at}
+				and json_extract(card, '$.kind') = 'brief'
+			order by at limit 1`.map(toMessage)[0]
 		const log = this.findDocument(COACH, ATTENTION_LOG)
-		return checkinText({
+		return meetingText({
 			facts,
 			github: this.githubLog().items,
 			feedback,
-			cap: this.checkinSettings().cap,
-			full,
+			cap: readCap(sql),
 			only,
-			checkin,
-			previous,
 			timezone,
-			settings: this.checkinSettings(),
+			lastMeetingAt: meetingAt,
 			ritual: coach,
+			brief: brief
+				? {
+						id: brief.id,
+						title: brief.card?.title ?? '',
+						body: brief.body,
+					}
+				: null,
+			reporting,
 			plan: this.weeklyPlan(),
 			log: log && this.document(log.id),
 		})
 	}
 
-	// The coach's check_in: a check-in in the conversation it runs in, a
-	// thread in its room or the room itself, with what the room counted.
-	async beginCheckin(
+	// The first officer's start_meeting: the meeting in the conversation it
+	// runs in, a thread in its room or the room itself, with what the room
+	// counted. `report` is set for the call that starts the meeting, as in
+	// recordMeetingStart.
+	async beginMeeting(
 		agent: CrewKey,
 		run: RunKey
-	): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
-		const refused = this.checkinRefusal(agent)
-		if (refused) return { ok: false, error: refused }
+	): Promise<
+		| { ok: true; text: string; report: ReportRequestType | null }
+		| { ok: false; error: string }
+	> {
+		if (agent !== COACH) {
+			return { ok: false, error: `${displayName(COACH)} holds the meeting.` }
+		}
 		if (placeOfRun(run) || threadOfRun(run)) {
 			return {
 				ok: false,
 				error:
-					'A check-in happens in your own room or a thread there, with the admin.',
+					'Hold the weekly meeting with the admin in your own room or a thread there. Here, say so, and ask them to press "Start the weekly meeting".',
 			}
 		}
 		const sql = this.sql.bind(this)
-		const { timezone } = this.state.weekly
 		const dm = dmOfRun(run)
 		if (dm && dmThreadRow(sql, dm)?.closed_at) {
 			return { ok: false, error: 'The admin closed this thread.' }
 		}
-		const checkin = dm
-			? (checkinOfThread(sql, dm) ??
-				insertCheckin(sql, { thread: dm, at: now(), timezone }))
-			: (openRoomCheckin(sql) ??
-				insertCheckin(sql, { thread: null, at: now(), timezone }))
-		takeCheckinBriefing(sql, checkin.id, now())
-		return { ok: true, text: await this.checkinBriefing(checkin) }
-	}
-
-	// The coach's end_checkin: the plan replaces the last, the log gains an
-	// entry, and the Ready Room gets a line that links both.
-	endCheckin(input: {
-		agent: CrewKey
-		run: RunKey
-		plan: string
-		log: string | null
-		summary: string
-	}):
-		| { ok: true; plan: string; log: string | null }
-		| { ok: false; error: string } {
-		const { agent, run } = input
-		if (agent !== COACH) {
-			return { ok: false, error: `Only ${displayName(COACH)} holds check-ins.` }
-		}
-		const sql = this.sql.bind(this)
-		const { timezone } = this.state.weekly
-		const dm = dmOfRun(run)
-		const checkin = dm
-			? checkinOfThread(sql, dm)
-			: placeOfRun(run) || threadOfRun(run)
-				? null
-				: openRoomCheckin(sql)
-		if (!checkin) {
+		const start = this.recordMeetingStart()
+		const { briefAt } = this.weekly()
+		if (!start.started || !briefAt) {
 			return {
 				ok: false,
 				error:
-					'There is no check-in in this conversation. Call check_in first, with the admin.',
-			}
-		}
-		const plan = input.plan.trim()
-		if (plan.length > WEEKLY_PLAN_MAX) {
-			return {
-				ok: false,
-				error: `Nothing was saved: the plan holds at most ${WEEKLY_PLAN_MAX} characters, and this one has ${plan.length}. Every crew member reads it on every run, so cut it.`,
+					'No weekly meeting is due: there is no brief since the last meeting.',
 			}
 		}
 		const at = now()
-		const today = localDate(at, timezone)
-		const byName = displayName(agent)
-		const save = (name: string, text: string, summary: string) => {
-			const document = this.findDocument(COACH, name)
-			const saved = this.saveRevision({
-				room: COACH,
-				name,
-				document,
-				text,
-				baseRevision: document?.revision ?? 0,
-				summary,
-				by: agent,
-				byName,
-			})
-			if (saved.ok) {
-				this.workspaceEdited(
-					agent,
-					`saved ${name} revision ${saved.revision}`,
-					run
-				)
-			}
-			return saved
+		const session = dm
+			? (sessionOfThread(sql, dm) ??
+				insertSession(sql, { briefAt, thread: dm, at }))
+			: (openRoomSession(sql) ??
+				insertSession(sql, { briefAt, thread: null, at }))
+		takeSessionBriefing(sql, session.id, at)
+		this.push({ type: 'command' })
+		return {
+			ok: true,
+			text: await this.meetingBriefing(session),
+			report: start.report,
 		}
-		const savedPlan = save(WEEKLY_PLAN, plan, `The check-in on ${today}`)
-		if (!savedPlan.ok) return { ok: false, error: savedPlan.error }
-		let logLink: string | null = null
-		if (input.log?.trim()) {
-			const current = this.findDocument(COACH, ATTENTION_LOG)
-			const text = appendLog(
-				current ? (this.document(current.id)?.text ?? null) : null,
-				input.log,
-				today,
-				DOCUMENT_MAX
-			)
-			const savedLog = save(ATTENTION_LOG, text, `The check-in on ${today}`)
-			if (!savedLog.ok) {
-				return {
-					ok: false,
-					error: `The plan was saved, but the log entry was not: ${savedLog.error} Call end_checkin again with the same plan and the entry.`,
-				}
-			}
-			logLink = documentHref(savedLog.id)
-		}
-		endCheckin(sql, checkin.id, at)
-		this.insert({
-			author: agent,
-			authorName: byName,
-			body: checkinLine({
-				summary: input.summary,
-				plan: savedPlan.id,
-				thread: checkin.thread,
-			}),
-			routing: null,
-			card: null,
-			place: READY_ROOM,
-			receipt: true,
-		})
-		return { ok: true, plan: documentHref(savedPlan.id), log: logLink }
 	}
 
 	// Every card can also be dismissed, with or without feedback, which the
@@ -3192,8 +3095,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					? null
 					: this.openThreads(agent),
 		})
-		const checkin = dm ? await this.checkinSection(dm) : null
-		return [briefing, checks, checkin].filter(Boolean).join('\n\n')
+		const meeting = dm ? await this.meetingSection(dm) : null
+		return [briefing, checks, meeting].filter(Boolean).join('\n\n')
 	}
 
 	// A thread's first message, when the admin wrote it to open the thread,
@@ -4723,21 +4626,48 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return { ok: true, messageId }
 	}
 
-	// The admin starting the weekly meeting: their message in the Ready Room
-	// wakes command-1 there, and the meeting counts as started until it
-	// closes it.
-	async startMeeting(input: { uid: string; name: string }) {
+	// The admin starting the weekly meeting: a thread in the first officer's
+	// room, whose first message wakes it there. The meeting counts as
+	// started until it closes it; starting again opens the same thread.
+	startMeeting(input: { uid: string; name: string }) {
 		const start = this.recordMeetingStart()
-		if (!start.started) return null
-		const posted = await this.postFromAdmin({
-			place: READY_ROOM,
-			uid: input.uid,
-			name: input.name,
-			body: `@${handleOf('command-1')} Let's have our weekly meeting.`,
-			images: [],
+		const { briefAt } = this.weekly()
+		if (!start.started || !briefAt) return null
+		const sql = this.sql.bind(this)
+		const held = sessionOfBrief(sql, briefAt)?.thread
+		const open = held ? dmThreadRow(sql, held) : null
+		if (open && !open.closed_at) {
+			const thread = this.toDmThread(open, input.uid)
+			if (thread) return { thread, wake: [], report: start.report }
+		}
+		const at = now()
+		const author = adminAuthor(input.uid)
+		const root = this.insert({
+			author,
+			authorName: input.name,
+			body: MEETING_OPENING,
 			routing: null,
+			card: null,
+			place: placeOf(roomOf(COACH)),
 		})
-		return { ...posted, report: start.report }
+		insertDmThread(sql, {
+			root: root.id,
+			agent: COACH,
+			kind: 'meeting',
+			project: null,
+			source: null,
+			started_by: author,
+			at,
+		})
+		insertSession(sql, { briefAt, thread: root.id, at })
+		const thread = this.toDmThread(dmThreadRow(sql, root.id)!, input.uid)!
+		this.push({ type: 'dm-thread', thread })
+		this.push({ type: 'command' })
+		return {
+			thread,
+			wake: this.dmWake(COACH, root.id, root.id, MEETING_OPENING),
+			report: start.report,
+		}
 	}
 
 	// command-1 calls this too, when the admin asks for the meeting somewhere
@@ -4802,21 +4732,25 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			return { ...report, name: project?.name ?? report.project, messageId }
 		})
 		this.push({ type: 'command' })
-		// A line in the Ready Room, where the meeting is, which is also the
-		// message that wakes command-1 there.
+		// A line in the Ready Room, and a wake for command-1 where it holds the
+		// meeting: the meeting's thread while it is open, else its own room.
 		const { message } = this.postFromAgent({
 			agent: 'command-2',
 			body: reportNoteText(filed),
 			card: null,
 			place: READY_ROOM,
 		})
+		const sql = this.sql.bind(this)
+		const held = briefAt ? sessionOfBrief(sql, briefAt)?.thread : null
+		const dm = held && !dmThreadRow(sql, held)?.closed_at ? held : undefined
 		return {
 			ok: true,
 			wake: {
-				agent: 'command-1',
+				agent: COACH,
 				body: reportWakeText(filed),
 				messageId: message.id,
-				place: READY_ROOM,
+				place: placeOf(roomOf(COACH)),
+				dm,
 			},
 		}
 	}
@@ -4827,29 +4761,122 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		this.workspaceEdited(agent, `set its status line: "${text}"`, run)
 	}
 
-	// Closes the meeting, then posts the minutes and each principal's directive in
-	// the Ready Room, in that order.
+	// The first officer's close_meeting, where it holds the meeting: the plan
+	// replaces the last, the log gains an entry, the Ready Room gets a line
+	// that links both, and each directive goes to its room's principal there.
 	closeMeeting(input: {
-		minutes: string
+		agent: CrewKey
+		run: RunKey
+		plan: string
+		log: string | null
+		summary: string
 		directives: Array<{ to: CrewKey; text: string }>
-	}): Array<Wake> {
-		this.setWeekly({ meetingAt: now() })
+	}):
+		| { ok: true; plan: string; log: string | null; wakes: Array<Wake> }
+		| { ok: false; error: string } {
+		const { agent, run } = input
+		if (agent !== COACH) {
+			return { ok: false, error: `${displayName(COACH)} holds the meeting.` }
+		}
+		const sql = this.sql.bind(this)
+		const { timezone } = this.state.weekly
+		const dm = dmOfRun(run)
+		const session = dm
+			? sessionOfThread(sql, dm)
+			: placeOfRun(run) || threadOfRun(run)
+				? null
+				: openRoomSession(sql)
+		if (!session) {
+			return {
+				ok: false,
+				error:
+					'There is no weekly meeting in this conversation. Close it where you hold it with the admin.',
+			}
+		}
+		const plan = input.plan.trim()
+		if (plan.length > WEEKLY_PLAN_MAX) {
+			return {
+				ok: false,
+				error: `Nothing was saved: the plan holds at most ${WEEKLY_PLAN_MAX} characters, and this one has ${plan.length}. Every crew member reads it on every run, so cut it.`,
+			}
+		}
+		const at = now()
+		const today = localDate(at, timezone)
+		const byName = displayName(agent)
+		const save = (name: string, text: string) => {
+			const document = this.findDocument(COACH, name)
+			const saved = this.saveRevision({
+				room: COACH,
+				name,
+				document,
+				text,
+				baseRevision: document?.revision ?? 0,
+				summary: `The weekly meeting on ${today}`,
+				by: agent,
+				byName,
+			})
+			if (saved.ok) {
+				this.workspaceEdited(
+					agent,
+					`saved ${name} revision ${saved.revision}`,
+					run
+				)
+			}
+			return saved
+		}
+		const savedPlan = save(WEEKLY_PLAN, plan)
+		if (!savedPlan.ok) return { ok: false, error: savedPlan.error }
+		let logLink: string | null = null
+		if (input.log?.trim()) {
+			const current = this.findDocument(COACH, ATTENTION_LOG)
+			const savedLog = save(
+				ATTENTION_LOG,
+				appendLog(
+					current ? (this.document(current.id)?.text ?? null) : null,
+					input.log,
+					today,
+					DOCUMENT_MAX
+				)
+			)
+			if (!savedLog.ok) {
+				return {
+					ok: false,
+					error: `The plan was saved, but the log entry was not: ${savedLog.error} Call close_meeting again with the same plan and the entry.`,
+				}
+			}
+			logLink = documentHref(savedLog.id)
+		}
+		endSession(sql, session.id, at)
+		this.setWeekly({ meetingAt: at })
 		this.push({ type: 'command' })
-		const posts = [
-			`**Minutes of this week's meeting**\n\n${input.minutes}`,
-			...input.directives.map(
-				(directive) => `@${handleOf(directive.to)} ${directive.text}`
-			),
-		]
-		return posts.flatMap(
-			(body) =>
+		this.insert({
+			author: agent,
+			authorName: byName,
+			body: meetingLine({
+				summary: input.summary,
+				plan: savedPlan.id,
+				thread: session.thread,
+			}),
+			routing: null,
+			card: null,
+			place: READY_ROOM,
+			receipt: true,
+		})
+		const wakes = input.directives.flatMap(
+			(directive) =>
 				this.postFromAgent({
-					agent: 'command-1',
-					body,
+					agent,
+					body: `@${handleOf(directive.to)} ${directive.text}`,
 					card: null,
 					place: READY_ROOM,
 				}).wake
 		)
+		return {
+			ok: true,
+			plan: documentHref(savedPlan.id),
+			log: logLink,
+			wakes,
+		}
 	}
 
 	projects(): Array<ProjectType> {

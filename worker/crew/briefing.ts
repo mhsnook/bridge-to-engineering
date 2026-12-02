@@ -107,7 +107,7 @@ export type BriefingInput = {
 	// The project whose room the run was woken in, if any.
 	wokenIn: string | null
 	sitrep: Sitrep | null
-	// The first officer's weekly plan from the last check-in, if any.
+	// The first officer's weekly plan from the last weekly meeting, if any.
 	plan: Sitrep | null
 	// The handbook's documents, and the text of the ones the agent must read.
 	handbook: BriefedHandbookType
@@ -306,14 +306,14 @@ export function sitrepText(sitrep: Sitrep | null) {
 	].join('\n\n')
 }
 
-// The plan from the last morning check-in, which tells the whole crew what
+// The plan from the last weekly meeting, which tells the whole crew what
 // this week is for. Capped at WEEKLY_PLAN_MAX when it is saved.
 export function planText(plan: Sitrep | null) {
 	if (!plan?.at) return []
 	return [
 		[
 			"## This week's plan",
-			`The plan the admin agreed with ${displayName('command-1')} at the last check-in: what this week is for. Weigh your work against it.`,
+			`The plan the admin agreed with ${displayName('command-1')} at the last weekly meeting: what this week is for. Weigh your work against it.`,
 			clip(plan.text, WEEKLY_PLAN_MAX),
 			`(Revision ${plan.revision}, saved by ${plan.byName}, ${stamp(plan.at)}. Link to it as [the weekly plan](${documentHref(plan.id)}).)`,
 		].join('\n\n'),
@@ -474,7 +474,7 @@ function commandText(
 	const { weekly, meetingStartedAt } = command
 	const firstOfficer = displayName('command-1')
 	const meeting = meetingStartedAt
-		? `The weekly meeting is in progress in the Ready Room: the admin started it at ${stamp(meetingStartedAt)}. Go through the agenda one item at a time, and call close_meeting with the minutes when it is done.`
+		? `The weekly meeting is in progress in a thread in ${firstOfficer}'s room: the admin started it at ${stamp(meetingStartedAt)}. It ends in the week's plan, which close_meeting saves.`
 		: meetingDue(weekly)
 			? `The weekly meeting is due: ${firstOfficer} wrote the brief at ${stamp(weekly.briefAt ?? now)}, and the admin has not met with ${firstOfficer} since. It comes before anything else. Something truly critical becomes item 1 of the meeting; it does not replace the meeting.`
 			: `The last weekly meeting was ${weekly.meetingAt ? stamp(weekly.meetingAt) : 'never'}.`

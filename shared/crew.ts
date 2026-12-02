@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { COACH } from './checkin'
+import { COACH } from './weekly-plan'
 import { StatusLineSchema, WaitingBriefSchema } from './weekly'
 
 // The crew roster and the shapes the crew API sends. Imported by the Worker
@@ -975,8 +975,8 @@ export const MAX_SPEECH_CHARS = 2000
 // whole of it at the top of every run, so it has a cap of its own.
 export const SITREP = 'Situation Report'
 export const SITREP_MAX = 4000
-// The first officer's documents from the morning check-in: the plan every
-// run reads, under a cap of its own, and the week-by-week log.
+// The first officer's documents from the weekly meeting: the plan every run
+// reads, under a cap of its own, and the week-by-week log.
 export const WEEKLY_PLAN = 'Weekly plan'
 export const WEEKLY_PLAN_MAX = 2000
 export const ATTENTION_LOG = 'Attention log'
@@ -1114,8 +1114,6 @@ export const DmThreadStartSchema = z.union([
 	z.object({ from: z.literal('message'), messageId: z.string() }),
 	// A message in a project's room, which the thread links back to.
 	z.object({ from: z.literal('project'), messageId: z.string() }),
-	// A morning check-in, in the first officer's room only.
-	z.object({ from: z.literal('checkin') }),
 ])
 export type DmThreadStartType = z.infer<typeof DmThreadStartSchema>
 
@@ -1140,6 +1138,11 @@ export type RoomThreadType = z.infer<typeof RoomThreadSchema>
 export const CommandSchema = z.object({
 	// Set while this week's meeting is under way.
 	meetingStartedAt: z.string().nullable(),
+	// The meeting's thread in the first officer's room, while it is under way
+	// there.
+	meetingThread: z.string().nullable(),
+	// How many milestones, and how many epics, may be open at once.
+	cap: z.number().int().nullable(),
 	waitingBriefs: z.array(WaitingBriefSchema),
 })
 export type CommandType = z.infer<typeof CommandSchema>
