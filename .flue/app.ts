@@ -42,7 +42,7 @@ import {
 	MAX_WEBHOOK_BYTES,
 	verifyGithubSignature,
 } from '../worker/crew/github-log'
-import { MAIN_RUN, runOfPlace } from '../worker/crew/runs'
+import { MAIN_RUN } from '../worker/crew/runs'
 import { closedPullRequestOf } from '../worker/crew/parked'
 import { createApi } from '../worker/api'
 import {
@@ -460,7 +460,7 @@ api.post(
 					'crew.answer',
 					report.body,
 					undefined,
-					runOfPlace(report.place)
+					report.run
 				).catch(logFailedDelivery)
 			)
 		)

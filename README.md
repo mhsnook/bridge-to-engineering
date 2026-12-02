@@ -150,7 +150,7 @@ What needs you arrives in the room as a card:
 - **Worth knowing**: nothing to answer.
 - **Change to the plan**: a change an officer proposes. "Do it" saves the decision to its memory and adds a to-do; "Not yet" saves that to memory.
 
-Every card can also be dismissed, with or without a line of feedback. Dismissing wakes nobody, so it never cuts into a reply the agent is writing: the agent hears it, and your feedback, at the start of its next run in the room the card is in, and feedback becomes one of its memories, so it learns what you do not want.
+Every card can also be dismissed, with or without a line of feedback. Dismissing wakes nobody, so it never cuts into a reply the agent is writing: the agent hears it, and your feedback, at the start of its next run in the conversation that posted the card, and feedback becomes one of its memories, so it learns what you do not want.
 
 ### Every room's charter
 

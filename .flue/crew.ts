@@ -91,6 +91,17 @@ const record = (
 		)
 }
 
+// A side-thread's conversation ends with its favour, so a conversation's
+// recorder goes once nothing more is queued after a settlement.
+function forgetWhenQuiet(instance: string) {
+	const recorder = recorders.get(instance)
+	if (!recorder) return
+	const queue = recorder.queue
+	void queue.then(() => {
+		if (recorders.get(instance)?.queue === queue) recorders.delete(instance)
+	})
+}
+
 observe((event) => {
 	const conversation = event.instanceId
 	if (!conversation) return
@@ -107,9 +118,11 @@ observe((event) => {
 	}
 	if (event.type === 'submission_settled') {
 		const key = { agent, conversation, submission: event.submissionId }
-		record(`${agent}/${conversation}`, (room) =>
+		const instance = `${agent}/${conversation}`
+		record(instance, (room) =>
 			room.settleRun(key, event.outcome, event.error?.message ?? null)
 		)
+		forgetWhenQuiet(instance)
 		return
 	}
 	const change = stepChange(event)

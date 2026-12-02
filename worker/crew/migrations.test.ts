@@ -30,7 +30,7 @@ describe("CrewRoom's migrations", () => {
 		expect(migrations().indexOf('keyRunsByConversation')).toBe(18)
 	})
 
-	it('gives notes and side-threads their conversation 20th', () => {
-		expect(migrations().indexOf('addConversationPlaces')).toBe(19)
+	it('records the conversation of each post and note 20th', () => {
+		expect(migrations().indexOf('addConversationKeys')).toBe(19)
 	})
 })

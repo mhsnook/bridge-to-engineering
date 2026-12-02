@@ -494,6 +494,7 @@ Their answer comes back to you.`,
 						root,
 						body: data.body,
 						close: data.close,
+						run,
 					})
 			)
 			return closed ? 'Replied, and the thread is closed.' : 'Replied.'

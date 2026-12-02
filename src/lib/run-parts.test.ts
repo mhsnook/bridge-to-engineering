@@ -171,4 +171,21 @@ describe('placeRuns', () => {
 		)
 		expect(own.live.map((r) => r.id)).toEqual([1, 3])
 	})
+
+	it("keeps another conversation's steps above what it posted here", () => {
+		const fromDm = run({
+			conversation: 'memory',
+			outcome: 'done',
+			endedAt: at(30),
+			messageId: 'post',
+			steps: [step('a', 1)],
+		})
+		const parts = placeRuns(
+			[fromDm],
+			[message('post', 5)],
+			['product-1'],
+			conversationShownIn('ready')
+		)
+		expect(ids(parts.above.get('post'))).toEqual([['a']])
+	})
 })
