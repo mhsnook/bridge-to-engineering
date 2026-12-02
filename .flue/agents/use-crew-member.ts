@@ -21,11 +21,7 @@ import {
 	type CrewMember,
 } from '../../shared/crew'
 import { roomFor, type ConversationData } from '../crew'
-import {
-	activityBetweenTool,
-	DATABASE_NOTES,
-	runSqlTool,
-} from '../tools/database'
+import { DATABASE_NOTES, databaseTools } from '../tools/database'
 import { crewTools } from '../tools/crew'
 import {
 	FEEDBACK_ELSEWHERE,
@@ -92,8 +88,7 @@ export function useCrewMember(
 	}
 	const database = options.database ?? true
 	if (database) {
-		useTool(activityBetweenTool)
-		useTool(runSqlTool)
+		for (const tool of databaseTools(messageId ?? null)) useTool(tool)
 	}
 
 	useAgentStart(async ({ append }) => {

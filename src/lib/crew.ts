@@ -57,6 +57,7 @@ import {
 } from '../../shared/crew'
 import { adminFetch, adminRequest } from './api'
 import { focusQuery } from './focus'
+import { dataReadersQuery } from './project-data'
 import { parkedQuery, ritualsQuery } from './rituals'
 import { uploadOnce } from './images'
 
@@ -878,6 +879,7 @@ export function useCrewLive() {
 					commandQuery().queryKey,
 					['crew', 'charter'],
 					focusQuery().queryKey,
+					dataReadersQuery().queryKey,
 					['crew', 'workspace'],
 					['crew', 'documents'],
 					['crew', 'document'],
@@ -919,6 +921,11 @@ export function useCrewLive() {
 			if (event.type === 'focus') {
 				void queryClient.invalidateQueries({
 					queryKey: focusQuery().queryKey,
+				})
+			}
+			if (event.type === 'project-data') {
+				void queryClient.invalidateQueries({
+					queryKey: dataReadersQuery().queryKey,
 				})
 			}
 			if (event.type === 'painter-styles') {

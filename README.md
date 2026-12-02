@@ -2,7 +2,7 @@
 
 A personal engineering companion: a group chat with AI agents that plan work, design screens and keep track of what is unfinished, with memories you control. It runs as one Cloudflare Worker, which serves the app's static files and its `/api`, and keeps its own data in a Durable Object.
 
-It began as the admin app inside [Sunlo](https://github.com/mhsnook/sunlo), and this repository's history before the move is that app's. Some of it still assumes Sunlo: the activity queries and the database reader. Those are becoming settings of a project ("Projects", below).
+It began as the admin app inside [Sunlo](https://github.com/mhsnook/sunlo), and this repository's history before the move is that app's. Some of it still assumes Sunlo: the activity queries. A project's database reader and its feedback source are settings of the project ("Projects", below).
 
 ## Sign-in
 
@@ -30,12 +30,12 @@ python3 scripts/make-icons.py <the source icon>.png public
 
 ## How data flows
 
-The Activity page's numbers come from `worker/`, a [Hono](https://hono.dev) app that runs SQL against Sunlo's database as `admin_reader`, a read-only Postgres role that a Sunlo migration creates. A new chart is a new query in `worker/stats.ts` and a Zod schema in `src/lib/stats.ts`.
+The Activity page's numbers come from `worker/`, a [Hono](https://hono.dev) app that runs SQL against a project's database through the project's database reader ("A project's database", below). The activity queries were written for Sunlo's schema, where the reader is `admin_reader`, a read-only Postgres role that a Sunlo migration creates. A new chart is a new query in `worker/stats.ts` and a Zod schema in `src/lib/stats.ts`.
 
-1. The app calls `GET /api/activity-overview?days=7` or `GET /api/user-activity?days=7&limit=20` on its own origin.
+1. The app calls `GET /api/activity-overview?project=sunlo&days=7` or `GET /api/user-activity?project=sunlo&days=7&limit=20` on its own origin.
 2. The Worker checks the Access token ("Sign-in", above).
-3. It connects as `admin_reader` with [postgres.js](https://github.com/porsager/postgres) through Hyperdrive ("Deploying", below).
-4. It runs the query and returns one JSON object, which the app parses with the Zod schemas in `src/lib/stats.ts`.
+3. The room says which binding the project's reader names; the routes answer 404 when the project has no reader that the activity queries fit. Without `project`, they read the only project that has one.
+4. The Worker connects through that Hyperdrive binding with [postgres.js](https://github.com/porsager/postgres) ("Deploying", below), runs the query and returns one JSON object, which the app parses with the Zod schemas in `src/lib/stats.ts`.
 
 `admin_reader` has `bypassrls`, so it counts across every user's rows, and `default_transaction_read_only`, so it cannot write through any path. It reads every public table except these:
 
@@ -67,8 +67,27 @@ What reads a project's fields:
 - `look_at_screen` takes a path with a project's key and looks at that page where the project runs.
 - The GitHub log is kept per project and repository, and each project's room shows its own ("GitHub's running log", below). The agents' GitHub tools and a draft card name the project and repository they work on ("GitHub: milestones and epics").
 - The ticks on a merged pull request ask the project's app for its `version.json` at the project's URL.
+- A project's database reader decides what `run_sql`, `describe_database`, `activity_between`, the Activity page and the charts in its room read ("A project's database", below).
 
-`run_sql` and the Activity page still read Sunlo's database, through the one Hyperdrive binding. Each project's feedback comes from an endpoint it serves ("Feedback", below).
+Each project's feedback comes from an endpoint it serves ("Feedback", below).
+
+### A project's database
+
+A project can have a **database reader**: a Hyperdrive binding to a read-only role in the app's database. Make sure the role has only the permissions you are comfortable with, since every agent with database tools can query what it reads. Connecting one is a deliberate step taken once per app:
+
+1. In the app's database, make a role that can only read, as Sunlo's `admin_reader` above: `default_transaction_read_only`, and grants on just the tables and columns the crew may see.
+2. Make a Hyperdrive config for it in the Cloudflare dashboard, under **Storage & Databases › Hyperdrive**, and bind it in `wrangler.jsonc` as `HYPERDRIVE_<KEY>`, such as `HYPERDRIVE_SCENETEST`, at the top level and under `previews`. Deploy.
+3. On the Projects page, pick that binding under the project's database reader, say whether the activity queries fit its schema, and write what the crew should know about the database that its catalog cannot say, such as what a null column means. Save.
+
+The Worker checks the name twice: when you save, and on every connection. It must be `HYPERDRIVE` or `HYPERDRIVE_` followed by capitals, digits and underscores, and it must be a Hyperdrive binding the Worker has (`hyperdriveOf` in `worker/data.ts`), so a stored name can reach no other binding or secret. A binding reads one project's database. A reader whose binding has left `wrangler.jsonc` stays on the Projects page, marked missing, and nothing reads through it. Only you set a reader; no agent tool writes one. The room keeps it in its `project_data` table, and removing a project removes it.
+
+Every briefing says, under each project, whether it has a reader and whether `activity_between` fits it, so every agent knows what it can ask Data. The database tools take `project`; without it, they read the project of the room that woke the run, else the only project with a reader, and otherwise refuse with a list of the projects that have one (`resolveDataTarget` in `worker/crew/project-data.ts`).
+
+The activity queries (`activity_between`, the Activity page and the Overview charts) were written for Sunlo's schema, and run only for a project whose reader says they fit. For any other project, Data learns the schema with `describe_database` and writes its own queries with `run_sql`, and keeps what it learns about the schema in its memory. The GitHub tools read `public.user_profile` in every connected reader's database to keep the apps' usernames and user ids off GitHub ("GitHub: milestones and epics", below); a database without that table adds nothing, and one that does not answer refuses the write.
+
+`run_sql` and `describe_database` run in a read-only transaction with an 8-second statement timeout, so a reader whose role could write still cannot write through them.
+
+The room started with one reader: the seeded Sunlo project, through `HYPERDRIVE`, with the activity queries and the schema notes the agents' instructions used to carry.
 
 ## The crew
 
@@ -77,7 +96,7 @@ The app is a set of group chats between you and AI agents named for their jobs. 
 - The **Ready Room**, where the app opens, is about every project at once: what to work on, and what holds everywhere.
 - Each project has **a room of its own**, at `/project/<key>`, for everything about that app. Adding a project on the Projects page adds its room. Sunlo's room holds what was said in a shared room, the one shared room there was before projects.
 
-The **details** beside a shared room (the Details button in the header) depend on the room. The Ready Room's hold the Situation Report, the focus and the crew's charter. A project's room's hold what the Projects page says about the project, with a link there to edit it, that project's focus, and the project's charter; Sunlo's room also holds Sunlo's activity charts (Overview), since they read Sunlo's database. The agents' profiles, to-dos and memory are in each agent's own room.
+The **details** beside a shared room (the Details button in the header) depend on the room. The Ready Room's hold the Situation Report, the focus and the crew's charter. A project's room's hold what the Projects page says about the project, with a link there to edit it, that project's focus, and the project's charter; the room of a project whose database the activity queries fit also holds its activity charts (Overview). The agents' profiles, to-dos and memory are in each agent's own room.
 
 In a shared room, CLEF decides who a message wakes ("How a message reaches an agent", below), and each agent answers in the room it was asked in. Each agent also has a room of its own ("Rooms", below).
 
@@ -322,8 +341,9 @@ Anything written about a document links to it. The link is ordinary Markdown who
 
 Every run starts with a briefing that `worker/crew/briefing.ts` writes: the time, Common Knowledge, the focus, the projects, the Situation Report, the list of the room's documents, the cards in the agent's room, its workspace, and what is new in a shared room and in its room since its last run. Riker's room's members also get the charter and the weekly cycle, and the agents with GitHub tools get what is open on GitHub ("GitHub's running log"). The tools:
 
-- `activity_between`: signups, reviews and each reviewer, new decks, and library and chat counts for a window
-- `run_sql`: one SELECT, run as `admin_reader` with an 8-second timeout and at most 200 rows
+- `activity_between`: signups, reviews and each reviewer, new decks, and library and chat counts for a window, for a project whose database the activity queries fit
+- `run_sql`: one SELECT against a project's database, through its reader, in a read-only transaction with an 8-second timeout and at most 200 rows
+- `describe_database`: the admin's notes on a project's database, then each table and view its reader can read, with the readable columns and their types; with `table`, one table in full
 - `post_to_shared_room`: a message in the Ready Room or a project's room, optionally with 2 or 3 buttons
 - `post_to_room`: a message in the agent's own room
 - `bring_to_admin`: a card in the agent's own room
@@ -463,7 +483,7 @@ pnpm build         # production build: dist/client (the app) and dist/ready_room
 
 The Worker reads `.dev.vars`, copied from `.dev.vars.example`. The dev server has no Cloudflare Access in front of it, so `DEV_ADMIN_EMAIL` says who you are; the Worker honours it only for a request to `localhost`. `IMAGE_URL_SECRET` and `GITHUB_WEBHOOK_SECRET` are any string.
 
-The database connection is the Hyperdrive binding's `localConnectionString` in `wrangler.jsonc`, which points at a local Sunlo Supabase as `admin_reader`. Without that database the crew room and the workspaces work, and the Activity page and `run_sql` fail.
+The database connection is the Hyperdrive binding's `localConnectionString` in `wrangler.jsonc`, which points at a local Sunlo Supabase as `admin_reader`. To point it elsewhere without editing the file, set `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` when you start `pnpm dev`. Without that database the crew room and the workspaces work, and the Activity page and `run_sql` fail.
 
 The `AI` binding always runs remotely, so the dev server needs `wrangler login` (or `CLOUDFLARE_API_TOKEN`), and agent runs and CLEF bill to that account. Without a login, start it with `ADMIN_REMOTE_BINDINGS=false pnpm dev`. The room and the workspaces work. CLEF leaves every message in the room, and agent runs fail at the model call. Agent behaviour is tested on a branch's preview instead ("Deploying", below).
 
@@ -491,6 +511,6 @@ A preview takes its vars and bindings from the `previews` block, and its secrets
 
 `wrangler.jsonc` serves `dist/client` as static assets with an SPA fallback and runs the Worker for `/api/*`. It has no `main`: `@flue/vite` generates the Worker entry, which serves `.flue/app.ts` and exports the room and agent Durable Objects. `vite build` also writes a redirect that points `wrangler deploy` at the built config, so the deploy command needs no flags. A new agent needs a new migration entry in `wrangler.jsonc`; never edit a deployed one. The `previews` block inherits nothing from the top level, so a new var or binding goes in both places.
 
-The Worker reaches Sunlo's database through [Hyperdrive](https://developers.cloudflare.com/hyperdrive/), bound as `HYPERDRIVE` in `wrangler.jsonc`. The Hyperdrive config holds the production connection string for `admin_reader`, so the Worker has no database secret of its own. Hyperdrive is required, not an optimisation: Supabase signs its database certificates with its own CA, which a Worker's TLS socket cannot verify, and from Cloudflare's network that handshake hangs rather than failing. If the database stops answering, every route that reads it returns a 500 after 15 seconds instead of hanging, and the Worker logs the reason.
+The Worker reaches each project's database through [Hyperdrive](https://developers.cloudflare.com/hyperdrive/): Sunlo's as `HYPERDRIVE` in `wrangler.jsonc`, and another project's as the `HYPERDRIVE_<KEY>` binding its reader names ("A project's database", above). Each Hyperdrive config holds the production connection string for its read-only role, so the Worker has no database secret of its own. Hyperdrive is required, not an optimisation: Supabase signs its database certificates with its own CA, which a Worker's TLS socket cannot verify, and from Cloudflare's network that handshake hangs rather than failing. If the database stops answering, every route that reads it returns a 500 after 15 seconds instead of hanging, and the Worker logs the reason.
 
 GitHub issue filing needs three optional secrets, set with `wrangler secret put` or in the dashboard: `GITHUB_APP_ID`, `GITHUB_APP_INSTALLATION_ID` and `GITHUB_APP_PRIVATE_KEY` ("GitHub: milestones and epics", above). GitHub's webhook needs `GITHUB_WEBHOOK_SECRET` ("GitHub's running log", above). Signed image links need `IMAGE_URL_SECRET` ("Images", above). Each project's feedback endpoint needs its token as `FEEDBACK_TOKEN_<KEY>` ("Feedback", above). [`docs/operations.md`](docs/operations.md) lists which of them a preview needs.

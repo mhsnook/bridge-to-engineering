@@ -73,27 +73,29 @@ export const UserActivitySchema = z.object({
 	newest: z.array(NewestUserSchema),
 })
 
-function fetchStats(path: string, params: Record<string, number>) {
+function fetchStats(path: string, params: Record<string, number | string>) {
 	const query = new URLSearchParams(
 		Object.entries(params).map(([key, value]) => [key, String(value)])
 	)
 	return adminFetch(`${path}?${query}`)
 }
 
-export const activityOverviewQuery = (days: RangeDays) =>
+// `project` is the key of a project whose database the activity queries
+// fit (activityProjects in src/lib/project-data.ts).
+export const activityOverviewQuery = (project: string, days: RangeDays) =>
 	queryOptions({
-		queryKey: ['admin', 'activity-overview', days],
+		queryKey: ['admin', 'activity-overview', project, days],
 		queryFn: async () =>
 			ActivityOverviewSchema.parse(
-				await fetchStats('activity-overview', { days })
+				await fetchStats('activity-overview', { project, days })
 			),
 	})
 
-export const userActivityQuery = (days: RangeDays) =>
+export const userActivityQuery = (project: string, days: RangeDays) =>
 	queryOptions({
-		queryKey: ['admin', 'user-activity', days],
+		queryKey: ['admin', 'user-activity', project, days],
 		queryFn: async () =>
 			UserActivitySchema.parse(
-				await fetchStats('user-activity', { days, limit: 20 })
+				await fetchStats('user-activity', { project, days, limit: 20 })
 			),
 	})

@@ -28,7 +28,10 @@ describe('runReadOnlyQuery', () => {
 	it('drops a trailing semicolon, sets a timeout, and caps the rows', async () => {
 		const { sql, unsafe, settings } = fakeSql([{ n: 1 }])
 		const text = await runReadOnlyQuery(sql, '  select 1 as n;  ')
-		expect(settings).toEqual(["set local statement_timeout = '8s'"])
+		expect(settings).toEqual([
+			'set transaction read only',
+			"set local statement_timeout = '8s'",
+		])
 		expect(unsafe).toHaveBeenCalledWith(
 			`select * from (select 1 as n) as result limit ${MAX_ROWS + 1}`
 		)
