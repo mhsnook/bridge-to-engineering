@@ -99,12 +99,13 @@ None of them is secret. The AUD tag changes only if the Access application is ma
 
 ## Bindings
 
-| Binding                               | Production and previews                                                                                                                   |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `AI`, `BROWSER`                       | The same; listed in both places                                                                                                           |
-| `HYPERDRIVE`                          | The same Hyperdrive config (`sunlo-prod-admin-reader`), so a preview reads the production database, read-only                             |
-| `CREW_ROOM` and Flue's `FLUE_*_AGENT` | Each preview gets Durable Objects of its own, empty at first. `vite.config.ts` copies the `FLUE_*` bindings into `previews` at build time |
-| `ASSETS`                              | Top level only; previews get it from there                                                                                                |
+| Binding                               | Production and previews                                                                                                                                                            |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AI`, `BROWSER`                       | The same; listed in both places                                                                                                                                                    |
+| `BROWSER` on production               | Keiko's screenshots, and the checks of merged pull requests on each project's URL (README, "Checking a merged pull request"). A preview gets no merged lines, so it runs no checks |
+| `HYPERDRIVE`                          | The same Hyperdrive config (`sunlo-prod-admin-reader`), so a preview reads the production database, read-only                                                                      |
+| `CREW_ROOM` and Flue's `FLUE_*_AGENT` | Each preview gets Durable Objects of its own, empty at first. `vite.config.ts` copies the `FLUE_*` bindings into `previews` at build time                                          |
+| `ASSETS`                              | Top level only; previews get it from there                                                                                                                                         |
 
 The database password for `admin_reader` lives in the Hyperdrive config, not in the Worker. To rotate it, change the role's password in Sunlo's database, then put the new one into the `sunlo-prod-admin-reader` config on the dashboard's Hyperdrive page (`wrangler hyperdrive update` takes the password as an argument, which stays in your shell history). Between the two steps, every route that reads the database, in production and in every preview, answers 500 after 15 seconds.
 
