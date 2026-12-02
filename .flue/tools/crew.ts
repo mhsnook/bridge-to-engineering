@@ -394,7 +394,7 @@ Their answer comes back to you.`,
 	const remember = defineTool({
 		name: 'remember',
 		description:
-			'Save a durable fact or decision to your memory, which you read at the start of every run. Never save numbers a query can recompute.',
+			'Save a durable fact or decision to your memory, which you read at the start of every run: one fact in at most 400 characters, so split a longer one into several. Never save numbers a query can recompute.',
 		input: v.object({ text: v.pipe(Text, v.maxLength(400)) }),
 		async run({ data }) {
 			return {
