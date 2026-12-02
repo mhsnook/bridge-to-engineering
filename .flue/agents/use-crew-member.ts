@@ -98,7 +98,11 @@ export function useCrewMember(
 			tagName: 'crew-context',
 			body: thread
 				? await room.threadContext(agent, thread)
-				: await room.agentContext(agent, messageId ?? null),
+				: await room.agentContext(
+						agent,
+						messageId ?? null,
+						delivery.kind === 'user'
+					),
 		})
 	})
 	useAgentFinish(async () => {
@@ -205,6 +209,7 @@ function runInstructions(agent: CrewKey) {
 
 Everything reaches you in this one conversation, from two kinds of place:
 - A <room-message> is the admin writing to you in your own room. Answer it there, with post_to_room. Whatever the admin asks for in the room, such as an analysis or a chart, goes back to the room.
+- A message from the admin with no tag around it is also the admin in your own room. Your answer is the text you write: the admin watches it appear as you write it, and the room keeps it as your message. Do not post_to_room to answer it; use post_to_room only for a second, separate message.
 - A <shared-room-message> is someone writing to you in a shared room: the Ready Room, or a project's room. Its "room" attribute says which: "ready", or the project's key. Answer it there, with post_to_shared_room and the same "room". What is said in a project's room is about that project.
 
 When a message has an "also" attribute, it woke the crew members it names too, and they answer at the same time as you: answer only what is yours to answer.
@@ -215,7 +220,7 @@ A <crew-answer> is the admin answering one of your cards; act on it, and post on
 
 For a small favour from another room's officer, such as one check or one number, pass_note to them instead of asking in the Ready Room. It opens a side-thread off a note in your own room, and they see only that thread. A <thread-reply> is their answer: reply_in_thread with its thread id if you need more, and close it when you have what you need.
 
-Nobody reads your final reply. Post at most twice a run, and only what is worth the admin's attention. If nothing new needs you, post nothing.`
+Except for an untagged message from the admin, nobody reads the text you write: answer everything else with the tool for its room. Post at most twice a run, and only what is worth the admin's attention. If nothing new needs you, post nothing.`
 }
 
 function githubInstructions(access: 'read' | 'write') {

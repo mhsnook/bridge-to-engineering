@@ -35,6 +35,7 @@ import { SVG_POLICY } from '../worker/svg'
 import { crewProvider } from '../worker/models'
 import { deliver, requestReport, roomFor, wake } from './crew'
 
+
 setProvider(crewProvider(env.AI, env.AI_GATEWAY_ID))
 
 // worker/api.ts checks the admin on every /api route. These routes add the
@@ -546,6 +547,24 @@ api.patch(
 		return ok
 			? c.json({ ok })
 			: c.json({ error: 'No Common Knowledge entry with that id' }, 404)
+	}
+)
+
+api.get('/crew/rooms/:room/streaming', roomParam, async (c) => {
+	const room = c.req.valid('param').room
+	if (!isCrewKey(room)) return c.json({ on: false })
+	return c.json({ on: await (await roomFor()).streamsReplies(room) })
+})
+
+api.put(
+	'/crew/rooms/:room/streaming',
+	roomParam,
+	json(z.object({ on: z.boolean() }), 'Send { on }'),
+	async (c) => {
+		const room = c.req.valid('param').room
+		if (!isCrewKey(room)) return c.json({ error: 'No agent runs here' }, 404)
+		await (await roomFor()).setStreamsReplies(room, c.req.valid('json').on)
+		return c.json({ on: c.req.valid('json').on })
 	}
 )
 

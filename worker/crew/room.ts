@@ -1,4 +1,4 @@
-import { Agent } from 'agents'
+import { Agent, type Connection } from 'agents'
 import {
 	adminAuthor,
 	isRoomKey,
@@ -140,6 +140,7 @@ import { imageInfo, signedImageUrl } from '../images'
 import { DEFAULT_PAINTER_STYLES } from '../painter'
 import { reservePaintings, svgsLeft, type PaintStyle } from './paintings'
 import { peopleIndex } from './queries'
+import { dmSegmenter, type DmChunk, type DmCut } from './dm-stream'
 import { RunLog, type RunLogKey } from './run-log'
 import { mainRunPosted, settledStatus, type PostRow, type RunKey } from './runs'
 import type { StepChange } from './steps'
@@ -162,6 +163,9 @@ export type Wake = {
 	body: string
 	messageId: string
 	place: PlaceType
+	// The admin's message in the agent's own room, with streamed replies on:
+	// it goes to the agent as a user turn, not a signal.
+	userTurn?: true
 	// A side-thread's first message, and who is woken: the helper works in
 	// that thread's own conversation, and the asker hears a reply in its
 	// main one.
@@ -256,6 +260,8 @@ const AGENT_WAKES_PER_HOUR = 6
 // in a row before the admin says something; a discussion longer than that
 // waits.
 const SNAPSHOT_MESSAGES = 200
+// How often a streamed reply in progress goes out to the browsers.
+const DM_PUSH_MS = 150
 const CLEF_EXAMPLES_SHOWN = 20
 
 const now = () => new Date().toISOString()
@@ -693,6 +699,21 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				feedback_id text primary key,
 				at text not null
 			);
+			-- The agents whose own room takes the admin's message as a user turn,
+			-- with the reply streamed (README, "Streamed replies").
+			create table if not exists dm_stream (agent text primary key);
+			-- One row for each message the admin sent as a user turn. A run
+			-- claims the oldest unclaimed one as its trigger, and the room saves
+			-- the streamed reply as reply_id.
+			create table if not exists dm_turn (
+				submission text primary key,
+				agent text not null,
+				message_id text not null,
+				at text not null,
+				claimed integer not null default 0,
+				reply_id text,
+				done integer not null default 0
+			);
 			create table if not exists schema_version (version integer not null);
 		`
 		const version =
@@ -788,6 +809,17 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const oldRooms = Object.keys(saved.openCards ?? {}).some(
 			(room) => !isRoomKey(room)
 		)
+		for (const turn of this.sql<{
+			submission: string
+			agent: CrewKey
+			message_id: string
+		}>`select submission, agent, message_id from dm_turn where done = 0`) {
+			void this.relayDm({
+				agent: turn.agent,
+				messageId: turn.message_id,
+				submission: turn.submission,
+			})
+		}
 		if (!saved.openCards || stale || oldRooms) {
 			this.setState({
 				statuses: Object.fromEntries(
@@ -1188,11 +1220,15 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const body = [...stacked, withImageLines(input.body, input.images)].join(
 			'\n'
 		)
+		const streams = this.streamsReplies(input.room)
 		const wake = wakesFor(routing, routing.agents, {
 			body,
 			messageId: message.id,
 			place,
-		})
+		}).map(
+			(w): Wake =>
+				streams && w.agent === input.room ? { ...w, userTurn: true } : w
+		)
 		return { message, wake }
 	}
 
@@ -1631,7 +1667,12 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// finished run, and, for the first officer and the science officer, the weekly
 	// cycle. Called once for each message a run receives: messages that
 	// reach a busy agent join its run.
-	agentContext(agent: CrewKey, messageId: string | null): string {
+	agentContext(
+		agent: CrewKey,
+		delivered: string | null,
+		userTurn = false
+	): string {
+		const messageId = userTurn ? this.claimDmTurn(agent) : delivered
 		this.sql`
 			insert or ignore into main_run (agent, at) values (${agent}, ${now()})`
 		this.settleStatus(agent)
@@ -1676,7 +1717,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					name: shared.name,
 					timeline: this.unread(agent, shared.place),
 				})),
-				own: this.unread(agent, place),
+				own: withoutMessage(
+					this.unread(agent, place),
+					userTurn ? messageId : null
+				),
 			},
 		})
 	}
@@ -1723,6 +1767,148 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			)`
 		const status = settledStatus(this.state.statuses[agent], since, now())
 		if (status) this.setStatus(agent, status)
+	}
+
+	// ---- Streamed replies ---------------------------------------------------
+
+	// Each agent's reply in progress, sent whole to a browser that connects
+	// mid-reply. In memory only: a reply that outlives the instance is read
+	// again from Flue on start.
+	private dmLive = new Map<CrewKey, { messageId: string; text: string }>()
+	private dmPushTimer: ReturnType<typeof setTimeout> | null = null
+
+	streamsReplies(agent: CrewKey): boolean {
+		return (
+			this.sql<{ agent: string }>`
+				select agent from dm_stream where agent = ${agent}`.length > 0
+		)
+	}
+
+	setStreamsReplies(agent: CrewKey, on: boolean) {
+		if (on) this.sql`insert or ignore into dm_stream (agent) values (${agent})`
+		else this.sql`delete from dm_stream where agent = ${agent}`
+		this.push({ type: 'workspace', agent })
+	}
+
+	// The admin's message went to the agent as a user turn: follow the reply.
+	trackDm(input: { agent: CrewKey; messageId: string; submission: string }) {
+		this.sql`
+			insert or ignore into dm_turn (submission, agent, message_id, at)
+			values (${input.submission}, ${input.agent}, ${input.messageId}, ${now()})`
+		void this.relayDm(input)
+	}
+
+	private claimDmTurn(agent: CrewKey): string | null {
+		return (
+			this.sql<{ message_id: string }>`
+				update dm_turn set claimed = 1
+				where submission = (
+					select submission from dm_turn
+					where agent = ${agent} and claimed = 0
+					order by at limit 1
+				)
+				returning message_id`[0]?.message_id ?? null
+		)
+	}
+
+	private async relayDm(turn: {
+		agent: CrewKey
+		messageId: string
+		submission: string
+	}) {
+		const dispose = await this.keepAlive()
+		const cut = dmSegmenter(turn.submission)
+		const apply = (cuts: Array<DmCut>) => {
+			for (const piece of cuts) this.applyDmCut(turn, piece)
+		}
+		let unread = false
+		try {
+			// A static import would load the agents into the room's module,
+			// and .flue/crew.ts imports this file.
+			const { readDm } = await import('../../.flue/crew')
+			await readDm(turn.agent, turn.submission, (chunk) =>
+				apply(cut.feed(chunk as DmChunk))
+			)
+		} catch (error) {
+			unread = true
+			console.error('Could not read a streamed reply', error)
+		} finally {
+			apply(cut.finish())
+			dispose()
+		}
+		if (unread) await this.dmUnread(turn)
+	}
+
+	private applyDmCut(
+		turn: { agent: CrewKey; messageId: string; submission: string },
+		piece: DmCut
+	) {
+		if (piece.type === 'text') {
+			const live = this.dmLive.get(turn.agent)
+			this.dmLive.set(turn.agent, {
+				messageId: turn.messageId,
+				text:
+					(live?.messageId === turn.messageId ? live.text : '') + piece.delta,
+			})
+			this.dmPushTimer ??= setTimeout(() => this.pushDmLive(), DM_PUSH_MS)
+			return
+		}
+		if (this.dmLive.get(turn.agent)?.messageId === turn.messageId) {
+			this.dmLive.delete(turn.agent)
+		}
+		const reply = piece.text
+			? this.postFromAgent({
+					agent: turn.agent,
+					body: piece.text,
+					card: null,
+					place: placeOf(roomOf(turn.agent)),
+				}).message.id
+			: null
+		this.sql`
+			update dm_turn set done = 1, claimed = 1, reply_id = ${reply}
+			where submission = ${turn.submission}`
+		this.push({
+			type: 'dm-delta',
+			agent: turn.agent,
+			messageId: turn.messageId,
+			text: null,
+		})
+	}
+
+	private pushDmLive() {
+		this.dmPushTimer = null
+		for (const event of this.dmLiveEvents()) this.push(event)
+	}
+
+	private dmLiveEvents(): Array<RoomEvent> {
+		return [...this.dmLive].map(([agent, live]) => ({
+			type: 'dm-delta',
+			agent,
+			messageId: live.messageId,
+			text: live.text,
+		}))
+	}
+
+	// The room could not read the reply from Flue, so the agent is asked to
+	// post it the old way.
+	private async dmUnread(turn: { agent: CrewKey; submission: string }) {
+		const row = this.sql<{ reply_id: string | null }>`
+			select reply_id from dm_turn where submission = ${turn.submission}`[0]
+		if (row?.reply_id) return
+		const { deliver } = await import('../../.flue/crew')
+		await deliver(
+			turn.agent,
+			'room.note',
+			'Your last reply to the admin in your own room could not be shown to them. Post it again with post_to_room.'
+		).catch((error: unknown) =>
+			console.error('Could not ask for a reply again', error)
+		)
+	}
+
+	onConnect(connection: Connection) {
+		for (const event of this.dmLiveEvents()) {
+			connection.send(JSON.stringify(event))
+		}
 	}
 
 	// ---- Run steps ----------------------------------------------------------
@@ -3674,6 +3860,13 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	private push(event: RoomEvent) {
 		this.broadcast(JSON.stringify(event))
 	}
+}
+
+// The message a user turn delivers is not also news in the agent's own room.
+function withoutMessage(timeline: UnreadTimeline, id: string | null) {
+	return id
+		? { ...timeline, messages: timeline.messages.filter((m) => m.id !== id) }
+		: timeline
 }
 
 function sanitize(routing: RoutingType): RoutingType {

@@ -1,4 +1,10 @@
-import { dispatch, observe, type Agent } from '@flue/runtime'
+import {
+	AgentRunError,
+	dispatch,
+	init,
+	observe,
+	type Agent,
+} from '@flue/runtime'
 import { getAgentByName } from 'agents'
 import { env } from 'cloudflare:workers'
 import {
@@ -97,7 +103,7 @@ observe((event) => {
 // from the agent's own room.
 export async function wake(wakes: Array<Wake>, from: string) {
 	await Promise.all(
-		wakes.map(({ agent, body, messageId, place, thread, alsoTo }) => {
+		wakes.map(({ agent, body, messageId, place, thread, alsoTo, ...rest }) => {
 			// The helper works in the thread's own conversation; the asker hears
 			// a reply in its main one.
 			const inThread = thread?.to === 'helper' ? thread.root : null
@@ -117,8 +123,11 @@ export async function wake(wakes: Array<Wake>, from: string) {
 				...(thread ? { thread: thread.root } : {}),
 				...(alsoTo?.length ? { also: crewNames(alsoTo) } : {}),
 			}
-			return deliver(agent, type, body, attributes, inThread).catch(
-				(error: unknown) => console.error(`Could not wake ${agent}`, error)
+			const delivery = rest.userTurn
+				? deliverDm(agent, messageId, body)
+				: deliver(agent, type, body, attributes, inThread)
+			return delivery.catch((error: unknown) =>
+				console.error(`Could not wake ${agent}`, error)
 			)
 		})
 	)
@@ -178,4 +187,38 @@ export async function deliver(
 			attributes,
 		},
 	})
+}
+
+// The admin's message in an agent's own room, with streamed replies on: a
+// user turn in its running memory, whose reply the room follows and saves.
+export async function deliverDm(
+	agent: CrewKey,
+	messageId: string,
+	body: string
+) {
+	const target = crewAgents()[agent]
+	if (!target) return
+	const receipt = await dispatch(target, {
+		id: CONVERSATION,
+		message: { kind: 'user', body },
+	})
+	await (
+		await roomFor()
+	).trackDm({ agent, messageId, submission: receipt.submissionId })
+}
+
+// Follows one submission in an agent's memory until it settles. A failed or
+// aborted run resolves; only a read that could not happen throws.
+export async function readDm(
+	agent: CrewKey,
+	submission: string,
+	onEvent: (chunk: unknown) => void
+) {
+	const target = crewAgents()[agent]
+	if (!target) throw new Error(`${agent} does not run`)
+	try {
+		await init(target, { id: CONVERSATION }).read(submission, { onEvent })
+	} catch (error) {
+		if (!(error instanceof AgentRunError)) throw error
+	}
 }
