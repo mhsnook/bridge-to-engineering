@@ -1,4 +1,4 @@
-import { Fragment } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -80,6 +80,7 @@ export function RoomTimeline({
 	myAuthor,
 	newSince,
 	runs,
+	messageExtra,
 }: {
 	messages: Array<CrewMessageType>
 	// Side-thread replies, by the id of each thread's first message. They
@@ -90,6 +91,8 @@ export function RoomTimeline({
 	// Draw "New since …" before the first message from someone else after this.
 	newSince: string | null
 	runs: RunParts
+	// Drawn at the foot of each message, such as a thread's link.
+	messageExtra?: (message: CrewMessageType) => ReactNode
 }) {
 	useReadOnArrival(
 		messages.flatMap((message) => {
@@ -134,6 +137,7 @@ export function RoomTimeline({
 									cardsByNote={cardsByNote}
 									answers={answers}
 									runs={runs}
+									messageExtra={messageExtra}
 								/>
 								{newSinceMarker}
 								<AuthorGroup
@@ -143,6 +147,7 @@ export function RoomTimeline({
 									cardsByNote={cardsByNote}
 									answers={answers}
 									runs={runs}
+									messageExtra={messageExtra}
 								/>
 							</>
 						) : (
@@ -155,6 +160,7 @@ export function RoomTimeline({
 									cardsByNote={cardsByNote}
 									answers={answers}
 									runs={runs}
+									messageExtra={messageExtra}
 								/>
 							</>
 						)}
@@ -172,6 +178,7 @@ function AuthorGroup({
 	cardsByNote,
 	answers,
 	runs,
+	messageExtra,
 }: {
 	messages: Array<CrewMessageType>
 	myAuthor: string
@@ -182,6 +189,7 @@ function AuthorGroup({
 	// The answers agents posted side by side, by each answer's id.
 	answers: Map<string, SideBySideType>
 	runs: RunParts
+	messageExtra?: (message: CrewMessageType) => ReactNode
 }) {
 	const first = messages[0]
 	const mine = first.author === myAuthor
@@ -211,7 +219,7 @@ function AuthorGroup({
 						data-testid="crew-message"
 						data-key={message.id}
 						data-pending={isPendingMessage(message) || undefined}
-						className="data-pending:opacity-60"
+						className="group/message data-pending:opacity-60"
 					>
 						{!mine && (
 							<MessageAvatar className={cn(!last && 'invisible')}>
@@ -299,6 +307,7 @@ function AuthorGroup({
 									replies={threads.get(message.id) ?? []}
 								/>
 							)}
+							{!isPendingMessage(message) && messageExtra?.(message)}
 							{noteOn && (
 								<MessageFooter data-testid="crew-message-note-on">
 									Note on “{noteOn.card?.title ?? noteOn.body}”

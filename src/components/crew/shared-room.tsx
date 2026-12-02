@@ -19,6 +19,7 @@ import { SidePanelSlot } from './side-panel'
 import { DetailsPanel, useDetailsPanel } from './details-panel'
 import { RoomCompose } from './room-compose'
 import { RoomTimeline } from './room-timeline'
+import { TakeToThreadMenu } from './dm-thread'
 
 // A room the whole crew reads: the Ready Room, or one project's room.
 export function SharedRoom({
@@ -77,6 +78,9 @@ export function SharedRoom({
 							myAuthor={myAuthor}
 							newSince={newSince}
 							runs={runs}
+							messageExtra={(message) =>
+								message.receipt ? null : <TakeToThreadMenu message={message} />
+							}
 						/>
 					) : (
 						<div

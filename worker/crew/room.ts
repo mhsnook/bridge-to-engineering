@@ -2088,7 +2088,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		})
 	}
 
-	private toDmThread(row: DmThreadRow, uid: string | null): DmThreadType | null {
+	private toDmThread(
+		row: DmThreadRow,
+		uid: string | null
+	): DmThreadType | null {
 		const root = this.messageById(row.root)
 		if (!root) return null
 		const source = row.source ? this.messageById(row.source) : null
@@ -2329,7 +2332,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const source = this.messageById(input.messageId)
 		const from = sharedSource(source?.place)
 		if (!source || !from) {
-			return { ok: false, error: 'There is no message with that id in a shared room.' }
+			return {
+				ok: false,
+				error: 'There is no message with that id in a shared room.',
+			}
 		}
 		const taken = dmThreadFrom(sql, agent, source.id)
 		if (taken) {
@@ -2341,7 +2347,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		if (!this.takeAgentWake()) {
 			return {
 				ok: false,
-				error: 'The crew has woken too often this hour. Answer here instead, or try later.',
+				error:
+					'The crew has woken too often this hour. Answer here instead, or try later.',
 			}
 		}
 		const room = roomOf(agent)
@@ -2400,7 +2407,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}): { ok: true; message: CrewMessageType } | { ok: false; error: string } {
 		const row = dmThreadRow(this.sql.bind(this), input.root)
 		if (!row || row.agent !== input.agent) {
-			return { ok: false, error: 'There is no thread with that id in your room.' }
+			return {
+				ok: false,
+				error: 'There is no thread with that id in your room.',
+			}
 		}
 		if (row.closed_at) {
 			return { ok: false, error: 'The admin closed this thread.' }
@@ -2473,13 +2483,20 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		if (!row || !rootMessage) return '## This thread\n\n(This thread is gone.)'
 		const source = row.source ? this.messageById(row.source) : null
 		const sourcePlace = sharedSource(source?.place)
-		const seed = takeSeed(sql, root) ? this.seedOf(row, rootMessage, source) : null
+		const seed = takeSeed(sql, root)
+			? this.seedOf(row, rootMessage, source)
+			: null
 		return dmThreadText({
 			thread: row,
 			root: rootMessage,
-			sourceRoom: sourcePlace ? this.sharedRoomName(sourcePlace) : null,
+			sourceRoom: sourcePlace
+				? this.sharedRoomName(sourcePlace).replace(/^The /, 'the ')
+				: null,
 			seed,
-			unread: withoutMessage(this.unread(agent, threadPlace(root)), turnMessage),
+			unread: withoutMessage(
+				this.unread(agent, threadPlace(root)),
+				turnMessage
+			),
 		})
 	}
 
@@ -2490,7 +2507,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		root: CrewMessageType,
 		source: CrewMessageType | null
 	) {
-		const from = row.kind === 'project' ? source : row.kind === 'message' ? root : null
+		const from =
+			row.kind === 'project' ? source : row.kind === 'message' ? root : null
 		if (!from) return null
 		const including = row.kind === 'project' ? 1 : 0
 		return this.sql<MessageRow>`
@@ -2498,6 +2516,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				select * from message
 				where place = ${from.place} and receipt = 0
 					and (at < ${from.at} or (${including} = 1 and id = ${from.id}))
+					and id not in (select root from dm_thread where kind != 'message')
 				order by at desc, id desc limit ${SEED_MESSAGES}
 			) order by at, id`.map(toMessage)
 	}
@@ -2754,8 +2773,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					? null
 					: {
 							waiting: this.openCards(place),
-						answered: this.answeredCards(place),
-					},
+							answered: this.answeredCards(place),
+						},
 			command:
 				agent === 'command-1' || agent === 'command-2'
 					? {
@@ -2828,6 +2847,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					select at, body from message
 					where author = ${agent} and place = ${one.place}
 						and receipt = 0 and at >= ${since}
+						and id not in (select root from dm_thread where kind != 'message')
 					order by at desc limit 2`,
 			}))
 		)
@@ -5631,11 +5651,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// A timeline's latest messages. `speakers` keeps only the admin's and the
 	// crew's, leaving out lines such as GitHub's.
-	private latestRows(
-		place: MessagePlaceType,
-		limit: number,
-		speakers = false
-	) {
+	private latestRows(place: MessagePlaceType, limit: number, speakers = false) {
 		return speakers
 			? this.sql<MessageRow>`select * from (
 					select * from message

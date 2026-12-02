@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { MessageSquarePlus } from 'lucide-react'
+import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { ComposeBar } from '@/components/ui/compose-bar'
 import { toastError } from '@/components/ui/sonner'
@@ -9,7 +11,13 @@ import {
 	type RoomKey,
 	type WeeklyType,
 } from '../../../shared/crew'
-import { commandQuery, usePostToThread, useStartMeeting } from '@/lib/crew'
+import {
+	commandQuery,
+	usePostToThread,
+	useStartMeeting,
+	useStartThread,
+} from '@/lib/crew'
+import { useOpenThread } from './dm-thread'
 import { VoiceControls } from './voice-controls'
 import { AttachImageButton, DraftImageStrip, useDraftImages } from './images'
 
@@ -26,23 +34,36 @@ export function RoomThreadCompose({
 	myAuthor: string
 }) {
 	const [draft, setDraft] = useState('')
+	// The next message starts a thread instead of going in the room.
+	const [threadMode, setThreadMode] = useState(false)
 	const post = usePostToThread(room, myAuthor)
+	const startThread = useStartThread()
+	const openThread = useOpenThread()
 	const draftImages = useDraftImages()
 	// The box clears at once; a refused message comes back into it, unless
 	// the admin has started the next one.
 	const send = (body: string) => {
 		const images = draftImages.take()
 		setDraft('')
-		post.mutate(
-			{ body, images },
-			{
-				onError: (error) => {
-					toastError(error.message)
-					setDraft((current) => current || body)
-					draftImages.restore(images)
-				},
-			}
-		)
+		const onError = (error: Error) => {
+			toastError(error.message)
+			setDraft((current) => current || body)
+			draftImages.restore(images)
+		}
+		if (threadMode) {
+			startThread.mutate(
+				{ room, start: { from: 'compose' }, body, images },
+				{
+					onSuccess: (thread) => {
+						setThreadMode(false)
+						openThread(room, thread.root.id)
+					},
+					onError,
+				}
+			)
+			return
+		}
+		post.mutate({ body, images }, { onError })
 	}
 	return (
 		<div className="mx-auto w-full max-w-3xl space-y-2 px-4 pt-2 pb-3">
@@ -64,9 +85,26 @@ export function RoomThreadCompose({
 					<>
 						<AttachImageButton onFiles={draftImages.add} />
 						<VoiceControls setDraft={setDraft} />
+						<Button
+							type="button"
+							variant="ghost"
+							size="icon"
+							aria-label="Start a thread"
+							aria-pressed={threadMode}
+							title="Start a thread"
+							data-testid="room-compose-thread"
+							className={cn(threadMode && 'bg-primary-100 text-primary-700')}
+							onClick={() => setThreadMode((on) => !on)}
+						>
+							<MessageSquarePlus />
+						</Button>
 					</>
 				}
-				placeholder={`Message ${displayName(room)}`}
+				placeholder={
+					threadMode
+						? `Start a thread with ${displayName(room)}`
+						: `Message ${displayName(room)}`
+				}
 				inputTestId="room-compose-input"
 				sendTestId="room-compose-send"
 			/>

@@ -33,7 +33,8 @@ import {
 	type SharedPlaceType,
 } from '../../../shared/crew'
 import {
-	conversationShownIn,
+	inOwnRoom,
+	threadUnread,
 	isNewFor,
 	isWorkingIn,
 	roomQuery,
@@ -235,7 +236,7 @@ function AgentRoomItem({
 			avatar={<AgentAvatar agent={agent} />}
 			name={roomNames[agent]}
 			preview={
-				isWorkingIn(crewRoom?.statuses[agent], conversationShownIn(null))
+				isWorkingIn(crewRoom?.statuses[agent], inOwnRoom)
 					? 'Working…'
 					: last
 						? previewOf(last, myAuthor)
@@ -247,7 +248,13 @@ function AgentRoomItem({
 			unread={
 				here || !thread
 					? 0
-					: unreadCount(thread.messages, thread.seenAt, myAuthor)
+					: unreadCount(thread.messages, thread.seenAt, myAuthor) +
+						thread.threads.reduce(
+							(sum, one) =>
+								sum +
+								threadUnread(one, thread.replies[one.root.id] ?? [], myAuthor),
+							0
+						)
 			}
 			cards={crewRoom?.openCards?.[agent] ?? 0}
 			dim={!active}

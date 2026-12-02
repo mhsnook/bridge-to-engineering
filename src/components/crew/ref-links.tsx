@@ -27,6 +27,19 @@ export function RefLink({
 			return <DocumentLink id={target.id}>{children}</DocumentLink>
 		case 'github':
 			return <GithubLink target={target}>{children}</GithubLink>
+		case 'thread':
+			return (
+				<Link
+					to="/room/$room"
+					params={{ room: target.room }}
+					search={{ thread: target.root }}
+					className={refLinkClass}
+					data-testid="crew-thread-link"
+					data-key={target.root}
+				>
+					{Children.count(children) ? children : 'a thread'}
+				</Link>
+			)
 		default:
 			return target satisfies never
 	}

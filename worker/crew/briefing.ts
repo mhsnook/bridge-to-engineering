@@ -183,7 +183,9 @@ export function briefingText(input: BriefingInput) {
 		workspaceText(input.workspace),
 		...(input.elsewhere ? [input.elsewhere] : []),
 		...input.unread.shared.map((room) => unreadText(room.name, room.timeline)),
-		...(input.unread.own ? [unreadText('Your own room', input.unread.own)] : []),
+		...(input.unread.own
+			? [unreadText('Your own room', input.unread.own)]
+			: []),
 		...(input.threads ? [input.threads] : [])
 	)
 	return sections.join('\n\n')

@@ -26,6 +26,11 @@ import {
 	CommandSchema,
 	CommonKnowledgeSchema,
 	CrewMessageSchema,
+	DmThreadSchema,
+	threadPlace,
+	type DmThreadStartType,
+	type DmThreadType,
+	type MessagePlaceType,
 	DocumentSchema,
 	DocumentSummarySchema,
 	GithubLogSchema,
@@ -119,12 +124,15 @@ export function useSetStreaming(room: RoomKey) {
 	})
 }
 
-// The agent's streamed reply in progress, which only the live socket fills.
+// The agent's streamed reply in progress, in its room's timeline or in one
+// of its threads (`thread`, the thread's first message), which only the
+// live socket fills.
 type DmLive = { messageId: string; text: string } | null
-const dmLiveKey = (agent: CrewKey) => ['crew', 'dm-live', agent] as const
-export const useDmLive = (agent: CrewKey) =>
+const dmLiveKey = (agent: CrewKey, thread: string | null) =>
+	['crew', 'dm-live', agent, thread ?? ''] as const
+export const useDmLive = (agent: CrewKey, thread: string | null = null) =>
 	useQuery<DmLive>({
-		queryKey: dmLiveKey(agent),
+		queryKey: dmLiveKey(agent, thread),
 		queryFn: () => null,
 		staleTime: Infinity,
 	}).data ?? null
@@ -884,7 +892,7 @@ export function useAnswerCard() {
 // "New since" line.
 export async function markSeen(
 	queryClient: QueryClient,
-	place: PlaceType,
+	place: MessagePlaceType,
 	leaving: boolean
 ) {
 	try {
@@ -895,8 +903,123 @@ export async function markSeen(
 	}
 	if (!leaving) return
 	const seenAt = new Date().toISOString()
+	if (isThreadPlace(place)) return
 	updateTimeline(queryClient, place, () => ({ seenAt }))
 }
+
+// ---- Threads in an agent's room ---------------------------------------
+
+function changeThreads(
+	queryClient: QueryClient,
+	room: RoomKey,
+	change: (threads: Array<DmThreadType>) => Array<DmThreadType>
+) {
+	queryClient.setQueryData(threadQuery(room).queryKey, (thread) =>
+		thread ? { ...thread, threads: change(thread.threads) } : thread
+	)
+}
+
+// A thread that started or closed. Its seenAt is the reader's own, which a
+// pushed thread does not carry.
+function upsertThread(queryClient: QueryClient, thread: DmThreadType) {
+	changeThreads(queryClient, thread.agent, (threads) => {
+		const index = threads.findIndex((t) => t.root.id === thread.root.id)
+		if (index === -1) return [thread, ...threads]
+		return threads.with(index, {
+			...thread,
+			seenAt: threads[index].seenAt ?? thread.seenAt,
+		})
+	})
+}
+
+// As markSeen, for a thread in an agent's room.
+export async function markThreadSeen(
+	queryClient: QueryClient,
+	room: RoomKey,
+	root: string,
+	leaving: boolean
+) {
+	await markSeen(queryClient, threadPlace(root), leaving)
+	if (!leaving) return
+	const seenAt = new Date().toISOString()
+	changeThreads(queryClient, room, (threads) =>
+		threads.map((t) =>
+			t.root.id === root ? Object.assign({}, t, { seenAt }) : t
+		)
+	)
+}
+
+// The admin starts a thread in an agent's room. The new thread comes back,
+// for the app to open it.
+export function useStartThread() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: (input: {
+			room: RoomKey
+			start: DmThreadStartType
+			body: string
+			images: Array<DraftImage>
+		}) =>
+			sendWithImages(queryClient, input.images, async (images) =>
+				DmThreadSchema.parse(
+					await adminFetch(`crew/rooms/${input.room}/threads`, {
+						method: 'POST',
+						json: { start: input.start, body: input.body, images },
+					})
+				)
+			),
+		onSuccess: (thread) => {
+			upsertThread(queryClient, thread)
+			queryClient.setQueryData(threadQuery(thread.agent).queryKey, (cached) =>
+				cached && !cached.replies[thread.root.id]
+					? { ...cached, replies: { ...cached.replies, [thread.root.id]: [] } }
+					: cached
+			)
+		},
+	})
+}
+
+// The admin writes in a thread. The socket brings the message back as a
+// reply; the answer adds it at once.
+export function usePostInThread(room: RoomKey, root: string) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: (input: { body: string; images: Array<DraftImage> }) =>
+			sendWithImages(queryClient, input.images, async (images) =>
+				CrewMessageSchema.parse(
+					await adminFetch(`crew/threads/${root}/messages`, {
+						method: 'POST',
+						json: { body: input.body, images },
+					})
+				)
+			),
+		onSuccess: (message) => upsertReply(queryClient, placeOf(room), message),
+	})
+}
+
+export function useCloseThread() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (root: string) =>
+			DmThreadSchema.parse(
+				await adminFetch(`crew/threads/${root}/close`, { method: 'POST' })
+			),
+		onSuccess: (thread) => upsertThread(queryClient, thread),
+	})
+}
+
+// Replies in a thread someone else wrote since the admin last read it.
+export const threadUnread = (
+	thread: DmThreadType,
+	replies: Array<CrewMessageType>,
+	myAuthor: string
+) =>
+	replies.filter(
+		(reply) =>
+			!reply.receipt &&
+			reply.author !== myAuthor &&
+			(!thread.seenAt || reply.at > thread.seenAt)
+	).length
 
 // Follows the crew room for as long as the admin layout is mounted.
 // useAgent owns the socket and reconnects it; the room's synced state
@@ -952,6 +1075,7 @@ export function useCrewLive() {
 			if (event.type === 'reply') {
 				upsertReply(queryClient, event.place, event.message)
 			}
+			if (event.type === 'dm-thread') upsertThread(queryClient, event.thread)
 			if (event.type === 'common-knowledge') {
 				void queryClient.invalidateQueries({
 					queryKey: commonKnowledgeQuery().queryKey,
@@ -1027,7 +1151,7 @@ export function useCrewLive() {
 			if (event.type === 'dm-delta') {
 				const { messageId, text } = event
 				queryClient.setQueryData(
-					dmLiveKey(event.agent),
+					dmLiveKey(event.agent, event.thread ?? null),
 					(live: DmLive | undefined): DmLive =>
 						text !== null
 							? { messageId, text }
@@ -1061,12 +1185,21 @@ export const isWorking = (status: { state: string } | undefined) =>
 	status?.state === 'working'
 
 // Which of an agent's Flue conversations a room's timeline shows: a shared
-// room its own, and an agent's own room every other one.
+// room its own, and an agent's own room every other one except its
+// threads', which each thread shows.
 export const conversationShownIn =
 	(place: SharedPlaceType | null) => (conversation: string) =>
 		place
 			? conversation === `shared:${place}`
-			: !conversation.startsWith('shared:')
+			: !conversation.startsWith('shared:') && !conversation.startsWith('dm:')
+
+export const threadConversation = (root: string) => (conversation: string) =>
+	conversation === `dm:${root}`
+
+// The agent's own room with its threads, for its entry under Direct
+// messages and its profile.
+export const inOwnRoom = (conversation: string) =>
+	!conversation.startsWith('shared:')
 
 // Working in the conversation a room shows. A status saved before rooms had
 // conversations of their own does not say where.

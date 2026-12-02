@@ -13,8 +13,15 @@ import { AgentAvatar, CrewText } from './crew-parts'
 
 // The agent's reply as it streams, under the timeline. The saved message
 // takes its place when the reply ends.
-export function StreamingReply({ agent }: { agent: CrewKey }) {
-	const live = useDmLive(agent)
+export function StreamingReply({
+	agent,
+	thread = null,
+}: {
+	agent: CrewKey
+	// A thread in the agent's room, by its first message.
+	thread?: string | null
+}) {
+	const live = useDmLive(agent, thread)
 	if (!live) return null
 	return (
 		<div className="mx-auto max-w-3xl px-4 pb-4">
@@ -42,8 +49,10 @@ export function StreamingReply({ agent }: { agent: CrewKey }) {
 }
 
 // A live reply's length, for the scroller to follow it.
-export const useStreamingLength = (agent: CrewKey) =>
-	useDmLive(agent)?.text.length ?? 0
+export const useStreamingLength = (
+	agent: CrewKey,
+	thread: string | null = null
+) => useDmLive(agent, thread)?.text.length ?? 0
 
 // The switch for streamed replies in an agent's own room. Off, a message
 // reaches the agent as before and the reply arrives whole.
