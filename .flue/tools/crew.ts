@@ -351,7 +351,7 @@ Their answer comes back to you.`,
 	const addTodo = defineTool({
 		name: 'add_todo',
 		description:
-			'Add a to-do to your own list, for work you will do. `note` is a short status line, such as "About half written" or "Waiting on Library".',
+			'Add a to-do to your own list, for work you will do. `note` is a short status line, such as "About half written" or "Waiting on Data".',
 		input: v.object({
 			text: v.pipe(Text, v.maxLength(200)),
 			note: v.optional(v.pipe(Text, v.maxLength(80))),

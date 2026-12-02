@@ -8,8 +8,8 @@ import {
 	type QueryClient,
 } from '@tanstack/react-query'
 import {
+	BookOpen,
 	Cpu,
-	Languages,
 	Martini,
 	Palette,
 	Star,
@@ -62,7 +62,7 @@ export const crewIcons: Record<CrewKey, LucideIcon> = {
 	'command-2': Cpu,
 	'product-1': Wrench,
 	'product-2': Palette,
-	'library-1': Languages,
+	'library-1': BookOpen,
 	'learnership-1': Martini,
 }
 
