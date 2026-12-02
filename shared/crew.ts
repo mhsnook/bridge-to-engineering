@@ -1086,6 +1086,8 @@ export type RoomEvent =
 	// The weekly meeting changed.
 	| { type: 'command' }
 	| { type: 'charter'; room: CharterKeyType }
+	// A project's focus changed.
+	| { type: 'focus' }
 	| { type: 'common-knowledge' }
 	| { type: 'document'; id: number }
 	| { type: 'painter-styles' }

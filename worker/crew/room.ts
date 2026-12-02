@@ -4,6 +4,7 @@ import {
 	AnswerPickSchema,
 	isRoomKey,
 	isSharedPlace,
+	projectOfPlace,
 	projectPlace,
 	READY_ROOM,
 	type SharedPlaceType,
@@ -88,6 +89,13 @@ import {
 	type UnreadTimeline,
 	triageBriefingText,
 } from './briefing'
+import { type BriefedFocusType, type FocusRow, toFocus } from './focus'
+import {
+	FocusInputSchema,
+	focusOf,
+	type FocusInputType,
+	type FocusType,
+} from '../../shared/focus'
 import { clefRequest, readClefReply, type ClefExample } from './clef'
 import { answeredEntry, CHARTER_ACTIONS, editedEntry } from './charter'
 import { checkSave, startingDocuments, type SavedDocument } from './documents'
@@ -664,6 +672,15 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				url text,
 				description text not null default '',
 				created_at text not null
+			);
+			-- The admin's focus for each project, keyed by the project's key.
+			-- A project with no row is active with no stance.
+			create table if not exists focus (
+				project text primary key,
+				state text not null,
+				stance text not null default '',
+				milestone text,
+				updated_at text not null
 			);
 			-- Each webhook delivery's X-GitHub-Delivery, so a redelivery posts
 			-- nothing twice.
@@ -1542,6 +1559,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			adminChanges: this.takeAdminChanges(agent),
 			commonKnowledge: this.commonKnowledge(),
 			projects: this.briefedProjects(),
+			focus: this.briefedFocus(),
 			sitrep: this.sitrep(),
 			charter: this.charter(roomOf(agent)),
 			workspace: this.workspace(agent),
@@ -1763,6 +1781,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			adminChanges: this.takeAdminChanges(agent),
 			commonKnowledge: this.commonKnowledge(),
 			projects: this.briefedProjects(),
+			focus: this.briefedFocus(),
+			wokenIn: projectOfPlace(
+				(messageId && this.messageById(messageId)?.place) || ''
+			),
 			sitrep: this.sitrep(),
 			documents: this.documents(room),
 			github: githubAccess[agent]
@@ -3050,6 +3072,43 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return true
 	}
 
+	// Every project's focus, in the projects' order.
+	focus(): Array<FocusType> {
+		return focusOf(
+			this.projects(),
+			this.sql<FocusRow>`select * from focus`.map(toFocus)
+		)
+	}
+
+	// Only the admin writes a project's focus. False for a project the room
+	// does not have.
+	setFocus(project: string, input: FocusInputType) {
+		if (!this.sql`select 1 from project where key = ${project}`.length) {
+			return false
+		}
+		const { state, stance, milestone } = FocusInputSchema.parse(input)
+		this.sql`
+			insert into focus (project, state, stance, milestone, updated_at)
+			values (${project}, ${state}, ${stance}, ${milestone}, ${now()})
+			on conflict (project) do update set
+				state = excluded.state,
+				stance = excluded.stance,
+				milestone = excluded.milestone,
+				updated_at = excluded.updated_at`
+		this.push({ type: 'focus' })
+		return true
+	}
+
+	private briefedFocus(): Array<BriefedFocusType> {
+		const projects = this.projects()
+		const names = new Map(projects.map((p) => [p.key, p.name]))
+		const rows = this.sql<FocusRow>`select * from focus`.map(toFocus)
+		return focusOf(projects, rows).map((focus) => ({
+			...focus,
+			name: names.get(focus.project) ?? focus.project,
+		}))
+	}
+
 	// Each project with the rules the admin keeps for it, for a briefing.
 	private briefedProjects(): Array<BriefedProjectType> {
 		const rules = this.sql<Pick<CharterRow, 'room' | 'text'>>`
@@ -3072,6 +3131,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		if (removed) {
 			this.sql`delete from charter where room = ${projectPlace(key)}`
 			this.push({ type: 'charter', room: projectPlace(key) })
+			this.sql`delete from focus where project = ${key}`
+			this.push({ type: 'focus' })
 		}
 		this.forgetGithubLogUnless(followed)
 		return removed
