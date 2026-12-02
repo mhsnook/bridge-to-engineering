@@ -21,7 +21,7 @@ export function checkinTools(run: RunKey) {
 
 	const endCheckIn = defineTool({
 		name: 'end_checkin',
-		description: `End the check-in once the admin agrees the plan. \`plan\` replaces the weekly plan, which every crew member reads at the top of every run: a line for each day or pair of days, naming the project and the two or three items that matter (issues and pull requests as sunlo#12), a line for any break, then the advice, at most ${WEEKLY_PLAN_MAX} characters in all. \`log\` is this check-in's entry in the attention log: what shipped, what stayed open, signs of order or of thrash, and anything that fizzled; leave it out on a check-in with nothing to add. \`summary\` is one line for the Ready Room, which links the plan and this check-in.`,
+		description: `End the check-in once the admin agrees the plan. \`plan\` replaces the weekly plan, which every crew member reads at the top of every run: a Markdown list with an item for each day or pair of days, naming the project and the two or three items that matter (issues and pull requests as sunlo#12), an item for any break, then the advice, at most ${WEEKLY_PLAN_MAX} characters in all. \`log\` is this check-in's entry in the attention log: what shipped, what stayed open, signs of order or of thrash, and anything that fizzled; leave it out on a check-in with nothing to add. \`summary\` is one line for the Ready Room, which links the plan and this check-in.`,
 		input: v.object({
 			plan: v.pipe(Text, v.maxLength(WEEKLY_PLAN_MAX)),
 			log: v.optional(v.pipe(Text, v.maxLength(LOG_ENTRY_MAX))),
