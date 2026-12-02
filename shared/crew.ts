@@ -756,6 +756,9 @@ export const withImageLines = (
 	images: ReadonlyArray<MessageImageType>
 ) => [body, ...images.map(imageLine)].filter(Boolean).join('\n')
 
+// The admin's pick among answers agents gave side by side, kept on the
+// admin's message (`CrewMessageType.pick`, the message table's pick column).
+// Set and cleared with PUT and DELETE /api/crew/messages/:id/pick.
 export const AnswerPickSchema = z.object({
 	// The id of the agent's message the admin liked.
 	answer: z.string(),
