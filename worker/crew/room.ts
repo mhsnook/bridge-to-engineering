@@ -48,6 +48,7 @@ import {
 	type ActionType,
 	type AgentStatusType,
 	type CardType,
+	type UsernameWordType,
 	type AdminChangeType,
 	type CharacterType,
 	type CharterEntryType,
@@ -156,6 +157,7 @@ import {
 	findPersonalData,
 	githubConfigured,
 	githubFor,
+	namedWords,
 	personalDataRefusal,
 } from './github'
 import { optionLabel, paintingPickReports, sketchPickReports } from './picks'
@@ -3562,6 +3564,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		ref?: number
 		draft?: GithubDraftType
 		repo?: GithubRepoType
+		usernameWords?: Array<UsernameWordType>
 		sketches?: Array<SketchType>
 		layout?: CardType['layout']
 		from?: SketchOriginType
@@ -3582,6 +3585,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				ref: input.ref ?? null,
 				...(input.draft ? { draft: input.draft } : {}),
 				...(input.repo ? { repo: input.repo } : {}),
+				...(input.usernameWords?.length
+					? { usernameWords: input.usernameWords }
+					: {}),
 				...(input.sketches ? { sketches: input.sketches } : {}),
 				...(input.layout ? { layout: input.layout } : {}),
 				...(input.from ? { from: input.from } : {}),
@@ -4179,6 +4185,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		draft: GithubDraftType
 		repo: GithubRepoType
 		why: string
+		usernameWords: Array<UsernameWordType>
 	}) {
 		const { draft } = input
 		return this.bringToAdmin({
@@ -4190,6 +4197,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			actions: [FILE],
 			draft,
 			repo: input.repo,
+			usernameWords: input.usernameWords,
 		})
 	}
 
@@ -4227,13 +4235,17 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				error: `This card files a ${drafted.type}`,
 			}
 		}
-		const people = await peopleOf(this.env, this.peopleBindings())
-		const found = findPersonalData(draftText(input.draft), people)
-		if (found) {
+		const { readers, names } = this.peopleCheck()
+		const { refused } = await findPersonalData(
+			draftText(input.draft),
+			await peopleOf(this.env, readers),
+			namedWords([...names, input.name])
+		)
+		if (refused) {
 			return {
 				ok: false,
 				status: 400,
-				error: personalDataRefusal('Not filed', found),
+				error: personalDataRefusal('Not filed', refused),
 			}
 		}
 		const at = message.card?.repo ?? this.githubRepos()[0] ?? null
@@ -4930,12 +4942,27 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		)
 	}
 
-	// Every connected reader's binding, for the check that keeps the apps'
-	// usernames and user ids off GitHub (peopleOf in worker/data.ts).
-	peopleBindings() {
-		return this.projectData()
-			.filter((reader) => reader.connected)
-			.map((reader) => reader.connection.binding)
+	// What the check that keeps the apps' usernames and user ids off GitHub
+	// reads: every connected reader (peopleOf in worker/data.ts), and the
+	// names the admin's own text uses (namedWords in ./github.ts), the
+	// admin's as their last message in the room gave it.
+	peopleCheck() {
+		const admin = this.sql<{ author_name: string }>`
+			select author_name from message
+			where author like 'admin:%' order by at desc limit 1`[0]
+		return {
+			readers: this.projectData()
+				.filter((reader) => reader.connected)
+				.map((reader) => ({
+					binding: reader.connection.binding,
+					project: reader.project,
+				})),
+			names: [
+				...crewKeys.flatMap((key) => [displayName(key), handleOf(key)]),
+				...this.projects().flatMap((project) => [project.key, project.name]),
+				...(admin ? [admin.author_name] : []),
+			],
+		}
 	}
 
 	// The key of the project whose room the run is in, or whose room the

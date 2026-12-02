@@ -1,6 +1,5 @@
 import type { Sql } from 'postgres'
 import { activityEvents } from '../stats'
-import type { PeopleIndex } from './github'
 
 export const MAX_ROWS = 200
 const MAX_RESULT_CHARS = 30_000
@@ -107,11 +106,17 @@ export async function runReadOnlyQuery(sql: Sql, query: string) {
 }
 
 // Every username and user id, for keeping them out of public GitHub text.
-export async function peopleIndex(sql: Sql): Promise<PeopleIndex> {
+// Lower-cased here: Postgres's lower() leaves non-ASCII letters alone under
+// the C collation.
+export async function peopleIndex(sql: Sql): Promise<People> {
 	const rows = await sql<Array<{ uid: string; username: string | null }>>`
-		select uid::text, lower(username) as username from public.user_profile`
+		select uid::text, username from public.user_profile`
 	return {
-		usernames: new Set(rows.flatMap((row) => row.username ?? [])),
-		uids: new Set(rows.map((row) => row.uid.toLowerCase())),
+		usernames: rows.flatMap((row) =>
+			row.username ? row.username.normalize('NFC').toLowerCase() : []
+		),
+		uids: rows.map((row) => row.uid.toLowerCase()),
 	}
 }
+
+export type People = { usernames: Array<string>; uids: Array<string> }

@@ -54,24 +54,30 @@ describe('hyperdriveOf', () => {
 })
 
 describe('peopleOf', () => {
+	const readers = [
+		{ binding: 'HYPERDRIVE', project: 'sunlo' },
+		{ binding: 'HYPERDRIVE_SCENETEST', project: 'scenetest' },
+	]
+
 	it("joins every database's people", async () => {
 		peopleIndex.mockImplementation((sql: string) =>
 			Promise.resolve({
-				usernames: new Set([`${sql}-user`]),
-				uids: new Set([`${sql}-uid`]),
+				usernames: [`${sql}-user`, 'month'],
+				uids: [`${sql}-uid`],
 			})
 		)
-		const people = await peopleOf(env, ['HYPERDRIVE', 'HYPERDRIVE_SCENETEST'])
+		const people = await peopleOf(env, readers)
 		expect([...people.usernames]).toEqual([
-			'postgresql://main-user',
-			'postgresql://scenetest-user',
+			['postgresql://main-user', ['sunlo']],
+			['month', ['sunlo', 'scenetest']],
+			['postgresql://scenetest-user', ['scenetest']],
 		])
 		expect(people.uids.size).toBe(2)
 	})
 
 	it('fails when a database does not answer, so nothing reaches GitHub unchecked', async () => {
 		peopleIndex.mockRejectedValueOnce(new Error('down'))
-		await expect(peopleOf(env, ['HYPERDRIVE'])).rejects.toThrow('down')
+		await expect(peopleOf(env, readers.slice(0, 1))).rejects.toThrow('down')
 	})
 
 	it('takes a database without a readable user_profile as holding no people', async () => {
@@ -81,7 +87,7 @@ describe('peopleOf', () => {
 		peopleIndex.mockRejectedValueOnce(
 			Object.assign(new Error('permission denied'), { code: '42501' })
 		)
-		const people = await peopleOf(env, ['HYPERDRIVE', 'HYPERDRIVE_SCENETEST'])
+		const people = await peopleOf(env, readers)
 		expect(people.usernames.size + people.uids.size).toBe(0)
 	})
 
