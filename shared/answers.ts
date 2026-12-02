@@ -17,12 +17,14 @@ export function sideBySideAnswers(
 	return answerers(answers).length >= 2 ? answers : null
 }
 
+// The agents that wrote `answers`, each once, in order.
 export const answerers = (
 	answers: ReadonlyArray<CrewMessageType>
 ): Array<CrewKey> => [
 	...new Set(answers.flatMap((a) => (isCrewKey(a.author) ? [a.author] : []))),
 ]
 
+// One admin message and the answers two or more agents gave to it.
 export type SideBySideType = {
 	question: CrewMessageType
 	answers: Array<CrewMessageType>
