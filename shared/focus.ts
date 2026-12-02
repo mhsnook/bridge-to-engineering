@@ -1,15 +1,14 @@
 import { z } from 'zod'
 
-// The admin's focus for one project: whether it is active this sprint or
-// parked, a stance in the admin's own words, and the milestone being worked
-// toward. Every run reads every project's, so each field is short.
+// Every run reads every project's focus, so each field is short.
 export const FOCUS_STANCE_MAX = 500
 export const FOCUS_MILESTONE_MAX = 120
 
 export const FocusStateSchema = z.enum(['active', 'parked'])
 export type FocusStateType = z.infer<typeof FocusStateSchema>
 
-// What the admin sends. An empty milestone means none.
+// What the admin sends to `PUT /api/projects/:key/focus`. An empty
+// milestone means none.
 export const FocusInputSchema = z.object({
 	state: FocusStateSchema,
 	stance: z.string().trim().max(FOCUS_STANCE_MAX),
@@ -22,6 +21,10 @@ export const FocusInputSchema = z.object({
 })
 export type FocusInputType = z.input<typeof FocusInputSchema>
 
+// The admin's focus for one project: whether it is active this sprint or
+// parked, a stance in the admin's own words, and the milestone being worked
+// toward, as text. `GET /api/focus` and `CrewRoom.focus()` return one for
+// every project, in the projects' order.
 export const FocusSchema = z.object({
 	project: z.string(),
 	state: FocusStateSchema,
