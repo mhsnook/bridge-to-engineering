@@ -80,14 +80,23 @@ In an agent's room's details (Rituals), a project's room's details (Parked), and
 
 ## The Feedback page at `/feedback`
 
-| Selector                                | Purpose                                                         |
-| --------------------------------------- | --------------------------------------------------------------- |
-| `admin-feedback-link`                   | Sidebar footer link to the Feedback page                        |
-| `admin-feedback-filter` + `data-key`    | Filter link: `waiting` (not triaged yet) or `all`               |
-| `admin-feedback-item` + `data-key=<id>` | One feedback item                                               |
-| `admin-feedback-triage`                 | The crew's triage of an item: outcome, issue, room, agent, note |
-| `admin-feedback-triage-button`          | "Triage now": starts a triage run                               |
-| `admin-feedback-empty`                  | Shown when the list is empty                                    |
+| Selector                                                                                  | Purpose                                                          |
+| ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `admin-feedback-link`                                                                     | Sidebar footer link to the Feedback page                         |
+| `admin-feedback-filter` + `data-key`                                                      | Filter link: `waiting` (not triaged yet) or `all`                |
+| `admin-feedback-item` + `data-key=<id>`                                                   | One feedback item                                                |
+| `admin-feedback-triage`                                                                   | The crew's triage of an item: outcome, issue, room, agent, note  |
+| `admin-feedback-triage-button`                                                            | "Triage now": starts a triage run on the project's items         |
+| `admin-feedback-empty`                                                                    | Shown when a project with a source has nothing to list           |
+| `admin-feedback-project` + `data-key=<project key>`                                       | One project's section                                            |
+| `admin-feedback-no-source`                                                                | Shown when a project has no feedback source                      |
+| `admin-feedback-error`                                                                    | Why a project's endpoint could not be read                       |
+| `admin-feedback-item-link`                                                                | The project's link to an item, for replying                      |
+| `admin-feedback-source-toggle`                                                            | Opens a project's "Feedback source" form                         |
+| `admin-feedback-source`                                                                   | The form: the endpoint's URL and the secret that holds its token |
+| `admin-feedback-source-url`, `admin-feedback-source-save`, `admin-feedback-source-remove` | The URL field, Save and Remove                                   |
+| `admin-feedback-source-token`                                                             | Whether the token's Worker secret is set ("set" or "not set")    |
+| `admin-feedback-source-error`                                                             | Why the URL was refused                                          |
 
 ## The shared room at `/`, and each subject's room at `/room/<room>`
 
