@@ -157,6 +157,9 @@ export const FeedbackTriageSchema = z.object({
 	outcome: z.enum(feedbackOutcomes),
 	room: z.enum(roomKeys),
 	issue: z.number().int().nullable(),
+	// owner/name of the repository `issue` is on; null for the project's main
+	// repository.
+	repo: z.string().nullable(),
 	note: z.string().nullable(),
 	agent: z.string(),
 	at: z.string(),

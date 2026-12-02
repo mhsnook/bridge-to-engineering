@@ -54,7 +54,7 @@ describe('blockErrors', () => {
 
 const transform = (text: string) => {
 	const tree = fromMarkdown(text)
-	remarkCrew()(tree)
+	remarkCrew({ projects: ['sunlo', 'scenetest'] })(tree)
 	return tree
 }
 
@@ -96,6 +96,19 @@ describe('remarkCrew', () => {
 		})
 	})
 
+	it("links a project's and a repository's reference", () => {
+		const links = (text: string) =>
+			JSON.stringify(transform(text)).match(/github:[^"]+/g)
+		expect(
+			links('See sunlo#852 and mhsnook/scenetest-cli#3, and scenetest#4.')
+		).toEqual([
+			'github:sunlo#852',
+			'github:mhsnook/scenetest-cli#3',
+			'github:scenetest#4',
+		])
+		expect(links('C#7 and notes#2')).toBeNull()
+	})
+
 	it('leaves a number that is not a reference alone', () => {
 		for (const text of [
 			'a#854',
@@ -104,6 +117,8 @@ describe('remarkCrew', () => {
 			'#854a',
 			'`#854`',
 			'[the PR #854](https://example.com)',
+			'https://example.com/sunlo#854',
+			'`sunlo#1`',
 		]) {
 			expect(JSON.stringify(transform(text)), text).not.toContain('github:')
 		}

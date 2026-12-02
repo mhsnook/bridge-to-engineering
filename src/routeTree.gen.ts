@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AdminRouteImport } from './routes/_admin'
 import { Route as AdminIndexRouteImport } from './routes/_admin/index'
+import { Route as AdminSettingsRouteImport } from './routes/_admin/settings'
 import { Route as AdminProjectsRouteImport } from './routes/_admin/projects'
 import { Route as AdminFeedbackRouteImport } from './routes/_admin/feedback'
 import { Route as AdminActivityRouteImport } from './routes/_admin/activity'
@@ -24,6 +25,11 @@ const AdminRoute = AdminRouteImport.update({
 const AdminIndexRoute = AdminIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminSettingsRoute = AdminSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminProjectsRoute = AdminProjectsRouteImport.update({
@@ -57,6 +63,7 @@ export interface FileRoutesByFullPath {
   '/activity': typeof AdminActivityRoute
   '/feedback': typeof AdminFeedbackRoute
   '/projects': typeof AdminProjectsRoute
+  '/settings': typeof AdminSettingsRoute
   '/project/$key': typeof AdminProjectKeyRoute
   '/room/$room': typeof AdminRoomRoomRoute
 }
@@ -64,6 +71,7 @@ export interface FileRoutesByTo {
   '/activity': typeof AdminActivityRoute
   '/feedback': typeof AdminFeedbackRoute
   '/projects': typeof AdminProjectsRoute
+  '/settings': typeof AdminSettingsRoute
   '/': typeof AdminIndexRoute
   '/project/$key': typeof AdminProjectKeyRoute
   '/room/$room': typeof AdminRoomRoomRoute
@@ -74,6 +82,7 @@ export interface FileRoutesById {
   '/_admin/activity': typeof AdminActivityRoute
   '/_admin/feedback': typeof AdminFeedbackRoute
   '/_admin/projects': typeof AdminProjectsRoute
+  '/_admin/settings': typeof AdminSettingsRoute
   '/_admin/': typeof AdminIndexRoute
   '/_admin/project/$key': typeof AdminProjectKeyRoute
   '/_admin/room/$room': typeof AdminRoomRoomRoute
@@ -85,6 +94,7 @@ export interface FileRouteTypes {
     | '/activity'
     | '/feedback'
     | '/projects'
+    | '/settings'
     | '/project/$key'
     | '/room/$room'
   fileRoutesByTo: FileRoutesByTo
@@ -92,6 +102,7 @@ export interface FileRouteTypes {
     | '/activity'
     | '/feedback'
     | '/projects'
+    | '/settings'
     | '/'
     | '/project/$key'
     | '/room/$room'
@@ -101,6 +112,7 @@ export interface FileRouteTypes {
     | '/_admin/activity'
     | '/_admin/feedback'
     | '/_admin/projects'
+    | '/_admin/settings'
     | '/_admin/'
     | '/_admin/project/$key'
     | '/_admin/room/$room'
@@ -124,6 +136,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof AdminIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/_admin/settings': {
+      id: '/_admin/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof AdminSettingsRouteImport
       parentRoute: typeof AdminRoute
     }
     '/_admin/projects': {
@@ -168,6 +187,7 @@ interface AdminRouteChildren {
   AdminActivityRoute: typeof AdminActivityRoute
   AdminFeedbackRoute: typeof AdminFeedbackRoute
   AdminProjectsRoute: typeof AdminProjectsRoute
+  AdminSettingsRoute: typeof AdminSettingsRoute
   AdminIndexRoute: typeof AdminIndexRoute
   AdminProjectKeyRoute: typeof AdminProjectKeyRoute
   AdminRoomRoomRoute: typeof AdminRoomRoomRoute
@@ -177,6 +197,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminActivityRoute: AdminActivityRoute,
   AdminFeedbackRoute: AdminFeedbackRoute,
   AdminProjectsRoute: AdminProjectsRoute,
+  AdminSettingsRoute: AdminSettingsRoute,
   AdminIndexRoute: AdminIndexRoute,
   AdminProjectKeyRoute: AdminProjectKeyRoute,
   AdminRoomRoomRoute: AdminRoomRoomRoute,

@@ -4,6 +4,7 @@ import {
 	feedbackSources,
 	feedbackTriage,
 	forgetProjectFeedback,
+	issueRepo,
 	offerFeedback,
 	offeredSince,
 	removeFeedbackSource,
@@ -18,8 +19,8 @@ import type { Sql } from './paintings'
 const SCOPED = `
 	create table feedback_triage (
 		project text not null, feedback_id text not null, outcome text not null,
-		room text not null, issue integer, note text, agent text not null,
-		at text not null, primary key (project, feedback_id)
+		room text not null, issue integer, repo text, note text,
+		agent text not null, at text not null, primary key (project, feedback_id)
 	);
 	create table feedback_offer (
 		project text not null, feedback_id text not null, at text not null,
@@ -59,6 +60,7 @@ const triageOf = (project: string, feedbackId: string) => ({
 	outcome: 'spam' as const,
 	room: 'product-1' as const,
 	issue: null,
+	repo: null,
 	note: 'A test',
 	agent: 'product-1',
 })
@@ -79,6 +81,7 @@ describe('scopeFeedbackByProject', () => {
 				outcome: 'filed',
 				room: 'product-1',
 				issue: 880,
+				repo: null,
 				note: 'n',
 				agent: 'product-1',
 				at,
@@ -86,6 +89,40 @@ describe('scopeFeedbackByProject', () => {
 		])
 		expect(triageFeedback(sql, triageOf('sunlo', '0b7c'), at)).toBe(true)
 		expect(triageFeedback(sql, triageOf('other', '0b7c'), at)).toBe(false)
+	})
+
+	it('keeps the rows a start that stopped half way left behind', () => {
+		const { db, sql } = room()
+		// Renamed and recreated by the create block, but never copied.
+		db.exec(`
+			create table feedback_triage_unscoped (
+				feedback_id text primary key, outcome text not null,
+				room text not null, issue integer, note text,
+				agent text not null, at text not null
+			);
+			insert into feedback_triage_unscoped values
+				('0b7c', 'spam', 'product-1', null, null, 'product-1', '${at}');
+		`)
+		scopeFeedbackByProject(sql, 'sunlo')
+		expect(feedbackTriage(sql, 'sunlo').map((row) => row.feedback_id)).toEqual([
+			'0b7c',
+		])
+		expect(
+			db
+				.prepare("select name from sqlite_master where name like '%_unscoped'")
+				.all()
+		).toEqual([])
+	})
+
+	it('drops a stray temporary table beside an unscoped one', () => {
+		const { db, sql } = room(UNSCOPED)
+		db.exec(`
+			create table feedback_offer_unscoped (feedback_id text, at text);
+			insert into feedback_offer_unscoped values ('stray', '${at}');
+			insert into feedback_offer values ('kept', '${at}');
+		`)
+		scopeFeedbackByProject(sql, 'sunlo')
+		expect(offeredSince(sql, 'sunlo', '2000-01-01')).toEqual(['kept'])
 	})
 
 	it('leaves a room that already has the new tables alone', () => {
@@ -156,5 +193,23 @@ describe('feedback sources', () => {
 		expect(feedbackSources(sql)).toEqual([])
 		expect(feedbackTriage(sql, 'sunlo')).toEqual([])
 		expect(removeFeedbackSource(sql, 'sunlo')).toBe(false)
+	})
+})
+
+describe('issueRepo', () => {
+	const repos = ['me/app', 'me/site']
+
+	it("takes the project's main repository unless one is named", () => {
+		expect(issueRepo(repos, 12, null)).toEqual({ ok: true, repo: 'me/app' })
+		expect(issueRepo(repos, 12, 'ME/Site')).toEqual({
+			ok: true,
+			repo: 'me/site',
+		})
+		expect(issueRepo(repos, null, 'me/site')).toEqual({ ok: true, repo: null })
+	})
+
+	it("refuses another project's repository, or an issue with none", () => {
+		expect(issueRepo(repos, 12, 'other/app').ok).toBe(false)
+		expect(issueRepo([], 12, null).ok).toBe(false)
 	})
 })

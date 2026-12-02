@@ -19,14 +19,19 @@ import { cn } from '@/lib/utils'
 import {
 	GITHUB_CLOSED_DAYS,
 	githubRef,
+	mainRepo,
 	mergeTicksOf,
+	projectOfPlace,
+	sameRepo,
 	type CrewMessageType,
 	type GithubDeployType,
 	type GithubEventType,
 	type GithubItemType,
 	type MergeTicksType,
+	type ProjectType,
 } from '../../../shared/crew'
 import { githubLogQuery } from '@/lib/crew'
+import { projectsQuery } from '@/lib/projects'
 import { dayLabel, timeLabel } from '@/lib/format'
 import { Empty, Section } from './workspace-parts'
 
@@ -64,10 +69,14 @@ export function GithubLines({
 	messages: Array<CrewMessageType>
 }) {
 	const { data: log } = useQuery(githubLogQuery())
+	const { data: projects } = useQuery(projectsQuery())
 	const deploys = log?.deploys ?? []
 	// The room keeps builds only since deploysSince; an older line has
 	// nothing to tick.
 	const deploysSince = log?.deploysSince ?? ''
+	const projectKey = messages[0] && projectOfPlace(messages[0].place)
+	const project = projects?.find((item) => item.key === projectKey)
+	const main = project ? mainRepo(project) : null
 	return (
 		<ul
 			className="text-muted-foreground space-y-1 text-xs"
@@ -77,6 +86,9 @@ export function GithubLines({
 				const event = message.github
 				if (!event) return null
 				const Icon = icons[event.kind][event.action]
+				// A line from before projects kept several repositories has no
+				// repo: it is the main repository's.
+				const repo = event.repo ?? main
 				return (
 					<li
 						key={message.id}
@@ -91,7 +103,11 @@ export function GithubLines({
 							rel="noreferrer"
 							className="text-foreground shrink-0 font-medium hover:underline"
 						>
-							{githubRef(event)} {event.action}
+							{githubRef(
+								event,
+								repo && main && !sameRepo(repo, main) ? repo : ''
+							)}{' '}
+							{event.action}
 						</a>
 						<span className="min-w-0 truncate" title={event.title}>
 							{event.title}
@@ -102,7 +118,12 @@ export function GithubLines({
 							message.at >= deploysSince && (
 								<MergeTicks
 									mergedAt={message.at}
-									deploys={deploys.filter((deploy) => deploy.sha === event.sha)}
+									deploys={deploys.filter(
+										(deploy) =>
+											deploy.sha === event.sha &&
+											deploy.project === projectKey &&
+											(!repo || sameRepo(deploy.repo, repo))
+									)}
 								/>
 							)}
 					</li>
@@ -185,32 +206,41 @@ function MergeTicks({
 	)
 }
 
-// The details of the product manager's room: open pull requests, then what closed lately,
-// then open issues.
-export function GithubLogSection() {
+// One project's GitHub log, in its room's details: open pull requests, then
+// what closed lately, then open issues.
+export function GithubLogSection({ project }: { project: ProjectType }) {
 	const { data: log } = useSuspenseQuery(githubLogQuery())
-	const open = log.items.filter((item) => item.state === 'open')
+	const items = log.items.filter((item) => item.project === project.key)
+	const open = items.filter((item) => item.state === 'open')
 	const prs = open.filter((item) => item.kind === 'pr')
 	const issues = open.filter((item) => item.kind === 'issue')
-	const closed = log.items.filter((item) => item.state !== 'open')
+	const closed = items.filter((item) => item.state !== 'open')
+	const repos = log.repos.filter((repo) => repo.project === project.key)
+	const unfilled = repos.filter((repo) => !repo.checkedAt)
+	const filled = repos
+		.map((repo) => repo.checkedAt)
+		.filter((at) => at !== null)
+		.toSorted()
+	const list = (list: Array<GithubItemType>, empty: string) => (
+		<ItemList items={list} empty={empty} main={mainRepo(project)} />
+	)
 	return (
-		<div className="space-y-5" data-testid="github-log">
+		<div className="space-y-5" data-testid="github-log" data-key={project.key}>
 			<Section title={`Open pull requests on GitHub · ${prs.length}`}>
-				<ItemList items={prs} empty="No pull request is open." />
+				{list(prs, 'No pull request is open.')}
 			</Section>
 			<Section title={`Closed lately · ${closed.length}`}>
-				<ItemList
-					items={closed}
-					empty={`Nothing closed in the last ${GITHUB_CLOSED_DAYS} days.`}
-				/>
+				{list(closed, `Nothing closed in the last ${GITHUB_CLOSED_DAYS} days.`)}
 			</Section>
 			<Section title={`Open issues · ${issues.length}`}>
-				<ItemList items={issues} empty="No issue is open." />
+				{list(issues, 'No issue is open.')}
 			</Section>
 			<p className="text-muted-foreground text-xs">
-				{log.checkedAt
-					? `Filled from GitHub ${dayLabel(log.checkedAt)}, ${timeLabel(log.checkedAt)}. GitHub’s webhook keeps it current.`
-					: 'Not filled from GitHub yet. GitHub’s webhook adds what changes.'}
+				{unfilled.length
+					? `Not filled from GitHub yet: ${unfilled.map((repo) => repo.repo).join(', ')}. GitHub’s webhook adds what changes.`
+					: filled[0]
+						? `Filled from GitHub ${dayLabel(filled[0])}, ${timeLabel(filled[0])}. GitHub’s webhook keeps it current.`
+						: null}
 			</p>
 		</div>
 	)
@@ -221,9 +251,12 @@ const LIST_MAX = 30
 function ItemList({
 	items,
 	empty,
+	main,
 }: {
 	items: Array<GithubItemType>
 	empty: string
+	// The project's main repository: an item elsewhere names its repository.
+	main: string | null
 }) {
 	if (!items.length) return <Empty>{empty}</Empty>
 	const more = items.length - LIST_MAX
@@ -233,10 +266,10 @@ function ItemList({
 				const Icon = icons[item.kind][item.state]
 				return (
 					<li
-						key={item.number}
+						key={`${item.repo}#${item.number}`}
 						className="flex items-start gap-2.5 px-4 py-2.5"
 						data-testid="github-item"
-						data-key={item.number}
+						data-key={`${item.repo}#${item.number}`}
 					>
 						<Icon
 							className="text-muted-foreground mt-0.5 size-4 shrink-0"
@@ -250,7 +283,10 @@ function ItemList({
 								className="hover:underline"
 							>
 								<span className="text-muted-foreground me-1.5">
-									{githubRef(item)}
+									{githubRef(
+										item,
+										main && !sameRepo(item.repo, main) ? item.repo : ''
+									)}
 								</span>
 								{item.title}
 							</a>
@@ -309,7 +345,9 @@ export function GithubItemCard({
 }) {
 	const { data: log, isPending } = useQuery(githubLogQuery())
 	if (isPending) return <p className="text-muted-foreground">Loading…</p>
-	const item = log?.items.find((entry) => entry.number === number)
+	const item = log?.items.find(
+		(entry) => entry.number === number && sameRepo(entry.repo, repo)
+	)
 	if (!item) {
 		return (
 			<p className="text-muted-foreground">
@@ -340,6 +378,26 @@ export function GithubItemCard({
 			</div>
 			<p className="font-medium">{item.title}</p>
 			<GithubItemMeta item={item} />
+		</div>
+	)
+}
+
+// Every project's log, for the product manager's room, which keeps the
+// milestones and epics of them all.
+export function GithubLogsByProject() {
+	const { data: projects } = useSuspenseQuery(projectsQuery())
+	const withRepos = projects.filter((project) => project.repos.length)
+	if (!withRepos.length) {
+		return <Empty>No project has a repository yet.</Empty>
+	}
+	return (
+		<div className="space-y-8">
+			{withRepos.map((project) => (
+				<div key={project.key} className="space-y-3">
+					<h3 className="font-semibold">{project.name}</h3>
+					<GithubLogSection project={project} />
+				</div>
+			))}
 		</div>
 	)
 }

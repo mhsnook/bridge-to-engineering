@@ -21,6 +21,12 @@ import {
 	projectPlace,
 	RoutingSchema,
 } from '../shared/crew'
+import { FocusInputSchema } from '../shared/focus'
+import {
+	KEPT_BATCH_MAX,
+	KeptDeleteSchema,
+	KeptMoveSchema,
+} from '../shared/kept'
 import { restoreSummary } from '../worker/crew/documents'
 import {
 	githubWebhook,
@@ -86,14 +92,13 @@ api.get('/crew/room', async (c) => {
 	const room = await roomFor()
 	const place = SharedPlaceSchema.safeParse(c.req.query('place') ?? READY_ROOM)
 	if (!place.success) return c.json({ error: 'No such room' }, 404)
-	return c.json({
-		...(await room.snapshot(
+	return c.json(
+		await room.snapshot(
 			c.get('admin').uid,
 			new URL(c.req.url).origin,
 			place.data
-		)),
-		githubRepo: (await room.githubProject())?.repo ?? null,
-	})
+		)
+	)
 })
 
 // Each project's feedback, read from the endpoint it serves when the page
@@ -198,11 +203,9 @@ api.post(
 			)
 		}
 		if (!batch.length) return c.json({ count: 0 })
-		const [projects, followed] = await Promise.all([
-			deps.room.projects(),
-			deps.room.githubProject(),
-		])
-		const about = projects.find((row) => row.key === project)
+		const about = (await deps.room.projects()).find(
+			(row) => row.key === project
+		)
 		if (!about) return c.json({ error: 'No such project' }, 404)
 		await deps.room.offerFeedback(
 			project,
@@ -211,7 +214,7 @@ api.post(
 		await startTriage(
 			'product-1',
 			at,
-			{ key: project, about: triageAbout(about, followed?.repo ?? null) },
+			{ key: project, about: triageAbout(about) },
 			batch
 		)
 		return c.json({ count: batch.length })
@@ -223,20 +226,21 @@ api.get('/projects', async (c) =>
 )
 
 api.post('/projects', json(ProjectSchema, 'Send a project'), async (c) => {
-	const added = await (await roomFor()).saveProject(c.req.valid('json'), true)
-	return added
+	const saved = await (await roomFor()).saveProject(c.req.valid('json'), true)
+	return saved.ok
 		? c.json({ ok: true })
-		: c.json({ error: 'A project already has this key' }, 409)
+		: c.json({ error: saved.error }, saved.status)
 })
 
 api.put('/projects/:key', json(ProjectSchema, 'Send a project'), async (c) => {
 	const project = c.req.valid('json')
-	const saved =
-		project.key === c.req.param('key') &&
-		(await (await roomFor()).saveProject(project, false))
-	return saved
+	if (project.key !== c.req.param('key')) {
+		return c.json({ error: 'No such project' }, 404)
+	}
+	const saved = await (await roomFor()).saveProject(project, false)
+	return saved.ok
 		? c.json({ ok: true })
-		: c.json({ error: 'No such project' }, 404)
+		: c.json({ error: saved.error }, saved.status)
 })
 
 // Rules count only for a project the room has.
@@ -261,6 +265,21 @@ api.post(
 			await roomFor()
 		).addCharter(c.req.valid('param').place, 'rule', c.req.valid('json').text)
 		return c.json({ id })
+	}
+)
+
+api.get('/focus', async (c) => c.json(await (await roomFor()).focus()))
+
+api.put(
+	'/projects/:key/focus',
+	json(FocusInputSchema, 'Send { state, stance, milestone }'),
+	async (c) => {
+		const saved = await (
+			await roomFor()
+		).setFocus(c.req.param('key'), c.req.valid('json'))
+		return saved
+			? c.json({ ok: true })
+			: c.json({ error: 'No such project' }, 404)
 	}
 )
 
@@ -393,6 +412,44 @@ api.post(
 		return c.json(result.message)
 	}
 )
+
+// `:id` is the admin's message that the agents answered side by side.
+api.put(
+	'/crew/messages/:id/pick',
+	json(
+		z.object({
+			answer: z.string().min(1),
+			why: z.string().trim().max(1000).optional(),
+		}),
+		'Send { answer, why? }'
+	),
+	async (c) => {
+		const { answer, why } = c.req.valid('json')
+		const result = await (
+			await roomFor()
+		).pickAnswer({
+			messageId: c.req.param('id'),
+			answer,
+			why: why || null,
+			name: c.get('admin').name,
+		})
+		if (!result.ok) return c.json({ error: result.error }, result.status)
+		return c.json(result.message)
+	}
+)
+
+api.delete('/crew/messages/:id/pick', async (c) => {
+	const result = await (
+		await roomFor()
+	).pickAnswer({
+		messageId: c.req.param('id'),
+		answer: null,
+		why: null,
+		name: c.get('admin').name,
+	})
+	if (!result.ok) return c.json({ error: result.error }, result.status)
+	return c.json(result.message)
+})
 
 api.get('/crew/agents/:agent', async (c) => {
 	const agent = c.req.param('agent')
@@ -628,6 +685,29 @@ api.get('/crew/export', async (c) => {
 	})
 })
 
+// The settings page: everything the crew keeps, and a batch of deletes or
+// moves that the room makes as one change.
+api.get('/crew/kept', async (c) => c.json(await (await roomFor()).kept()))
+
+api.post(
+	'/crew/kept/delete',
+	json(KeptDeleteSchema, `Send { items }, at most ${KEPT_BATCH_MAX}`),
+	async (c) =>
+		c.json(await (await roomFor()).deleteKept(c.req.valid('json').items))
+)
+
+api.post(
+	'/crew/kept/move',
+	json(
+		KeptMoveSchema,
+		`Send { items, to, kind? }, at most ${KEPT_BATCH_MAX} items`
+	),
+	async (c) => {
+		const moved = await (await roomFor()).moveKept(c.req.valid('json'))
+		return 'error' in moved ? c.json(moved, 400) : c.json(moved)
+	}
+)
+
 api.get('/crew/knowledge', async (c) => {
 	return c.json(await (await roomFor()).commonKnowledge())
 })
@@ -800,9 +880,8 @@ api.get('/public/images/:id', numericId('No such image'), async (c) => {
 	})
 })
 
-// GitHub's webhook for the issues and pull requests of the project the
-// GitHub log follows (README,
-// "GitHub's running log"). worker/api.ts lets /api/public/ through without a
+// GitHub's webhook for the issues and pull requests of every project's
+// repositories (README, "GitHub's running log"). worker/api.ts lets /api/public/ through without a
 // token; the X-Hub-Signature-256 HMAC is the check, so a Worker without
 // GITHUB_WEBHOOK_SECRET refuses every delivery.
 api.post('/public/github/webhook', async (c) => {
@@ -830,12 +909,10 @@ api.post('/public/github/webhook', async (c) => {
 	}
 	if (c.req.header('x-github-event') === 'ping') return c.json({ ok: true })
 	const room = await roomFor()
-	const project = await room.githubProject()
-	if (!project) return c.body(null, 204)
 	const result = githubWebhook(
 		c.req.header('x-github-event'),
 		payload,
-		project.repo
+		await room.githubRepos()
 	)
 	if (result.kind === 'ping') return c.json({ ok: true })
 	if (result.kind === 'ignore') return c.body(null, 204)
@@ -863,7 +940,7 @@ async function seeDeployLive(room: Awaited<ReturnType<typeof roomFor>>) {
 	}
 }
 
-// The room's copy of what is open on GitHub, for the details of the product manager's room.
+// The room's copy of what is open on GitHub, for each project's room.
 api.get('/crew/github', async (c) => {
 	return c.json(await (await roomFor()).githubLog())
 })

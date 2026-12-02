@@ -332,7 +332,13 @@ function FeedbackCard({ item }: { item: FeedbackItemType }) {
 						{item.triage.issue && (
 							<>
 								{' · '}
-								<RefLink target={{ kind: 'github', number: item.triage.issue }}>
+								<RefLink
+									target={{
+										kind: 'github',
+										number: item.triage.issue,
+										on: item.triage.repo ?? item.triage.project,
+									}}
+								>
 									{`#${item.triage.issue}`}
 								</RefLink>
 							</>

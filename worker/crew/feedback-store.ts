@@ -13,13 +13,20 @@ const columnsOf = (sql: Sql, table: string) =>
 			select name from pragma_table_info(${table})`.map((column) => column.name)
 	)
 
+const tableExists = (sql: Sql, name: string) =>
+	sql`select 1 from sqlite_master where type = 'table' and name = ${name}`
+		.length > 0
+
 /**
  * A migration: feedback_triage and feedback_offer were keyed by the id of a
  * row in one app's database. Their rows become `project`'s. Run it inside a
- * transaction: it renames the tables before it drops the old ones.
+ * transaction. A start that stopped half way can leave an `_unscoped` table:
+ * beside a table that is already scoped it still holds the rows, so they are
+ * copied over; beside one that is not, it is a stray and goes.
  */
 export function scopeFeedbackByProject(sql: Sql, project: string) {
 	if (!columnsOf(sql, 'feedback_triage').has('project')) {
+		sql`drop table if exists feedback_triage_unscoped`
 		sql`alter table feedback_triage rename to feedback_triage_unscoped`
 		sql`
 			create table feedback_triage (
@@ -28,19 +35,23 @@ export function scopeFeedbackByProject(sql: Sql, project: string) {
 				outcome text not null,
 				room text not null,
 				issue integer,
+				repo text,
 				note text,
 				agent text not null,
 				at text not null,
 				primary key (project, feedback_id)
 			)`
+	}
+	if (tableExists(sql, 'feedback_triage_unscoped')) {
 		sql`
-			insert into feedback_triage
+			insert or ignore into feedback_triage
 				(project, feedback_id, outcome, room, issue, note, agent, at)
 			select ${project}, feedback_id, outcome, room, issue, note, agent, at
 			from feedback_triage_unscoped`
 		sql`drop table feedback_triage_unscoped`
 	}
 	if (!columnsOf(sql, 'feedback_offer').has('project')) {
+		sql`drop table if exists feedback_offer_unscoped`
 		sql`alter table feedback_offer rename to feedback_offer_unscoped`
 		sql`
 			create table feedback_offer (
@@ -49,8 +60,10 @@ export function scopeFeedbackByProject(sql: Sql, project: string) {
 				at text not null,
 				primary key (project, feedback_id)
 			)`
+	}
+	if (tableExists(sql, 'feedback_offer_unscoped')) {
 		sql`
-			insert into feedback_offer (project, feedback_id, at)
+			insert or ignore into feedback_offer (project, feedback_id, at)
 			select ${project}, feedback_id, at from feedback_offer_unscoped`
 		sql`drop table feedback_offer_unscoped`
 	}
@@ -96,7 +109,7 @@ export function settleFeedback(
 
 export const feedbackTriage = (sql: Sql, project: string) =>
 	sql<FeedbackTriageType>`
-		select project, feedback_id, outcome, room, issue, note, agent, at
+		select project, feedback_id, outcome, room, issue, repo, note, agent, at
 		from feedback_triage where project = ${project}`
 
 export function offerFeedback(
@@ -119,6 +132,33 @@ export const offeredSince = (sql: Sql, project: string, since: string) =>
 		select feedback_id from feedback_offer
 		where project = ${project} and at >= ${since}`.map((row) => row.feedback_id)
 
+/**
+ * The repository a triage's issue is on: one of the project's, by
+ * owner/name, or its main one when none is named. Null without an issue.
+ */
+export function issueRepo(
+	repos: Array<string>,
+	issue: number | null,
+	repo: string | null
+): { ok: true; repo: string | null } | { ok: false; error: string } {
+	if (issue === null) return { ok: true, repo: null }
+	if (!repos.length) {
+		return {
+			ok: false,
+			error:
+				'This project has no repository on GitHub, so an item cannot be filed or planned against an issue. Use for_admin.',
+		}
+	}
+	if (repo === null) return { ok: true, repo: repos[0] }
+	const found = repos.find((own) => own.toLowerCase() === repo.toLowerCase())
+	return found
+		? { ok: true, repo: found }
+		: {
+				ok: false,
+				error: `${repo} is not one of this project's repositories: ${repos.join(', ')}.`,
+			}
+}
+
 /** Records a triage of an offered item. False when it was never offered. */
 export function triageFeedback(
 	sql: Sql,
@@ -128,6 +168,7 @@ export function triageFeedback(
 		outcome: FeedbackOutcome
 		room: RoomKey
 		issue: number | null
+		repo: string | null
 		note: string | null
 		agent: string
 	},
@@ -139,12 +180,13 @@ export function triageFeedback(
 	if (!offered.length) return false
 	sql`
 		insert into feedback_triage
-			(project, feedback_id, outcome, room, issue, note, agent, at)
+			(project, feedback_id, outcome, room, issue, repo, note, agent, at)
 		values (${input.project}, ${input.feedbackId}, ${input.outcome}, ${input.room},
-			${input.issue}, ${input.note}, ${input.agent}, ${at})
+			${input.issue}, ${input.repo}, ${input.note}, ${input.agent}, ${at})
 		on conflict (project, feedback_id) do update set
 			outcome = excluded.outcome, room = excluded.room, issue = excluded.issue,
-			note = excluded.note, agent = excluded.agent, at = excluded.at`
+			repo = excluded.repo, note = excluded.note, agent = excluded.agent,
+			at = excluded.at`
 	return true
 }
 

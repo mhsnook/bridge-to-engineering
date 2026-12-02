@@ -17,7 +17,6 @@ export const Route = createFileRoute('/_admin/projects')({
 
 function ProjectsPage() {
 	const { data: projects } = useSuspenseQuery(projectsQuery())
-	const githubProject = projects.find((project) => project.repo)
 
 	return (
 		<div className="mx-auto w-full max-w-3xl space-y-6 px-4 py-6">
@@ -31,16 +30,6 @@ function ProjectsPage() {
 					</p>
 				</div>
 			</div>
-			{githubProject &&
-				projects.filter((project) => project.repo).length > 1 && (
-					<p
-						className="text-muted-foreground text-sm"
-						data-testid="projects-github-note"
-					>
-						The GitHub log and the agents' GitHub tools follow one repository
-						for now: {githubProject.repo}, the oldest project's.
-					</p>
-				)}
 			<ul className="space-y-4">
 				{projects.map((project) => (
 					<li key={project.key}>
@@ -55,7 +44,10 @@ function ProjectsPage() {
 	)
 }
 
-const blank = { key: '', name: '', repo: '', url: '', description: '' }
+const blank = { key: '', name: '', repos: '', url: '', description: '' }
+
+// The repositories field is one line: "owner/name, owner/other".
+const reposOf = (text: string) => text.split(/[\s,]+/).filter(Boolean)
 
 // One project's fields, or the form that adds one when `project` is null.
 // A project's key is its address, so it is set once.
@@ -64,7 +56,7 @@ function ProjectForm({ project }: { project: ProjectType | null }) {
 	const remove = useRemoveProject()
 	const [draft, setDraft] = useState(() =>
 		project
-			? { ...project, repo: project.repo ?? '', url: project.url ?? '' }
+			? { ...project, repos: project.repos.join(', '), url: project.url ?? '' }
 			: blank
 	)
 	const set = (field: keyof typeof blank) => (value: string) =>
@@ -75,7 +67,7 @@ function ProjectForm({ project }: { project: ProjectType | null }) {
 		event.preventDefault()
 		const parsed = ProjectSchema.safeParse({
 			...draft,
-			repo: draft.repo.trim() || null,
+			repos: reposOf(draft.repos),
 			url: draft.url.trim() || null,
 		})
 		if (!parsed.success) {
@@ -122,12 +114,12 @@ function ProjectForm({ project }: { project: ProjectType | null }) {
 						required
 					/>
 				</Field>
-				<Field id={id('repo')} label="GitHub repository">
+				<Field id={id('repos')} label="GitHub repositories, the main one first">
 					<Input
-						id={id('repo')}
-						value={draft.repo}
-						onChange={(event) => set('repo')(event.target.value)}
-						placeholder="owner/name"
+						id={id('repos')}
+						value={draft.repos}
+						onChange={(event) => set('repos')(event.target.value)}
+						placeholder="owner/name, owner/another"
 					/>
 				</Field>
 				<Field id={id('url')} label="Where it runs">

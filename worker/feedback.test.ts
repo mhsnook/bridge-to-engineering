@@ -50,6 +50,7 @@ const triage = (id: string, project = 'sunlo'): FeedbackTriageType => ({
 	outcome: 'filed',
 	room: 'product-1',
 	issue: 880,
+	repo: null,
 	note: null,
 	agent: 'product-1',
 	at: '2026-11-23T07:00:00.000Z',
@@ -461,20 +462,17 @@ describe('feedbackItems and triageBatch', () => {
 })
 
 describe('triageAbout', () => {
-	const project = { key: 'tide', name: 'Tide', repo: 'me/tide' }
-
-	it('names the project, and the repository when the tools read it', () => {
-		expect(triageAbout(project, 'me/tide')).toBe(
-			'These items are from Tide (`tide`). Your GitHub tools read its repository, me/tide.'
+	it('names the project to pass to the GitHub tools, and its repositories', () => {
+		expect(
+			triageAbout({ key: 'tide', name: 'Tide', repos: ['me/tide', 'me/web'] })
+		).toBe(
+			'These items are from Tide (`tide`). Pass project "tide" to the GitHub tools; it has me/tide, me/web.'
 		)
 	})
 
-	it("keeps a run off another project's issues", () => {
-		expect(triageAbout(project, 'me/sunlo')).toContain(
-			"Your GitHub tools read me/sunlo, which is not this project's, so use for_admin"
-		)
-		expect(triageAbout({ ...project, repo: null }, null)).toContain(
-			'read no repository'
+	it('keeps a project with no repository off filed and planned', () => {
+		expect(triageAbout({ key: 'tide', name: 'Tide', repos: [] })).toContain(
+			'use for_admin'
 		)
 	})
 })

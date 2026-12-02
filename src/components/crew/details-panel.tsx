@@ -49,9 +49,10 @@ import {
 } from './charter-panel'
 import { CrewCharterSection } from './common-knowledge-panel'
 import { DocumentView } from './document-view'
+import { FocusPanel, ProjectFocusPanel } from './focus-panel'
 import { AgentAvatar, ChangeCard, RoomCard } from './crew-parts'
 import { EditableEntry } from './editable-entry'
-import { GithubLogSection } from './github-log'
+import { GithubLogSection, GithubLogsByProject } from './github-log'
 import { MemoryList } from './memory-list'
 import { OverviewSection } from './overview-panel'
 import { PainterStyles } from './painter-styles'
@@ -129,6 +130,15 @@ export function DetailsPanel({
 					content: <ProjectFacts project={project} />,
 				},
 				{
+					key: 'focus',
+					title: 'Focus',
+					content: (
+						<Suspense fallback={loading}>
+							<ProjectFocusPanel project={project} />
+						</Suspense>
+					),
+				},
+				{
 					key: 'project-rules',
 					title: `${project.name}'s charter`,
 					content: (
@@ -137,6 +147,19 @@ export function DetailsPanel({
 						</Suspense>
 					),
 				},
+				...(project.repos.length
+					? [
+							{
+								key: 'github',
+								title: 'GitHub',
+								content: (
+									<Suspense fallback={loading}>
+										<GithubLogSection project={project} />
+									</Suspense>
+								),
+							},
+						]
+					: []),
 				...(project.key === SUNLO
 					? [
 							{
@@ -150,6 +173,15 @@ export function DetailsPanel({
 		: room === CREW
 			? [
 					documentsSection,
+					{
+						key: 'focus',
+						title: 'Focus',
+						content: (
+							<Suspense fallback={loading}>
+								<FocusPanel />
+							</Suspense>
+						),
+					},
 					{
 						key: 'charter',
 						title: 'Charter',
@@ -188,7 +220,7 @@ export function DetailsPanel({
 									title: 'GitHub',
 									content: (
 										<Suspense fallback={loading}>
-											<GithubLogSection />
+											<GithubLogsByProject />
 										</Suspense>
 									),
 								},
@@ -464,15 +496,19 @@ function ProjectFacts({ project }: { project: ProjectType }) {
 			>
 				{project.description && <p>{project.description}</p>}
 				<dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-					<dt className="text-muted-foreground">Repository</dt>
-					<dd className="min-w-0 truncate">
-						{project.repo ? (
-							<ExternalAnchor href={`https://github.com/${project.repo}`}>
-								{project.repo}
-							</ExternalAnchor>
-						) : (
-							'None yet'
-						)}
+					<dt className="text-muted-foreground">
+						{project.repos.length > 1 ? 'Repositories' : 'Repository'}
+					</dt>
+					<dd className="min-w-0">
+						{project.repos.length
+							? project.repos.map((repo) => (
+									<span key={repo} className="block truncate">
+										<ExternalAnchor href={`https://github.com/${repo}`}>
+											{repo}
+										</ExternalAnchor>
+									</span>
+								))
+							: 'None yet'}
 					</dd>
 					<dt className="text-muted-foreground">Runs at</dt>
 					<dd className="min-w-0 truncate">

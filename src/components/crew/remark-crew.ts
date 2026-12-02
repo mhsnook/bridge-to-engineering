@@ -18,14 +18,18 @@ declare module 'mdast' {
 }
 
 const mention = /(^|\s)(@[A-Za-z][\w-]*)/g
-// "#854", but not the "#854" in "a#854", "&#854;" or a URL's "/#854".
-const issueRef = /(^|[^\w&#/])#(\d+)(?![\w-])/g
+// "#854", "sunlo#854" or "owner/name#854", but not "&#854;" or a URL's
+// "/#854". A word before the "#" that is no project's key, as in "a#854",
+// leaves the whole match as text.
+const issueRef = /(^|[^\w&#/.-])((?:(?:[\w.-]+\/)?[\w.-]+)?#\d+)(?![\w-])/g
 
 // A fenced block in a component's language, or in mermaid, becomes a
 // <figure> that CrewText draws as that component, an @mention in prose
-// renders bold, and "#854" becomes a link to that issue or pull request.
+// renders bold, and "#854" or "sunlo#854" becomes a link to that issue or
+// pull request. `projects` are the projects' keys.
 // Code is never touched, so JSON in a block keeps its "@name".
-export function remarkCrew() {
+export function remarkCrew(options: { projects?: ReadonlyArray<string> } = {}) {
+	const keys = new Set(options.projects)
 	return (tree: Root) => {
 		visit(tree, 'code', (node, index, parent) => {
 			if (!parent || index === undefined) return
@@ -43,11 +47,18 @@ export function remarkCrew() {
 			type: 'strong',
 			children: [{ type: 'text', value: name }],
 		}))
-		splitText(tree, issueRef, (number) => ({
-			type: 'link',
-			url: githubHref(Number(number)),
-			children: [{ type: 'text', value: `#${number}` }],
-		}))
+		splitText(tree, issueRef, (ref) => {
+			const at = ref.lastIndexOf('#')
+			const on = ref.slice(0, at)
+			if (on && !on.includes('/') && !keys.has(on)) {
+				return { type: 'text', value: ref }
+			}
+			return {
+				type: 'link',
+				url: githubHref(Number(ref.slice(at + 1)), on || undefined),
+				children: [{ type: 'text', value: ref }],
+			}
+		})
 	}
 }
 

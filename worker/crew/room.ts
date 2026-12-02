@@ -1,8 +1,10 @@
 import { Agent } from 'agents'
 import {
 	adminAuthor,
+	AnswerPickSchema,
 	isRoomKey,
 	isSharedPlace,
+	projectOfPlace,
 	projectPlace,
 	READY_ROOM,
 	type SharedPlaceType,
@@ -20,6 +22,7 @@ import {
 	GITHUB_DEPLOY_DAYS,
 	type GithubEventType,
 	type GithubLogType,
+	type GithubRepoType,
 	handleOf,
 	routeTo,
 	isCrewKey,
@@ -87,6 +90,13 @@ import {
 	type UnreadTimeline,
 	triageBriefingText,
 } from './briefing'
+import { type BriefedFocusType, type FocusRow, toFocus } from './focus'
+import {
+	FocusInputSchema,
+	focusOf,
+	type FocusInputType,
+	type FocusType,
+} from '../../shared/focus'
 import { clefRequest, readClefReply, type ClefExample } from './clef'
 import { answeredEntry, CHARTER_ACTIONS, editedEntry } from './charter'
 import { checkSave, startingDocuments, type SavedDocument } from './documents'
@@ -101,6 +111,8 @@ import {
 	personalDataRefusal,
 } from './github'
 import { optionLabel, paintingPickReports, sketchPickReports } from './picks'
+import { answering, pickNotes } from './answers'
+import { sideBySideAnswers } from '../../shared/answers'
 import {
 	daysBefore,
 	githubDeploys,
@@ -116,6 +128,15 @@ import {
 	writeGithubItem,
 	type WebhookResult,
 } from './github-log'
+import {
+	forgetProjectRepos,
+	keyGithubLogByProject,
+	markRepoChecked,
+	projectRepos,
+	repoTaken,
+	resolveGithubTarget,
+	setProjectRepos,
+} from './github-repos'
 import { leftThisHour } from './hourly'
 import {
 	addSubflow,
@@ -145,11 +166,14 @@ import { mainRunPosted, settledStatus, type PostRow, type RunKey } from './runs'
 import type { StepChange } from './steps'
 import { planReply } from './threads'
 import { keepsakesYaml } from './export'
+import { deleteKept, moveKept, readKept, type KeptResult } from './kept'
+import type { KeptMoveType, KeptRefType } from '../../shared/kept'
 import type { FeedbackOutcome, FeedbackTriageType } from '../../shared/feedback'
 import {
 	feedbackSources,
 	feedbackTriage,
 	forgetProjectFeedback,
+	issueRepo,
 	offerFeedback,
 	offeredSince,
 	removeFeedbackSource,
@@ -182,9 +206,8 @@ export type Wake = {
 	alsoTo?: Array<CrewKey>
 }
 
-// The message table also has other_view_of and pick, from a removed
-// feature. Nothing reads or writes them; dropping a column is not worth a
-// migration.
+// The message table also has other_view_of, from a removed feature.
+// Nothing reads or writes it; dropping a column is not worth a migration.
 type MessageRow = {
 	id: string
 	at: string
@@ -205,6 +228,10 @@ type MessageRow = {
 	images: string | null
 	// JSON: GithubEventType.
 	github: string | null
+	woken_by: string | null
+	// JSON: AnswerPickType. Older rows hold { chosen, by, at }, from the
+	// removed other-view feature, which reads as no pick.
+	pick: string | null
 }
 
 type CharterRow = {
@@ -328,6 +355,10 @@ const toMessage = (row: MessageRow): CrewMessageType => ({
 			? { with: row.thread_with, closedAt: row.thread_closed_at }
 			: null,
 	github: row.github ? (JSON.parse(row.github) as GithubEventType) : null,
+	wokenBy: row.woken_by,
+	pick: row.pick
+		? (AnswerPickSchema.safeParse(JSON.parse(row.pick)).data ?? null)
+		: null,
 })
 
 const toDocumentSummary = (row: DocumentRow): DocumentSummaryType => ({
@@ -370,6 +401,8 @@ const CREW_KEYS = JSON.stringify(crewKeys)
 // Keys in the room's key-value storage.
 const PUBLIC_ORIGIN = 'public-origin'
 const PAINTER_STYLES_SEEDED = 'painter-styles-seeded'
+// Read once, by keyGithubLogByProject: when the one repository the GitHub
+// log followed was filled from GitHub's API.
 const GITHUB_CHECKED_AT = 'github-checked-at'
 // Pages of 100 read from GitHub's issue list in one check.
 const GITHUB_OPEN_PAGES = 10
@@ -645,7 +678,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			-- The room's copy of the repository's open issues and pull requests,
 			-- and of those closed in the last GITHUB_CLOSED_DAYS. GitHub's
 			-- webhook keeps it current, and the hourly cron checks it against
-			-- the API. labels is JSON: Array<string>.
+			-- the API. labels is JSON: Array<string>. This is its first shape:
+			-- keyGithubLogByProject rebuilds it, and github_deploy, keyed by
+			-- project and repository.
 			create table if not exists github_item (
 				number integer primary key,
 				kind text not null,
@@ -657,8 +692,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				updated_at text not null,
 				closed_at text
 			);
-			-- The apps the admin builds. The GitHub log above holds one
-			-- repository: the oldest project's that has one (githubProject).
+			-- The apps the admin builds. keyGithubLogByProject moves repo into
+			-- project_repo and drops it.
 			create table if not exists project (
 				key text primary key,
 				name text not null,
@@ -666,6 +701,23 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				url text,
 				description text not null default '',
 				created_at text not null
+			);
+			-- Each project's GitHub repositories, its main one at position 0
+			-- (worker/crew/github-repos.ts).
+			create table if not exists project_repo (
+				repo text primary key collate nocase,
+				project text not null,
+				position integer not null,
+				checked_at text
+			);
+			-- The admin's focus for each project, keyed by the project's key.
+			-- A project with no row is active with no stance.
+			create table if not exists focus (
+				project text primary key,
+				state text not null,
+				stance text not null default '',
+				milestone text,
+				updated_at text not null
 			);
 			-- Each webhook delivery's X-GitHub-Delivery, so a redelivery posts
 			-- nothing twice.
@@ -698,6 +750,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				outcome text not null,
 				room text not null,
 				issue integer,
+				-- The repository issue is on; null means the project's main one.
+				repo text,
 				note text,
 				agent text not null,
 				at text not null,
@@ -743,10 +797,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			() => this.seedSunloProject(),
 			() => this.moveCommonRoomToSunlo(),
 			() => this.giveEachAgentItsRoom(),
-			() =>
-				this.ctx.storage.transactionSync(() =>
-					scopeFeedbackByProject(this.sql.bind(this), 'sunlo')
-				),
+			() => this.addAnswerLinks(),
+			() => this.keyGithubLogByProject(),
+			() => this.scopeFeedbackByProject(),
 		]
 		if (version < migrations.length) {
 			for (const migrate of migrations.slice(version)) migrate()
@@ -762,6 +815,28 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		this.sql`
 			insert or ignore into project (key, name, repo, url, description, created_at)
 			values ('sunlo', 'Sunlo', 'mhsnook/sunlo', 'https://sunlo.app', ${SUNLO_DESCRIPTION}, ${now()})`
+	}
+
+	// Feedback triage was keyed by the id of a row in Sunlo's database, so
+	// every existing row is Sunlo's. One transaction, as below.
+	private scopeFeedbackByProject() {
+		this.ctx.storage.transactionSync(() =>
+			scopeFeedbackByProject(this.sql.bind(this), 'sunlo')
+		)
+	}
+
+	// The GitHub log held one repository, and a project one `repo`. One
+	// transaction, so a failure leaves the old tables whole for the next
+	// start to try again.
+	private keyGithubLogByProject() {
+		this.ctx.storage.transactionSync(() => {
+			keyGithubLogByProject(
+				this.sql.bind(this),
+				(table) => this.tableColumns(table),
+				this.ctx.storage.kv.get<string>(GITHUB_CHECKED_AT) ?? null
+			)
+			this.ctx.storage.kv.delete(GITHUB_CHECKED_AT)
+		})
 	}
 
 	// There was one shared room, the Common Room, at the place "room". What
@@ -976,6 +1051,17 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		if (!this.tableColumns('run').has('error')) {
 			this.sql`alter table run add column error text`
 		}
+	}
+
+	// An agent's message in a shared room names the admin's message whose run
+	// posted it, so the answers to one message can be found.
+	private addAnswerLinks() {
+		if (!this.tableColumns('message').has('woken_by')) {
+			this.sql`alter table message add column woken_by text`
+		}
+		this.sql`
+			create index if not exists message_woken_by on message (woken_by)
+			where woken_by is not null`
 	}
 
 	private addGithubLines() {
@@ -1281,6 +1367,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		body: string
 		card: CardType | null
 		place: PlaceType
+		// The run that posts: null for the main run, a side-thread's first
+		// message for a thread run. Only a main run's post can answer the
+		// admin, since run_message holds the main run's messages alone.
+		thread?: RunKey
 	}): { message: CrewMessageType; wake: Array<Wake> } {
 		const message = this.insert({
 			author: input.agent,
@@ -1289,6 +1379,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			routing: null,
 			card: input.card,
 			place: input.place,
+			wokenBy:
+				input.thread === null && isSharedPlace(input.place)
+					? this.wokenBy(input.agent, input.place)
+					: null,
 		})
 		const placeRoom = roomOfPlace(input.place)
 		if (input.card) {
@@ -1310,6 +1404,91 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			})
 		}
 		return { message, wake }
+	}
+
+	// The admin's message in `place` that the agent's current main run is
+	// answering: the earliest it received there that the agent has not
+	// answered yet, else the latest, when several joined one run.
+	private wokenBy(agent: CrewKey, place: SharedPlaceType) {
+		const asked = this.sql<{ id: string; answered: number }>`
+			select message.id, exists (
+				select 1 from message as answer
+				where answer.woken_by = message.id and answer.author = ${agent}
+			) as answered
+			from run_message
+			join message on message.id = run_message.message_id
+			where run_message.agent = ${agent} and message.place = ${place}
+				and message.author like 'admin:%'
+			order by message.at`
+		return answering(asked)
+	}
+
+	// The admin liked one of the answers two or more agents posted to their
+	// message, changed which, or took it back (`answer` null). Every agent
+	// that answered hears it on its next run, without waking.
+	pickAnswer(input: {
+		messageId: string
+		answer: string | null
+		why: string | null
+		name: string
+	}):
+		| { ok: true; message: CrewMessageType }
+		| { ok: false; status: 404 | 409; error: string } {
+		const question = this.messageById(input.messageId)
+		if (!question || !isSharedPlace(question.place)) {
+			return { ok: false, status: 404, error: 'No such message' }
+		}
+		const answers = sideBySideAnswers(
+			question,
+			this.sql<MessageRow>`
+				select * from message where woken_by = ${question.id}
+				order by at`.map(toMessage)
+		)
+		if (!answers) {
+			return {
+				ok: false,
+				status: 409,
+				error: 'Fewer than two agents answered this message',
+			}
+		}
+		if (input.answer && !answers.some((a) => a.id === input.answer)) {
+			return {
+				ok: false,
+				status: 404,
+				error: 'That is not one of the answers to this message',
+			}
+		}
+		const previous = question.pick
+		const unchanged = input.answer
+			? previous?.answer === input.answer && previous.why === input.why
+			: !previous
+		if (unchanged) return { ok: true, message: question }
+		const next = input.answer
+			? { answer: input.answer, by: input.name, at: now(), why: input.why }
+			: null
+		this.sql`
+			update message set pick = ${next ? JSON.stringify(next) : null}
+			where id = ${question.id}`
+		const room =
+			this.sharedRooms().find((shared) => shared.place === question.place)
+				?.name ?? 'a shared room'
+		const notes = pickNotes(
+			{
+				question,
+				answers,
+				room: room.replace(/^The /, 'the '),
+				previous,
+				next,
+			},
+			(agent, note) =>
+				this.sql`
+					delete from admin_change where agent = ${agent} and what = ${note}
+					returning id`.length > 0
+		)
+		for (const { agent, note } of notes) this.adminChanged(agent, note)
+		const message = { ...question, pick: next }
+		this.push({ type: 'message', message })
+		return { ok: true, message }
 	}
 
 	// ---- Side-threads ------------------------------------------------------
@@ -1459,6 +1638,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			adminChanges: this.takeAdminChanges(agent),
 			commonKnowledge: this.commonKnowledge(),
 			projects: this.briefedProjects(),
+			focus: this.briefedFocus(),
 			sitrep: this.sitrep(),
 			charter: this.charter(roomOf(agent)),
 			workspace: this.workspace(agent),
@@ -1680,12 +1860,13 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			adminChanges: this.takeAdminChanges(agent),
 			commonKnowledge: this.commonKnowledge(),
 			projects: this.briefedProjects(),
+			focus: this.briefedFocus(),
+			wokenIn: this.wokenIn(messageId),
 			sitrep: this.sitrep(),
 			documents: this.documents(room),
 			github: githubAccess[agent]
 				? {
 						access: githubAccess[agent],
-						repo: this.githubProject()?.repo ?? null,
 						connected: githubConfigured(this.env),
 						log: this.githubLog(),
 					}
@@ -2089,6 +2270,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		actions: Array<ActionType>
 		ref?: number
 		draft?: GithubDraftType
+		repo?: GithubRepoType
 		sketches?: Array<SketchType>
 		layout?: CardType['layout']
 		from?: SketchOriginType
@@ -2106,6 +2288,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				actions: input.actions,
 				ref: input.ref ?? null,
 				...(input.draft ? { draft: input.draft } : {}),
+				...(input.repo ? { repo: input.repo } : {}),
 				...(input.sketches ? { sketches: input.sketches } : {}),
 				...(input.layout ? { layout: input.layout } : {}),
 				...(input.from ? { from: input.from } : {}),
@@ -2689,6 +2872,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	draftForGithub(input: {
 		author: CrewKey
 		draft: GithubDraftType
+		repo: GithubRepoType
 		why: string
 	}) {
 		const { draft } = input
@@ -2699,6 +2883,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			body: input.why,
 			actions: [FILE],
 			draft,
+			repo: input.repo,
 		})
 	}
 
@@ -2745,13 +2930,20 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				error: personalDataRefusal('Not filed', found),
 			}
 		}
-		const project = this.githubProject()
-		const github = project && githubFor(this.env, project.repo)
+		const at = message.card?.repo ?? this.githubRepos()[0] ?? null
+		if (at && !this.listsRepo(at)) {
+			return {
+				ok: false,
+				status: 409,
+				error: `No project lists ${at.repo} any more, so this draft has nowhere to go`,
+			}
+		}
+		const github = at && githubFor(this.env, at.repo)
 		if (!github) {
 			return {
 				ok: false,
 				status: 503,
-				error: project
+				error: at
 					? 'GitHub is not connected: the GitHub App is not set up'
 					: 'No project has a repository yet',
 			}
@@ -2795,6 +2987,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				drafted,
 				filed: input.draft,
 				result,
+				repo: at.repo,
 				by: input.name,
 				note: input.note,
 			}),
@@ -2944,27 +3137,87 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	projects(): Array<ProjectType> {
-		return this.sql<ProjectType>`
-			select key, name, repo, url, description from project
-			order by created_at, key`
+		const repos = projectRepos(this.sql.bind(this))
+		return this.sql<Omit<ProjectType, 'repos'>>`
+			select key, name, url, description from project
+			order by created_at, key`.map((row) =>
+			Object.assign(row, {
+				repos: repos
+					.filter((at) => at.project === row.key)
+					.map((at) => at.repo),
+			})
+		)
 	}
 
-	// False when `project` is new and its key is taken.
-	saveProject(project: ProjectType, isNew: boolean) {
-		const taken =
+	saveProject(
+		project: ProjectType,
+		isNew: boolean
+	): { ok: true } | { ok: false; status: 404 | 409; error: string } {
+		const exists =
 			this.sql`select 1 from project where key = ${project.key}`.length > 0
-		if (isNew ? taken : !taken) return false
-		const followed = this.githubProject()?.repo
+		if (isNew && exists) {
+			return { ok: false, status: 409, error: 'A project already has this key' }
+		}
+		if (!isNew && !exists) {
+			return { ok: false, status: 404, error: 'No such project' }
+		}
+		const sql = this.sql.bind(this)
+		const taken = repoTaken(sql, project.key, project.repos)
+		if (taken) {
+			return {
+				ok: false,
+				status: 409,
+				error: `${taken.repo} is already the ${taken.project} project's`,
+			}
+		}
 		this.sql`
-			insert into project (key, name, repo, url, description, created_at)
-			values (${project.key}, ${project.name}, ${project.repo}, ${project.url}, ${project.description}, ${now()})
+			insert into project (key, name, url, description, created_at)
+			values (${project.key}, ${project.name}, ${project.url}, ${project.description}, ${now()})
 			on conflict (key) do update set
 				name = excluded.name,
-				repo = excluded.repo,
 				url = excluded.url,
 				description = excluded.description`
-		this.forgetGithubLogUnless(followed)
+		setProjectRepos(sql, project.key, project.repos)
+		this.push({ type: 'github' })
+		return { ok: true }
+	}
+
+	// Every project's focus, in the projects' order, with the default for a
+	// project the admin has not set one for.
+	focus(): Array<FocusType> {
+		return focusOf(
+			this.projects(),
+			this.sql<FocusRow>`select * from focus`.map(toFocus)
+		)
+	}
+
+	// Only the admin writes a project's focus. False for a project the room
+	// does not have.
+	setFocus(project: string, input: FocusInputType) {
+		if (!this.sql`select 1 from project where key = ${project}`.length) {
+			return false
+		}
+		const { state, stance, milestone } = FocusInputSchema.parse(input)
+		this.sql`
+			insert into focus (project, state, stance, milestone, updated_at)
+			values (${project}, ${state}, ${stance}, ${milestone}, ${now()})
+			on conflict (project) do update set
+				state = excluded.state,
+				stance = excluded.stance,
+				milestone = excluded.milestone,
+				updated_at = excluded.updated_at`
+		this.push({ type: 'focus' })
 		return true
+	}
+
+	private briefedFocus(): Array<BriefedFocusType> {
+		const projects = this.projects()
+		const names = new Map(projects.map((p) => [p.key, p.name]))
+		const rows = this.sql<FocusRow>`select * from focus`.map(toFocus)
+		return focusOf(projects, rows).map((focus) => ({
+			...focus,
+			name: names.get(focus.project) ?? focus.project,
+		}))
 	}
 
 	// Each project with the rules the admin keeps for it, for a briefing.
@@ -2983,37 +3236,79 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	removeProject(key: string) {
-		const followed = this.githubProject()?.repo
 		const removed =
 			this.sql`delete from project where key = ${key} returning key`.length > 0
 		if (removed) {
 			this.sql`delete from charter where room = ${projectPlace(key)}`
+			forgetProjectRepos(this.sql.bind(this), key)
 			forgetProjectFeedback(this.sql.bind(this), key)
 			this.push({ type: 'charter', room: projectPlace(key) })
+			this.sql`delete from focus where project = ${key}`
+			this.push({ type: 'focus' })
+			this.push({ type: 'github' })
 		}
-		this.forgetGithubLogUnless(followed)
 		return removed
 	}
 
-	// The log holds one repository's items under their numbers, so it starts
-	// again when the repository it follows changes: the next hourly cron
-	// fills it from GitHub's API.
-	private forgetGithubLogUnless(followed: string | undefined) {
-		if (this.githubProject()?.repo === followed) return
-		this.sql`delete from github_item`
-		this.sql`delete from github_deploy`
-		this.ctx.storage.kv.delete(GITHUB_CHECKED_AT)
-		this.push({ type: 'github' })
+	// Every repository the projects list, oldest project first, each one's
+	// main repository first.
+	githubRepos(): Array<GithubRepoType> {
+		return projectRepos(this.sql.bind(this)).map(({ project, repo }) => ({
+			project,
+			repo,
+		}))
 	}
 
-	// The project whose repository the GitHub log and the GitHub tools follow.
-	githubProject(): (ProjectType & { repo: string }) | null {
-		const project = this.projects().find((project) => project.repo)
-		return project?.repo ? { ...project, repo: project.repo } : null
+	// The repository a GitHub tool call works on (resolveGithubTarget).
+	// `messageId` is the message that woke the run, as its briefing had it.
+	githubTarget(
+		input: { project?: string; repo?: string },
+		messageId: string | null
+	) {
+		return resolveGithubTarget(this.projects(), input, this.wokenIn(messageId))
+	}
+
+	// The key of the project whose room the message that woke a run was
+	// written in, or null.
+	private wokenIn(messageId: string | null) {
+		return projectOfPlace(
+			(messageId && this.messageById(messageId)?.place) || ''
+		)
 	}
 
 	keepsakes(at: string) {
 		return keepsakesYaml(this.sql.bind(this), at)
+	}
+
+	// ---- The settings page: everything kept, in bulk (worker/crew/kept.ts) ---
+
+	kept() {
+		return readKept(this.sql.bind(this))
+	}
+
+	deleteKept(items: Array<KeptRefType>) {
+		return this.keptBatch(() => deleteKept(this.sql.bind(this), items, now()))
+	}
+
+	moveKept(input: KeptMoveType) {
+		return this.keptBatch(() => moveKept(this.sql.bind(this), input, now()))
+	}
+
+	private keptBatch(
+		batch: () => KeptResult | { error: string }
+	): { count: number } | { error: string } {
+		return this.ctx.storage.transactionSync(() => {
+			const result = batch()
+			if ('error' in result) return result
+			for (const { agent, what } of result.notices) {
+				this.adminChanged(agent, what)
+			}
+			for (const room of result.charters) {
+				this.push({ type: 'charter', room: room as CharterKeyType })
+			}
+			if (result.knowledge) this.push({ type: 'common-knowledge' })
+			return { count: result.count }
+		})
 	}
 
 	commonKnowledge(): Array<CommonKnowledgeType> {
@@ -3227,28 +3522,37 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// ---- GitHub's log -------------------------------------------------------
 
 	// One verified webhook delivery. Its line in the project's room has no
-	// routing, so it wakes nobody. False for a delivery the room has seen.
+	// routing, so it wakes nobody. False for a delivery, or a change, the room has seen.
 	githubDelivery(
 		delivery: string,
 		result: Extract<WebhookResult, { kind: 'item' | 'remove' | 'deploy' }>
 	) {
 		const sql = this.sql.bind(this)
 		if (!takeDelivery(sql, delivery)) return false
+		if (!takeDelivery(sql, result.sameAs)) return false
+		// The route matched the repository in an earlier call; the admin may
+		// have taken it off its project since.
+		const from =
+			result.kind === 'remove'
+				? result.at
+				: result.kind === 'deploy'
+					? result.deploy
+					: result.item
+		if (!this.listsRepo(from)) return true
 		if (result.kind === 'remove') {
-			removeGithubItem(sql, result.number)
+			removeGithubItem(sql, result.at, result.number)
 		} else if (result.kind === 'deploy') {
 			writeGithubDeploy(sql, result.deploy)
 		} else {
 			writeGithubItem(sql, result.item)
-			const project = this.githubProject()
-			if (result.event && project) {
+			if (result.event) {
 				this.insert({
 					author: GITHUB_AUTHOR,
 					authorName: 'GitHub',
 					body: githubEventLine(result.event),
 					routing: null,
 					card: null,
-					place: projectPlace(project.key),
+					place: projectPlace(result.item.project),
 					github: result.event,
 				})
 			}
@@ -3258,32 +3562,57 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	// The hourly cron prunes the room's copy of GitHub. GitHub's webhook only
-	// reports changes, so the copy also starts with one backfill from GitHub's
-	// API: the open items and those closed in the last GITHUB_CLOSED_DAYS.
-	// After the first backfill that succeeds, this reads nothing from GitHub.
-	// It also asks the Workers about builds that are not live yet.
+	// reports changes, so each repository's copy also starts with one
+	// backfill from GitHub's API: the open items and those closed in the last
+	// GITHUB_CLOSED_DAYS. After a repository's first backfill that succeeds,
+	// this reads nothing more of it from GitHub. It also asks the Workers
+	// about builds that are not live yet. The repositories it filled.
 	async tendGithubLog() {
-		pruneGithubLog(this.sql.bind(this))
-		await this.checkLiveDeploys()
-		const kv = this.ctx.storage.kv
-		if (kv.get(GITHUB_CHECKED_AT)) return false
-		const project = this.githubProject()
-		const github = project && githubFor(this.env, project.repo)
-		if (!github) return false
-		const started = now()
-		const since = daysBefore(Date.now(), GITHUB_CLOSED_DAYS)
-		const pages = await Promise.all([
-			github.issuePages({ state: 'open', pages: GITHUB_OPEN_PAGES }),
-			github.issuePages({ state: 'all', since, pages: GITHUB_RECENT_PAGES }),
-		])
 		const sql = this.sql.bind(this)
-		for (const data of pages.flatMap((page) => page.items)) {
-			const item = githubItemOf(data, project.repo)
-			if (item) writeGithubItem(sql, item)
-		}
-		kv.put(GITHUB_CHECKED_AT, started)
-		this.push({ type: 'github' })
-		return true
+		pruneGithubLog(sql)
+		await this.checkLiveDeploys()
+		const waiting = projectRepos(sql).filter((at) => !at.checkedAt)
+		const filled = await Promise.all(
+			waiting.map(async ({ project, repo }) => {
+				const at = { project, repo }
+				const started = now()
+				const since = daysBefore(Date.now(), GITHUB_CLOSED_DAYS)
+				try {
+					const github = githubFor(this.env, repo)
+					if (!github) return null
+					const pages = await Promise.all([
+						github.issuePages({ state: 'open', pages: GITHUB_OPEN_PAGES }),
+						github.issuePages({
+							state: 'all',
+							since,
+							pages: GITHUB_RECENT_PAGES,
+						}),
+					])
+					// The repository may have left its project while GitHub answered.
+					if (!this.listsRepo(at)) return null
+					for (const data of pages.flatMap((page) => page.items)) {
+						const item = githubItemOf(data, at)
+						if (item) writeGithubItem(sql, item)
+					}
+					markRepoChecked(sql, at, started)
+					return repo
+				} catch (error) {
+					console.error(`Could not fill the GitHub list of ${repo}`, error)
+					return null
+				}
+			})
+		)
+		const repos = filled.filter((repo) => repo !== null)
+		if (repos.length) this.push({ type: 'github' })
+		return repos
+	}
+
+	private listsRepo(at: GithubRepoType) {
+		return (
+			this.sql`
+				select 1 from project_repo
+				where project = ${at.project} and repo = ${at.repo}`.length > 0
+		)
 	}
 
 	// Asks each Worker with a build that is not live yet which commit it
@@ -3291,17 +3620,23 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// True when no build is left waiting.
 	async checkLiveDeploys() {
 		const sql = this.sql.bind(this)
-		const workers = workersAwaitingLive(sql)
-		const project = this.githubProject()
+		const projects = this.projects()
 		const answers = await Promise.all(
-			workers.map(async (worker) => ({
-				worker,
-				commit: await liveCommit(this.env, worker, project),
-			}))
+			workersAwaitingLive(sql).map(async (waiting) =>
+				Object.assign(waiting, {
+					commit: await liveCommit(
+						this.env,
+						waiting.worker,
+						projects.find((project) => project.key === waiting.project) ?? null
+					),
+				})
+			)
 		)
 		let changed = false
-		for (const { worker, commit } of answers) {
-			if (commit && markGithubDeployLive(sql, worker, commit)) changed = true
+		for (const { worker, commit, ...from } of answers) {
+			if (commit && markGithubDeployLive(sql, from, worker, commit)) {
+				changed = true
+			}
 		}
 		if (changed) this.push({ type: 'github' })
 		return workersAwaitingLive(sql).length === 0
@@ -3312,7 +3647,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			items: githubItems(this.sql.bind(this)),
 			deploys: githubDeploys(this.sql.bind(this)),
 			deploysSince: daysBefore(Date.now(), GITHUB_DEPLOY_DAYS),
-			checkedAt: this.ctx.storage.kv.get<string>(GITHUB_CHECKED_AT) ?? null,
+			repos: projectRepos(this.sql.bind(this)),
 		}
 	}
 
@@ -3364,6 +3699,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		parent?: string | null
 		threadWith?: CrewKey
 		github?: GithubEventType
+		wokenBy?: string | null
 	}): CrewMessageType {
 		const row: MessageRow = {
 			id: `${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}`,
@@ -3383,10 +3719,12 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			thread_run_at: null,
 			images: input.images?.length ? JSON.stringify(input.images) : null,
 			github: input.github ? JSON.stringify(input.github) : null,
+			woken_by: input.wokenBy ?? null,
+			pick: null,
 		}
 		this.sql`
-			insert into message (id, at, author, author_name, body, routing, card, answer, place, parent, receipt, thread_with, images, github)
-			values (${row.id}, ${row.at}, ${row.author}, ${row.author_name}, ${row.body}, ${row.routing}, ${row.card}, ${row.answer}, ${row.place}, ${row.parent}, ${row.receipt}, ${row.thread_with}, ${row.images}, ${row.github})`
+			insert into message (id, at, author, author_name, body, routing, card, answer, place, parent, receipt, thread_with, images, github, woken_by)
+			values (${row.id}, ${row.at}, ${row.author}, ${row.author_name}, ${row.body}, ${row.routing}, ${row.card}, ${row.answer}, ${row.place}, ${row.parent}, ${row.receipt}, ${row.thread_with}, ${row.images}, ${row.github}, ${row.woken_by})`
 		const message = toMessage(row)
 		const threadIn = row.parent ? this.messageById(row.parent)?.place : null
 		this.push(
@@ -3620,10 +3958,24 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			outcome: FeedbackOutcome
 			room: RoomKey
 			issue: number | null
+			repo: string | null
 			note: string | null
 		}
-	) {
-		return triageFeedback(this.sql.bind(this), { ...input, agent }, now())
+	): { ok: true } | { ok: false; error: string } {
+		const project = this.projects().find((row) => row.key === input.project)
+		const at = issueRepo(project?.repos ?? [], input.issue, input.repo)
+		if (!at.ok) return at
+		const recorded = triageFeedback(
+			this.sql.bind(this),
+			{ ...input, repo: at.repo, agent },
+			now()
+		)
+		return recorded
+			? { ok: true }
+			: {
+					ok: false,
+					error: `No feedback item ${input.feedbackId} was given to you. Use an id from the <feedback-triage> message.`,
+				}
 	}
 
 	// An agent's own edit, in the workspace or on GitHub: it goes in the

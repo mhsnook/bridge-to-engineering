@@ -322,12 +322,16 @@ export function filingReport(input: {
 	drafted: GithubDraftType
 	filed: GithubDraftType
 	result: Filed
+	// owner/name, where it was filed.
+	repo: string
 	by: string
 	note: string | null
 }) {
 	const { drafted, filed, result, by, note } = input
 	const where =
-		filed.type === 'comment' ? result.url : `#${result.number}, ${result.url}`
+		filed.type === 'comment'
+			? result.url
+			: `${input.repo}#${result.number}, ${result.url}`
 	const opening = `${by} filed your ${filed.type} draft "${draftTitle(drafted)}" (${where})`
 	const roadmap =
 		filed.type === 'comment' ? '' : ' Put its number in the Roadmap.'
@@ -349,8 +353,10 @@ export function filingReport(input: {
 }
 
 // One receipt line for a direct edit, built from what the tool changed.
+// `issue` is "owner/name#812": a receipt lands in the agent's own room, where
+// no one project applies.
 export function describeIssueEdit(
-	issueNumber: number,
+	issue: string,
 	change: IssueChange,
 	milestoneTitle: string | null
 ) {
@@ -366,10 +372,14 @@ export function describeIssueEdit(
 		change.state === 'closed' && 'closed it',
 		change.state === 'open' && 'reopened it',
 	].filter((part): part is string => !!part)
-	return `edited #${issueNumber}: ${parts.join('; ')}`
+	return `edited ${issue}: ${parts.join('; ')}`
 }
 
-export function describeMilestoneEdit(title: string, change: MilestoneChange) {
+export function describeMilestoneEdit(
+	repo: string,
+	title: string,
+	change: MilestoneChange
+) {
 	const parts = [
 		change.title !== undefined && `title to "${change.title}"`,
 		change.description !== undefined && 'description',
@@ -377,5 +387,5 @@ export function describeMilestoneEdit(title: string, change: MilestoneChange) {
 		change.state === 'closed' && 'closed it',
 		change.state === 'open' && 'reopened it',
 	].filter((part): part is string => !!part)
-	return `edited milestone "${title}": ${parts.join('; ')}`
+	return `edited ${repo}'s milestone "${title}": ${parts.join('; ')}`
 }

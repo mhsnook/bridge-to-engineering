@@ -11,6 +11,7 @@ import { documentQuery, revisionQuery, useSaveDocument } from '@/lib/crew'
 import { dayLabel } from '@/lib/format'
 import { documentStatus } from '@/lib/documents'
 import { CrewText } from './crew-parts'
+import { RefScope } from './ref-links'
 import { Empty } from './workspace-parts'
 
 type Mode =
@@ -107,7 +108,9 @@ export function DocumentView({
 				/>
 			) : document.text ? (
 				<div className="text-sm" data-testid="document-text">
-					<CrewText text={document.text} />
+					<RefScope value={null}>
+						<CrewText text={document.text} />
+					</RefScope>
 				</div>
 			) : (
 				<Empty>Nobody has written {document.name} yet.</Empty>
@@ -283,7 +286,9 @@ function RevisionView({
 			</div>
 			{old.data ? (
 				<div className="text-sm">
-					<CrewText text={old.data.text} />
+					<RefScope value={null}>
+						<CrewText text={old.data.text} />
+					</RefScope>
 				</div>
 			) : old.isError ? (
 				<p className="text-danger-700 text-sm">{old.error.message}</p>

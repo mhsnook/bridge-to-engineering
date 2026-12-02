@@ -312,18 +312,19 @@ export function feedbackItems(
 }
 
 /**
- * What a triage run is told about its project. Its GitHub tools read the
- * one repository the room follows, which may be another project's.
+ * What a triage run is told about its project: which project to pass to the
+ * GitHub tools, and which repositories that reaches.
  */
-export function triageAbout(
-	project: { key: string; name: string; repo: string | null },
-	followedRepo: string | null
-) {
+export function triageAbout(project: {
+	key: string
+	name: string
+	repos: Array<string>
+}) {
 	const about = `These items are from ${project.name} (\`${project.key}\`).`
-	if (project.repo && project.repo === followedRepo) {
-		return `${about} Your GitHub tools read its repository, ${project.repo}.`
+	if (!project.repos.length) {
+		return `${about} It has no repository on GitHub, so use for_admin where you would use filed or planned.`
 	}
-	return `${about} Your GitHub tools read ${followedRepo ?? 'no repository'}, which is not this project's, so use for_admin where you would use filed or planned.`
+	return `${about} Pass project "${project.key}" to the GitHub tools; it has ${project.repos.join(', ')}.`
 }
 
 /**

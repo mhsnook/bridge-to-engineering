@@ -8,8 +8,8 @@ import {
 	type QueryClient,
 } from '@tanstack/react-query'
 import {
+	BookOpen,
 	Cpu,
-	Languages,
 	Martini,
 	Palette,
 	Star,
@@ -35,6 +35,7 @@ import {
 	roomOfPlace,
 	isThreadPlace,
 	RoomSnapshotSchema,
+	type RoomSnapshotType,
 	RoomThreadSchema,
 	RunSchema,
 	WorkspaceSchema,
@@ -55,6 +56,7 @@ import {
 	type StepActionInputType,
 } from '../../shared/crew'
 import { adminFetch, adminRequest } from './api'
+import { focusQuery } from './focus'
 import { uploadOnce } from './images'
 
 export const crewIcons: Record<CrewKey, LucideIcon> = {
@@ -62,16 +64,9 @@ export const crewIcons: Record<CrewKey, LucideIcon> = {
 	'command-2': Cpu,
 	'product-1': Wrench,
 	'product-2': Palette,
-	'library-1': Languages,
+	'library-1': BookOpen,
 	'learnership-1': Martini,
 }
-
-// The route adds the repository GitHub's log follows, which a "#854" links
-// into.
-const RoomResponseSchema = RoomSnapshotSchema.extend({
-	githubRepo: z.string().nullable(),
-})
-type RoomResponseType = z.infer<typeof RoomResponseSchema>
 
 // Every shared room's snapshot carries the room's synced state, so a caller
 // that only wants the state takes the Ready Room's.
@@ -79,7 +74,7 @@ export const roomQuery = (place: SharedPlaceType = READY_ROOM) =>
 	queryOptions({
 		queryKey: ['crew', 'room', place],
 		queryFn: async () =>
-			RoomResponseSchema.parse(
+			RoomSnapshotSchema.parse(
 				await adminFetch(`crew/room?place=${encodeURIComponent(place)}`)
 			),
 		// The live socket keeps this current.
@@ -652,6 +647,8 @@ const pendingMessage = (
 	parent: null,
 	thread: null,
 	github: null,
+	wokenBy: null,
+	pick: null,
 })
 
 // A message someone else wrote after the admin last opened its timeline.
@@ -769,6 +766,28 @@ export function useCorrectRouting() {
 	})
 }
 
+// The admin likes one of the answers agents posted side by side to
+// `messageId`, their own message, or takes the pick back (`answer` null).
+export function usePickAnswer() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: {
+			messageId: string
+			answer: string | null
+			why?: string
+		}) =>
+			CrewMessageSchema.parse(
+				await adminFetch(
+					`crew/messages/${input.messageId}/pick`,
+					input.answer
+						? { method: 'PUT', json: { answer: input.answer, why: input.why } }
+						: { method: 'DELETE' }
+				)
+			),
+		onSuccess: (message) => upsertMessage(queryClient, message),
+	})
+}
+
 // Files a "github" card's draft, as the admin edited it. The socket brings
 // the answered card back, and the note as the admin's own message.
 export function useFileDraft() {
@@ -857,9 +876,11 @@ export function useCrewLive() {
 					['crew', 'thread'],
 					commandQuery().queryKey,
 					['crew', 'charter'],
+					focusQuery().queryKey,
 					['crew', 'workspace'],
 					['crew', 'documents'],
 					['crew', 'document'],
+					['crew', 'kept'],
 					painterStylesQuery().queryKey,
 					githubLogQuery().queryKey,
 					runsQuery().queryKey,
@@ -870,7 +891,7 @@ export function useCrewLive() {
 			opened.current = true
 		},
 		onStateUpdate: (state) => {
-			queryClient.setQueriesData<RoomResponseType>(
+			queryClient.setQueriesData<RoomSnapshotType>(
 				{ queryKey: ['crew', 'room'] },
 				(room) => (room ? { ...room, ...state } : room)
 			)
@@ -890,6 +911,11 @@ export function useCrewLive() {
 			if (event.type === 'charter') {
 				void queryClient.invalidateQueries({
 					queryKey: charterQuery(event.room).queryKey,
+				})
+			}
+			if (event.type === 'focus') {
+				void queryClient.invalidateQueries({
+					queryKey: focusQuery().queryKey,
 				})
 			}
 			if (event.type === 'painter-styles') {
@@ -924,6 +950,13 @@ export function useCrewLive() {
 				void queryClient.invalidateQueries({
 					queryKey: workspaceQuery(event.agent).queryKey,
 				})
+			}
+			if (
+				event.type === 'workspace' ||
+				event.type === 'charter' ||
+				event.type === 'common-knowledge'
+			) {
+				void queryClient.invalidateQueries({ queryKey: ['crew', 'kept'] })
 			}
 		},
 	})

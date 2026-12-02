@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Pencil } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -7,11 +8,14 @@ import {
 	displayName,
 	draftBody,
 	isCrewKey,
+	mainRepo,
 	type CrewMessageType,
 	type GithubDraftType,
 } from '../../../shared/crew'
 import { useFileDraft } from '@/lib/crew'
+import { projectsQuery } from '@/lib/projects'
 import { CardActions, CardFrame, CrewText } from './crew-parts'
+import { RefScope } from './ref-links'
 
 const draftLabel = (draft: GithubDraftType) =>
 	draft.type === 'issue'
@@ -40,6 +44,17 @@ export function GithubCard({
 	const agent = isCrewKey(message.author)
 		? displayName(message.author)
 		: 'the agent'
+	// A card from before projects kept several repositories files to the
+	// oldest project's main repository, as the room does.
+	const { data: fallback } = useQuery({
+		...projectsQuery(),
+		select: (projects) => {
+			const project = projects.find((item) => item.repos.length)
+			return project ? { project: project.key, repo: mainRepo(project) } : null
+		},
+		enabled: !message.card?.repo,
+	})
+	const at = message.card?.repo ?? fallback ?? null
 
 	return (
 		<CardFrame
@@ -54,10 +69,21 @@ export function GithubCard({
 			<div className="text-muted-foreground text-sm">
 				<CrewText text={message.body} />
 			</div>
+			{at?.repo && (
+				<p
+					className="text-muted-foreground text-xs"
+					data-testid="github-draft-repo"
+					data-key={at.repo}
+				>
+					{message.answer ? 'On' : 'For'} {at.repo}
+				</p>
+			)}
 			{editing ? (
 				<DraftEditor draft={shown} onChange={setShown} />
 			) : (
-				<DraftView draft={shown} />
+				<RefScope value={at?.project ?? null}>
+					<DraftView draft={shown} />
+				</RefScope>
 			)}
 			{open && (
 				<Textarea

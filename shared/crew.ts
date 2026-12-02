@@ -28,8 +28,8 @@ export const roomNames: Record<RoomKey, string> = {
 	'command-2': 'Data, Data',
 	'product-1': 'Miles, Product',
 	'product-2': 'Keiko, Design',
-	'library-1': 'Hoshi, Library',
-	'learnership-1': 'Guinan, Learners',
+	'library-1': 'Hoshi, Content',
+	'learnership-1': 'Guinan, Growth',
 }
 
 export type CrewMember = {
@@ -107,14 +107,11 @@ export const crew: Record<CrewKey, CrewMember> = {
 		key: 'library-1',
 		name: 'Hoshi',
 		rank: null,
-		title: 'Learning content',
+		title: 'Content and docs',
 		looksAfter: [
-			'The phrase library: duplicates, near-duplicates and gaps',
-			'The phrase requests space, playlists and the template language',
-			'How learners and phrases spread across languages',
-			'When to hire a native-speaking translator',
-			'Comments, requests and phrases people write',
-			'Personal data that people post by mistake',
+			"Documentation: a project's README, guides, help pages and changelog",
+			'The content a project publishes: what is missing, duplicated or out of date',
+			'What people write and post in a project, and personal data they post by mistake',
 		],
 		schedule: null,
 		active: false,
@@ -123,16 +120,25 @@ export const crew: Record<CrewKey, CrewMember> = {
 		key: 'learnership-1',
 		name: 'Guinan',
 		rank: null,
-		title: 'Growth and retention',
-		looksAfter: ['Signups, invites and where new people come from'],
+		title: 'Growth and users',
+		looksAfter: [
+			'Signups, invites and where new people come from',
+			'Who uses each project, and what they ask for',
+		],
 		schedule: null,
 		active: false,
 	},
 }
 
-// An app the admin builds. `key` is how tools and links name it; `repo` is
-// owner/name on GitHub; `url` is where it runs. The description is what every
-// agent reads about it at the top of every run.
+// owner/name on GitHub. GitHub compares them without case.
+export const RepoSchema = z.string().regex(/^[\w.-]+\/[\w.-]+$/, 'owner/name')
+export const PROJECT_REPOS_MAX = 5
+export const sameRepo = (a: string, b: string) =>
+	a.toLowerCase() === b.toLowerCase()
+
+// An app the admin builds. `key` is how tools and links name it; `repos` are
+// its repositories on GitHub, the main one first; `url` is where it runs. The
+// description is what every agent reads about it at the top of every run.
 export const ProjectSchema = z.object({
 	key: z
 		.string()
@@ -140,14 +146,23 @@ export const ProjectSchema = z.object({
 		// The Ready Room's name where agents name a shared room.
 		.refine((key) => key !== READY_ROOM, 'Taken by the Ready Room'),
 	name: z.string().trim().min(1).max(80),
-	repo: z
-		.string()
-		.regex(/^[\w.-]+\/[\w.-]+$/, 'owner/name')
-		.nullable(),
+	repos: z
+		.array(RepoSchema)
+		.max(PROJECT_REPOS_MAX)
+		.refine(
+			(repos) =>
+				new Set(repos.map((repo) => repo.toLowerCase())).size === repos.length,
+			'A repository is listed twice'
+		),
 	url: z.url({ protocol: /^https?$/ }).nullable(),
 	description: z.string().trim().max(600),
 })
 export type ProjectType = z.infer<typeof ProjectSchema>
+
+// A bare "#854" in a project's room, and "<key>#854" anywhere, mean the
+// project's main repository.
+export const mainRepo = (project: Pick<ProjectType, 'repos'>) =>
+	project.repos[0] ?? null
 
 // The project whose database the one Hyperdrive binding reads: the Activity
 // page, run_sql and the activity charts in its room's details. The room
@@ -382,9 +397,17 @@ export type ActionType = z.infer<typeof ActionSchema>
 // member and not an admin, so nothing it posts wakes anyone.
 export const GITHUB_AUTHOR = 'github'
 
+// One of a project's repositories: what the GitHub log, the GitHub tools
+// and a draft's filing are about.
+export const GithubRepoSchema = z.object({
+	project: z.string(),
+	repo: z.string(),
+})
+export type GithubRepoType = z.infer<typeof GithubRepoSchema>
+
 // An issue or pull request in the room's copy of what is open on GitHub,
 // and of what closed lately.
-export const GithubItemSchema = z.object({
+export const GithubItemSchema = GithubRepoSchema.extend({
 	number: z.number().int(),
 	kind: z.enum(['issue', 'pr']),
 	title: z.string(),
@@ -410,6 +433,9 @@ export const GithubEventSchema = GithubItemSchema.pick({
 	// A merged pull request's commit on main. Lines from before it was kept
 	// have none.
 	sha: z.string().optional(),
+	// Lines from before a project kept several repositories have none: they
+	// are the main repository's of the room's project.
+	repo: z.string().optional(),
 })
 export type GithubEventType = z.infer<typeof GithubEventSchema>
 
@@ -418,7 +444,7 @@ export type GithubEventType = z.infer<typeof GithubEventSchema>
 // it, so a re-run of an old commit does not pass for a newer build. `liveAt`
 // is when the Worker first answered with this commit or a later one; a build
 // that failed or was cancelled gets it from a later build.
-export const GithubDeploySchema = z.object({
+export const GithubDeploySchema = GithubRepoSchema.extend({
 	worker: z.string(),
 	sha: z.string(),
 	outcome: z.enum(['deployed', 'failed', 'cancelled']),
@@ -452,8 +478,9 @@ export const GithubLogSchema = z.object({
 	// window starts.
 	deploys: z.array(GithubDeploySchema),
 	deploysSince: z.string(),
-	// When the room filled its copy from GitHub's API, once.
-	checkedAt: z.string().nullable(),
+	// Every repository a project lists, in the projects' order, and when the
+	// room filled its copy of it from GitHub's API, once.
+	repos: z.array(GithubRepoSchema.extend({ checkedAt: z.string().nullable() })),
 })
 export type GithubLogType = z.infer<typeof GithubLogSchema>
 
@@ -462,18 +489,32 @@ export const GITHUB_CLOSED_DAYS = 14
 // A merged pull request's line shows its builds for this long.
 export const GITHUB_DEPLOY_DAYS = 90
 
-// "#851" or "PR #852".
-export const githubRef = (item: Pick<GithubItemType, 'kind' | 'number'>) =>
-	`${item.kind === 'pr' ? 'PR ' : ''}#${item.number}`
+// "#851" or "PR #852", or with a prefix: "PR sunlo#852".
+export const githubRef = (
+	item: Pick<GithubItemType, 'kind' | 'number'>,
+	prefix = ''
+) => `${item.kind === 'pr' ? 'PR ' : ''}${prefix}#${item.number}`
+
+// How to name an issue in `at` from anywhere: "<project key>#854" for the
+// project's main repository, "owner/name#854" for any other.
+export const githubPrefix = (
+	projects: Array<Pick<ProjectType, 'key' | 'repos'>>,
+	at: GithubRepoType
+) => {
+	const project = projects.find((project) => project.key === at.project)
+	return project && sameRepo(mainRepo(project) ?? '', at.repo)
+		? project.key
+		: at.repo
+}
 
 // GitHub sends /issues/<n> on to /pull/<n> for a pull request, so this
 // holds for a number the room's copy does not have.
 export const githubIssueUrl = (repo: string, number: number) =>
 	`https://github.com/${repo}/issues/${number}`
 
-// "#851 opened: …" or "PR #852 merged: …".
+// "#851 opened: …" or "PR mhsnook/sunlo#852 merged: …".
 export const githubEventLine = (event: GithubEventType) =>
-	`${githubRef(event)} ${event.action}: ${event.title}`
+	`${githubRef(event, event.repo)} ${event.action}: ${event.title}`
 
 // An image the room keeps (the `image` table), as a message carries it.
 export const MessageImageSchema = z.object({
@@ -722,6 +763,9 @@ export const CardSchema = z.object({
 	// The charter entry a "charter" card proposes.
 	ref: z.number().nullable(),
 	draft: GithubDraftSchema.optional(),
+	// Where a "github" card files. Cards from before projects kept several
+	// repositories have none, and file to the oldest project's main one.
+	repo: GithubRepoSchema.optional(),
 	sketches: z.array(SketchSchema).optional(),
 	// A sketches card without it shows options. Only a flow stores it now;
 	// cards from before keep 'options'.
@@ -755,6 +799,18 @@ export const withImageLines = (
 	body: string,
 	images: ReadonlyArray<MessageImageType>
 ) => [body, ...images.map(imageLine)].filter(Boolean).join('\n')
+
+// The admin's pick among answers agents gave side by side, kept on the
+// admin's message (`CrewMessageType.pick`, the message table's pick column).
+// Set and cleared with PUT and DELETE /api/crew/messages/:id/pick.
+export const AnswerPickSchema = z.object({
+	// The id of the agent's message the admin liked.
+	answer: z.string(),
+	by: z.string(),
+	at: z.string(),
+	why: z.string().nullable(),
+})
+export type AnswerPickType = z.infer<typeof AnswerPickSchema>
 
 export const CrewMessageSchema = z.object({
 	id: z.string(),
@@ -794,6 +850,12 @@ export const CrewMessageSchema = z.object({
 		.nullable(),
 	// Set on the room's line for a GitHub event, whose author is GITHUB_AUTHOR.
 	github: GithubEventSchema.nullable(),
+	// On an agent's message in a shared room: the admin's message that woke
+	// the run that posted it.
+	wokenBy: z.string().nullable(),
+	// On the admin's message: the answer they liked, of those two or more
+	// agents posted to it side by side.
+	pick: AnswerPickSchema.nullable(),
 })
 export type CrewMessageType = z.infer<typeof CrewMessageSchema>
 
@@ -1068,6 +1130,8 @@ export type RoomEvent =
 	// The weekly meeting changed.
 	| { type: 'command' }
 	| { type: 'charter'; room: CharterKeyType }
+	// A project's focus changed.
+	| { type: 'focus' }
 	| { type: 'common-knowledge' }
 	| { type: 'document'; id: number }
 	| { type: 'painter-styles' }

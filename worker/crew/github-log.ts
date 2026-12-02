@@ -5,6 +5,8 @@ import {
 	type GithubDeployType,
 	type GithubEventType,
 	type GithubItemType,
+	type GithubRepoType,
+	sameRepo,
 } from '../../shared/crew'
 import { hmacKey } from '../images'
 import { labelNames } from './github'
@@ -69,21 +71,26 @@ const IssueLike = z.object({
 	pull_request: z.object({ merged_at: z.string().nullish() }).optional(),
 })
 
+// GitHub's links keep its own spelling of a repository, which may differ in
+// case from the one a project lists.
+const inRepo = (url: string, repo: string) =>
+	url.toLowerCase().startsWith(`https://github.com/${repo.toLowerCase()}/`)
+
 // An issue or pull request as the room keeps it, or null when it is not one
-// of `repository`'s.
+// of `at`'s.
 export function githubItemOf(
 	data: unknown,
-	repository: string,
+	at: GithubRepoType,
 	kind?: GithubItemType['kind']
 ): GithubItemType | null {
 	const parsed = IssueLike.safeParse(data)
 	if (!parsed.success) return null
 	const issue = parsed.data
-	if (!issue.html_url.startsWith(`https://github.com/${repository}/`)) {
-		return null
-	}
+	if (!inRepo(issue.html_url, at.repo)) return null
 	const merged = !!(issue.merged_at ?? issue.pull_request?.merged_at)
 	return {
+		project: at.project,
+		repo: at.repo,
 		number: issue.number,
 		kind: kind ?? (issue.pull_request ? 'pr' : 'issue'),
 		title: plainLine(issue.title, GITHUB_TITLE_MAX),
@@ -134,7 +141,7 @@ const WORKER_NAME_MAX = 64
 // any other check run.
 export function githubDeployOf(
 	data: unknown,
-	repository: string
+	at: GithubRepoType
 ): Omit<GithubDeployType, 'liveAt'> | null {
 	const parsed = CheckRun.safeParse(data)
 	if (!parsed.success) return null
@@ -145,7 +152,7 @@ export function githubDeployOf(
 		run.check_suite?.head_branch !== DEPLOY_BRANCH ||
 		run.status !== 'completed' ||
 		!run.completed_at ||
-		!run.html_url.startsWith(`https://github.com/${repository}/`)
+		!inRepo(run.html_url, at.repo)
 	) {
 		return null
 	}
@@ -155,6 +162,8 @@ export function githubDeployOf(
 	)
 	if (!worker) return null
 	return {
+		project: at.project,
+		repo: at.repo,
 		worker,
 		sha: run.head_sha,
 		outcome: outcomeOf(run.conclusion),
@@ -176,24 +185,39 @@ const outcomeOf = (
 			? 'cancelled'
 			: 'failed'
 
+// `sameAs` names the change itself, from what the payload says, so the same
+// change delivered twice with two X-GitHub-Delivery ids, through a
+// repository's webhook and the GitHub App's, is taken once.
 export type WebhookResult =
 	| { kind: 'ping' }
 	| { kind: 'ignore' }
 	// The item left the repository, so it leaves the room's copy.
-	| { kind: 'remove'; number: number }
+	| { kind: 'remove'; at: GithubRepoType; number: number; sameAs: string }
 	// `event` is null for a change that posts no line, such as a new label.
-	| { kind: 'item'; item: GithubItemType; event: GithubEventType | null }
-	| { kind: 'deploy'; deploy: Omit<GithubDeployType, 'liveAt'> }
+	| {
+			kind: 'item'
+			item: GithubItemType
+			event: GithubEventType | null
+			sameAs: string
+	  }
+	| { kind: 'deploy'; deploy: Omit<GithubDeployType, 'liveAt'>; sameAs: string }
 
 const LINE_ACTIONS = new Set(['opened', 'closed', 'reopened'])
 
+// The project that lists the repository a delivery names, with the project's
+// spelling of it, or null when no project does.
+export const repoOf = (repos: Array<GithubRepoType>, fullName: string) =>
+	repos.find((at) => sameRepo(at.repo, fullName)) ?? null
+
 // What one delivery means for the room, from its X-GitHub-Event name and its
 // payload. Anything but an issue, a pull request or a Workers Builds check
-// run on main of `repository` is ignored.
+// run on main of a repository in `repos` is ignored. A repository's webhook
+// and the GitHub App's send the same payload, the app's with `installation`
+// added, so both are read alike.
 export function githubWebhook(
 	name: string | null | undefined,
 	payload: unknown,
-	repository: string
+	repos: Array<GithubRepoType>
 ): WebhookResult {
 	if (name === 'ping') return { kind: 'ping' }
 	if (name !== 'issues' && name !== 'pull_request' && name !== 'check_run') {
@@ -201,26 +225,44 @@ export function githubWebhook(
 	}
 	const parsed = Payload.safeParse(payload)
 	if (!parsed.success) return { kind: 'ignore' }
-	const { action, repository: repo } = parsed.data
-	if (repo.full_name.toLowerCase() !== repository.toLowerCase()) {
-		return { kind: 'ignore' }
-	}
+	const { action, repository } = parsed.data
+	const at = repoOf(repos, repository.full_name)
+	if (!at) return { kind: 'ignore' }
 	if (name === 'check_run') {
 		const deploy =
-			action === 'completed'
-				? githubDeployOf(parsed.data.check_run, repo.full_name)
-				: null
-		return deploy ? { kind: 'deploy', deploy } : { kind: 'ignore' }
+			action === 'completed' ? githubDeployOf(parsed.data.check_run, at) : null
+		return deploy
+			? {
+					kind: 'deploy',
+					deploy,
+					sameAs: [
+						name,
+						action,
+						at.repo.toLowerCase(),
+						deploy.worker,
+						deploy.sha,
+						deploy.builtAt,
+						deploy.outcome,
+					].join(' '),
+				}
+			: { kind: 'ignore' }
 	}
 	const kind = name === 'issues' ? 'issue' : 'pr'
 	const item = githubItemOf(
 		kind === 'issue' ? parsed.data.issue : parsed.data.pull_request,
-		repo.full_name,
+		at,
 		kind
 	)
 	if (!item) return { kind: 'ignore' }
+	const sameAs = [
+		name,
+		action,
+		at.repo.toLowerCase(),
+		item.number,
+		item.updatedAt,
+	].join(' ')
 	if (kind === 'issue' && (action === 'deleted' || action === 'transferred')) {
-		return { kind: 'remove', number: item.number }
+		return { kind: 'remove', at, number: item.number, sameAs }
 	}
 	const sha =
 		item.state === 'merged'
@@ -233,15 +275,18 @@ export function githubWebhook(
 				number: item.number,
 				title: item.title,
 				url: item.url,
+				repo: at.repo,
 				...(sha ? { sha } : {}),
 			}
 		: null
-	return { kind: 'item', item, event }
+	return { kind: 'item', item, event, sameAs }
 }
 
 // ---- The room's tables (github_item, github_delivery, github_deploy) ------
 
 type GithubItemRow = {
+	project: string
+	repo: string
 	number: number
 	kind: GithubItemType['kind']
 	title: string
@@ -254,6 +299,8 @@ type GithubItemRow = {
 }
 
 const toGithubItem = (row: GithubItemRow): GithubItemType => ({
+	project: row.project,
+	repo: row.repo,
 	number: row.number,
 	kind: row.kind,
 	title: row.title,
@@ -281,9 +328,9 @@ export function takeDelivery(sql: Sql, id: string, at = Date.now()) {
 // newer one.
 export function writeGithubItem(sql: Sql, item: GithubItemType) {
 	sql`
-		insert into github_item (number, kind, title, url, labels, milestone, state, updated_at, closed_at)
-		values (${item.number}, ${item.kind}, ${item.title}, ${item.url}, ${JSON.stringify(item.labels)}, ${item.milestone}, ${item.state}, ${item.updatedAt}, ${item.closedAt})
-		on conflict (number) do update set
+		insert into github_item (project, repo, number, kind, title, url, labels, milestone, state, updated_at, closed_at)
+		values (${item.project}, ${item.repo}, ${item.number}, ${item.kind}, ${item.title}, ${item.url}, ${JSON.stringify(item.labels)}, ${item.milestone}, ${item.state}, ${item.updatedAt}, ${item.closedAt})
+		on conflict (project, repo, number) do update set
 			kind = excluded.kind,
 			title = excluded.title,
 			url = excluded.url,
@@ -295,8 +342,10 @@ export function writeGithubItem(sql: Sql, item: GithubItemType) {
 		where excluded.updated_at > github_item.updated_at`
 }
 
-export function removeGithubItem(sql: Sql, number: number) {
-	sql`delete from github_item where number = ${number}`
+export function removeGithubItem(sql: Sql, at: GithubRepoType, number: number) {
+	sql`
+		delete from github_item
+		where project = ${at.project} and repo = ${at.repo} and number = ${number}`
 }
 
 export function pruneGithubLog(sql: Sql, at = Date.now()) {
@@ -314,11 +363,13 @@ export const githubItems = (sql: Sql, at = Date.now()) =>
 		select * from github_item
 		where state = 'open'
 			or coalesce(closed_at, updated_at) >= ${daysBefore(at, GITHUB_CLOSED_DAYS)}
-		order by state = 'open' desc, coalesce(closed_at, updated_at) desc, number desc`.map(
+		order by state = 'open' desc, coalesce(closed_at, updated_at) desc, project, repo, number desc`.map(
 		toGithubItem
 	)
 
 type GithubDeployRow = {
+	project: string
+	repo: string
 	worker: string
 	sha: string
 	outcome: GithubDeployType['outcome']
@@ -335,55 +386,64 @@ export function writeGithubDeploy(
 	deploy: Omit<GithubDeployType, 'liveAt'>
 ) {
 	sql`
-		insert into github_deploy (worker, sha, outcome, built_at, ran_at, url)
-		values (${deploy.worker}, ${deploy.sha}, ${deploy.outcome}, ${deploy.builtAt}, ${deploy.builtAt}, ${deploy.url})
-		on conflict (worker, sha) do update set
+		insert into github_deploy (project, repo, worker, sha, outcome, built_at, ran_at, url)
+		values (${deploy.project}, ${deploy.repo}, ${deploy.worker}, ${deploy.sha}, ${deploy.outcome}, ${deploy.builtAt}, ${deploy.builtAt}, ${deploy.url})
+		on conflict (project, repo, worker, sha) do update set
 			outcome = excluded.outcome,
 			ran_at = excluded.ran_at,
 			url = excluded.url
 		where excluded.ran_at >= github_deploy.ran_at`
 }
 
-// The Workers whose last day of builds holds one that is not live yet.
+// The Workers, in each project's repository, whose last day of builds holds
+// one that is not live yet.
 export const workersAwaitingLive = (sql: Sql, at = Date.now()) =>
-	sql<{ worker: string }>`
-		select distinct worker from github_deploy
+	sql<GithubRepoType & { worker: string }>`
+		select distinct project, repo, worker from github_deploy
 		where outcome = 'deployed' and live_at is null
-			and built_at >= ${daysBefore(at, 1)}`.map((row) => row.worker)
+			and built_at >= ${daysBefore(at, 1)}`
 
 // `worker` answers with `sha`: that build is live, and so is every build of
-// the Worker that first finished before it, failed and cancelled ones too,
-// since the later build carries their code. Nothing changes for a commit the
-// room has no build of. True when a build became live.
+// the Worker from the same repository that first finished before it, failed
+// and cancelled ones too, since the later build carries their code. Nothing
+// changes for a commit the room has no build of. True when a build became
+// live.
 export function markGithubDeployLive(
 	sql: Sql,
+	from: GithubRepoType,
 	worker: string,
 	sha: string,
 	at = Date.now()
 ) {
 	const built = sql<{ built_at: string }>`
 		select built_at from github_deploy
-		where worker = ${worker} and sha = ${sha} and outcome = 'deployed'`[0]
+		where project = ${from.project} and repo = ${from.repo}
+			and worker = ${worker} and sha = ${sha} and outcome = 'deployed'`[0]
 		?.built_at
 	if (!built) return false
 	return (
 		sql<{ sha: string }>`
 			update github_deploy set live_at = ${new Date(at).toISOString()}
-			where worker = ${worker} and live_at is null and built_at <= ${built}
+			where project = ${from.project} and repo = ${from.repo}
+				and worker = ${worker} and live_at is null and built_at <= ${built}
 			returning sha`.length > 0
 	)
 }
 
 export const githubDeploys = (sql: Sql): Array<GithubDeployType> =>
 	sql<GithubDeployRow>`
-		select * from github_deploy order by built_at, worker`.map((row) => ({
-		worker: row.worker,
-		sha: row.sha,
-		outcome: row.outcome,
-		builtAt: row.built_at,
-		liveAt: row.live_at,
-		url: row.url,
-	}))
+		select * from github_deploy order by built_at, project, repo, worker`.map(
+		(row) => ({
+			project: row.project,
+			repo: row.repo,
+			worker: row.worker,
+			sha: row.sha,
+			outcome: row.outcome,
+			builtAt: row.built_at,
+			liveAt: row.live_at,
+			url: row.url,
+		})
+	)
 
 // The version.json that the app's and the admin app's Vite builds write.
 export const VersionFile = z.object({

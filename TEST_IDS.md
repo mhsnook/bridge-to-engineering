@@ -19,7 +19,34 @@ here.
 | `project-form` + `data-key=<key>` | One project's form; `new` is the form that adds one |
 | `project-save`                    | Saves the form, or adds the project                 |
 | `project-remove`                  | Removes the project                                 |
-| `projects-github-note`            | Says which repository the GitHub log follows        |
+
+## Settings at `/settings`
+
+| ID                                                     | What it marks                                                                    |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| `settings-link`                                        | The gear in the sidebar footer                                                   |
+| `settings-projects-link`                               | Link to the Projects page                                                        |
+| `settings-export-link`                                 | Downloads everything as YAML                                                     |
+| `settings-kind` + `data-key=<kind>`                    | What to show: `memory`, `todo`, `open-item`, `charter`, `document`, `character`  |
+| `settings-owner`                                       | Whose: an agent, a charter or a room                                             |
+| `settings-search`                                      | Search box                                                                       |
+| `settings-memory-kind` + `data-key`                    | Memory filter: `all`, `fact`, `style` or `playbook`                              |
+| `settings-list`                                        | The rows shown                                                                   |
+| `settings-entry` + `data-key=<id>`                     | One row: a memory, to-do, open item or charter entry                             |
+| `settings-select`                                      | A row's selection box                                                            |
+| `settings-select-all`                                  | Selects every row shown, or none                                                 |
+| `settings-todo-done`                                   | Marks a to-do done, or not done                                                  |
+| `settings-bulk-bar`                                    | The bar of bulk actions, while rows are selected                                 |
+| `settings-move-to`                                     | Where to move the selected rows                                                  |
+| `settings-move-target` + `data-key=<agent or charter>` | One place to move them to                                                        |
+| `settings-move-kind`                                   | What a rule or crew entry becomes in an agent's charter: a principle or a lesson |
+| `settings-move`                                        | Moves the selected rows                                                          |
+| `settings-delete`                                      | Deletes, closes or drops the selected rows, after a confirmation                 |
+| `settings-delete-dialog`                               | The confirmation                                                                 |
+| `settings-delete-confirm`                              | Confirms it                                                                      |
+| `settings-documents`                                   | The documents shown                                                              |
+| `settings-document` + `data-key=<id>`                  | One document, which opens in its room's details                                  |
+| `settings-character` + `data-key=<agent>`              | One agent's character                                                            |
 
 ## The activity dashboard at `/activity`
 
@@ -53,7 +80,7 @@ here.
 
 | Selector                                                                                                                         | Purpose                                                                                                         |
 | -------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `crew-sidebar-item` + `data-key=<place\|room>`                                                                                   | Sidebar link to the shared room or a subject's room                                                             |
+| `crew-sidebar-item` + `data-key=<place\|room>`                                                                                   | Sidebar link to a shared or subject's room; `data-parked` on a parked project's room                            |
 | `crew-sidebar-unread`, `crew-sidebar-cards`                                                                                      | A sidebar item's unread count, and its count of cards that wait on you                                          |
 | `crew-message-group` + `data-key=<message id>`                                                                                   | Consecutive messages from one author                                                                            |
 | `crew-message` + `data-key=<message id>` (`data-pending` until the server has it)                                                | One message in the room                                                                                         |
@@ -62,7 +89,7 @@ here.
 | `crew-live-runs`                                                                                                                 | The steps of each running agent since its last message, under the working marker                                |
 | `run-steps` + `data-key=<run id>` (`data-outcome=working\|done\|failed`), `run-steps-toggle`, `run-error`                        | One run's steps under their summary line ("Worked in 4 steps"), the line's toggle, and why a failed run stopped |
 | `run-steps` + `data-place=above\|under\|live`                                                                                    | Where a run's part sits: above or under one message, or in the live list. Unique per message with data-key      |
-| `crew-github-lines`, `crew-github-line` + `data-key=<message id>`                                                                | GitHub's lines in the Product room, and one line                                                                |
+| `crew-github-lines`, `crew-github-line` + `data-key=<message id>`                                                                | GitHub's lines in a project's room, and one line                                                                |
 | `crew-github-ticks` + `data-state=merged\|built\|live\|failed`                                                                   | A merged pull request's ticks on its line, with its builds in a tooltip                                         |
 | `run-step` + `data-key=<tool call id, or turn:block for thinking>`                                                               | One step of a run: a tool call, or the model's thinking                                                         |
 | `crew-card-action` + `data-key=<action id>`                                                                                      | A button on an agent's card (`do`, `not-yet`, `keep`, ...)                                                      |
@@ -99,7 +126,7 @@ here.
 | `painter-style-example` + `data-key=<image id>`, `painter-style-example-remove`, `painter-style-save`                            | An example the style keeps, its Remove button, and the form's Save button                                       |
 | `github-draft`, `github-draft-editor`                                                                                            | A GitHub draft card's draft, and its editor                                                                     |
 | `github-draft-title`, `github-draft-labels`, `github-draft-due`, `github-draft-body`                                             | The editor's fields                                                                                             |
-| `github-draft-note`                                                                                                              | A GitHub draft card's "Note to <agent>" box                                                                     |
+| `github-draft-repo` + `data-key=<owner/name>`, `github-draft-note`                                                               | A GitHub draft card's repository, and its "Note to <agent>" box                                                 |
 | `crew-message-note-on`                                                                                                           | The line under the admin's note that names the card it was written with                                         |
 | `voice-mic` (`data-state=idle\|recording\|transcribing`), `voice-replies`                                                        | The mic and the voice-replies toggle in a compose bar                                                           |
 | `voice-read` + `data-key=<message id>`                                                                                           | The read-aloud button beside an agent's message                                                                 |
@@ -113,15 +140,24 @@ here.
 | `crew-routing-option` + `data-key=<kind><agents>`                                                                                | One choice in a routing menu, e.g. `routeproduct-1`, `room`, `stack`                                            |
 | `crew-routing-everyone-option` + `data-key=<agent>`                                                                              | One agent's check in the menu of a message to everyone                                                          |
 | `crew-routing-correct`                                                                                                           | The routing note under your own message; opens the menu to correct it                                           |
+| `crew-answer-like` + `data-key=<message id>`                                                                                     | "Liked this one" under an answer agents gave side by side                                                       |
+| `crew-answer-why`, `crew-answer-why-form`, `crew-answer-like-send`                                                               | The optional why, its form, and the button that likes the answer                                                |
+| `crew-answer-liked` + `data-key=<message id>`, `crew-answer-unlike`                                                              | The note under the answer you liked, and its Take back                                                          |
 | `details-button`, `details-panel` + `data-key=<room\|crew\|project:<key>>`                                                       | The Details toggle in a room header, and its panel; `crew` is the Ready Room                                    |
 | `details-section` + `data-key=<documents\|charter\|weekly\|github\|painter-styles\|agent key\|project\|project-rules\|overview>` | One section of the details; on a phone, one fold of the accordion                                               |
 | `project-facts` + `data-key=<project key>`, `project-facts-edit`                                                                 | A project's fields in its room's details, and the link to the Projects page                                     |
-| `github-log`, `github-item` + `data-key=<number>`                                                                                | What is open on GitHub, in the Product room's details, and one issue or pull request                            |
+| `details-section` + `data-key=focus`                                                                                             | The focus section of the Ready Room's or a project's room's details                                             |
+| `focus-panel`, `focus-card` + `data-key=<project key>`, `data-state=<active\|parked>`                                            | The focus in the details, and one project's card                                                                |
+| `focus-edit`, `focus-form`, `focus-save`, `focus-cancel`                                                                         | A focus card's Edit button, its form, and the form's Save and Cancel                                            |
+| `focus-state` + `data-key=<active\|parked>`, `focus-milestone`, `focus-stance`                                                   | The form's state buttons and its two fields                                                                     |
+| `focus-milestone-text`, `focus-stance-text`                                                                                      | A focus card's milestone and stance as shown                                                                    |
+| `focus-changed`                                                                                                                  | Says an open focus form was reset to a version saved elsewhere                                                  |
+| `github-log` + `data-key=<project key>`, `github-item` + `data-key=<owner/name#number>`                                          | One project's GitHub log, in its room's details and in Miles's, and one issue or pull request                   |
 | `crew-overview`                                                                                                                  | The Overview section, in Sunlo's room's details                                                                 |
 | `room-document` + `data-key=<name>`                                                                                              | A document in the details; a link that opens it                                                                 |
 | `crew-document-link` + `data-key=<name>`                                                                                         | A `doc:` link an agent wrote in a message or a document                                                         |
 | `crew-document-card` + `data-key=<name>`                                                                                         | The card a `doc:` link shows on hover: the document's current name, room and revision                           |
-| `crew-github-link` + `data-key=<number>`                                                                                         | A `#854` in a message or a document, linked to GitHub                                                           |
+| `crew-github-link` + `data-key=<number>`                                                                                         | A `#854`, `sunlo#854` or `owner/name#854` in a message or a document, linked to GitHub                          |
 | `crew-github-card` + `data-key=<number>`                                                                                         | The card a `#854` shows on hover: state, title, labels and milestone from the room's copy                       |
 | `document-back`                                                                                                                  | Closes a document, back to the details                                                                          |
 | `document` + `data-key=<name>`                                                                                                   | An open document: the Situation Report, or one from a room's details                                            |

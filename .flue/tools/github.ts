@@ -3,8 +3,10 @@ import { env } from 'cloudflare:workers'
 import * as v from 'valibot'
 import {
 	GITHUB_LIMITS,
+	RepoSchema,
 	type CrewKey,
 	type GithubDraftType,
+	type GithubRepoType,
 } from '../../shared/crew'
 import { withSql } from '../../worker/db'
 import {
@@ -18,7 +20,6 @@ import {
 	githubFor,
 	personalDataRefusal,
 	publishedText,
-	type GithubClient,
 	type PeopleIndex,
 } from '../../worker/crew/github'
 import { peopleIndex } from '../../worker/crew/queries'
@@ -36,96 +37,124 @@ const Title = v.pipe(Text, v.maxLength(GITHUB_LIMITS.title))
 const Body = v.pipe(Text, v.maxLength(GITHUB_LIMITS.body))
 const Description = v.pipe(Text, v.maxLength(GITHUB_LIMITS.description))
 
+// Every GitHub tool takes these, to say which repository it means.
+const Where = {
+	project: v.optional(v.pipe(v.string(), v.maxLength(40))),
+	repo: v.optional(
+		v.pipe(
+			v.string(),
+			v.check(
+				(repo) => RepoSchema.safeParse(repo).success,
+				'A repository is owner/name'
+			)
+		)
+	),
+}
+const WHERE =
+	" `project` is a project's key; leave it out to use the project of the shared room you were woken in, or the only project with a repository. `repo` (owner/name) picks one of a project's repositories, and is needed when it has several."
+
 // The GitHub tools, for the crew members in `githubAccess`. "write" drafts
 // cards for anything new, and edits epics, issues and milestones directly;
 // "read" only reads. None exist until the GitHub App's secrets are set.
+// `messageId` is the message that woke the run: a call that names no
+// project works on the project whose room it was written in.
 export function githubTools(
 	agent: CrewKey,
 	access: 'read' | 'write',
-	thread: RunKey
+	thread: RunKey,
+	messageId: string | null
 ) {
 	if (!githubConfigured(env)) return []
-	const github = lazyGithub()
-	const read = readTools(github)
+	const target = targetFor(messageId)
+	const read = readTools(target)
 	return access === 'write'
-		? [...read, ...writeTools(agent, thread, github)]
+		? [...read, ...writeTools(agent, thread, target)]
 		: read
 }
 
+type Target = ReturnType<typeof targetFor>
+
 // An agent module cannot wait on the room, so the tools are defined before
-// the repository is known. Each call asks the room for it.
-function lazyGithub(): GithubClient {
-	const client = async () => {
-		const project = await (await roomFor()).githubProject()
-		const github = project && githubFor(env, project.repo)
-		if (!github) throw new Error('No project has a repository yet.')
-		return github
+// the projects are known. Each call asks the room which repository it means.
+function targetFor(messageId: string | null) {
+	return async (input: { project?: string; repo?: string }) => {
+		const found = await (await roomFor()).githubTarget(input, messageId)
+		if (!found.ok) throw new Error(found.error)
+		const github = githubFor(env, found.at.repo)
+		if (!github) throw new Error('GitHub is not connected.')
+		return { at: found.at, github }
 	}
-	return new Proxy({} as GithubClient, {
-		// `then` must stay undefined, or awaiting the client would never settle.
-		get: (_, method: keyof GithubClient | 'then' | symbol) =>
-			typeof method === 'symbol' || method === 'then'
-				? undefined
-				: async (...args: Array<unknown>) =>
-						((await client())[method] as (...args: Array<unknown>) => unknown)(
-							...args
-						),
-	})
 }
 
-function readTools(github: GithubClient) {
+function readTools(target: Target) {
 	const readIssue = defineTool({
 		name: 'read_issue',
 		description:
-			'Read one issue or pull request on the repository: its title, state, labels, milestone, body and latest comments.',
-		input: v.object({ number: IssueNumber }),
+			"Read one issue or pull request on a project's repository: its title, state, labels, milestone, body and latest comments." +
+			WHERE,
+		input: v.object({ number: IssueNumber, ...Where }),
 		annotations: { readOnlyHint: true },
 		async run({ data }) {
-			return { output: await github.readIssue(data.number) }
+			const { at, github } = await target(data)
+			return { output: { ...at, ...(await github.readIssue(data.number)) } }
 		},
 	})
 
 	const listMilestones = defineTool({
 		name: 'list_milestones',
 		description:
-			'List the milestones on the repository, with their descriptions, due dates and how many of their issues are open and closed.',
+			"List the milestones on a project's repository, with their descriptions, due dates and how many of their issues are open and closed." +
+			WHERE,
 		input: v.object({
 			state: v.optional(v.picklist(['open', 'all']), 'open'),
+			...Where,
 		}),
 		annotations: { readOnlyHint: true },
 		async run({ data }) {
-			return { output: await github.milestones(data.state) }
+			const { at, github } = await target(data)
+			return {
+				output: { ...at, milestones: await github.milestones(data.state) },
+			}
 		},
 	})
 
 	const listEpics = defineTool({
 		name: 'list_epics',
 		description:
-			'List the open epics on the repository: the issues labelled "epic", with their milestones. Read one with read_issue for its checklist.',
-		input: v.object({}),
+			'List the open epics on a project\'s repository: the issues labelled "epic", with their milestones. Read one with read_issue for its checklist.' +
+			WHERE,
+		input: v.object({ ...Where }),
 		annotations: { readOnlyHint: true },
-		async run() {
-			return { output: await github.issues({ labels: 'epic' }) }
+		async run({ data }) {
+			const { at, github } = await target(data)
+			return {
+				output: { ...at, epics: await github.issues({ labels: 'epic' }) },
+			}
 		},
 	})
 
 	const githubChanges = defineTool({
 		name: 'github_changes_since',
 		description:
-			'List every issue and pull request on the repository updated since a time, newest first, including closed ones and merged pull requests.',
+			"List every issue and pull request on a project's repository updated since a time, newest first, including closed ones and merged pull requests." +
+			WHERE,
 		input: v.object({
 			since: v.pipe(v.string(), v.isoTimestamp()),
+			...Where,
 		}),
 		annotations: { readOnlyHint: true },
 		async run({ data }) {
-			return { output: await github.issues({ since: data.since }) }
+			const { at, github } = await target(data)
+			return {
+				output: { ...at, items: await github.issues({ since: data.since }) },
+			}
 		},
 	})
 
 	return [readIssue, listMilestones, listEpics, githubChanges]
 }
 
-function writeTools(agent: CrewKey, thread: RunKey, github: GithubClient) {
+function writeTools(agent: CrewKey, thread: RunKey, target: Target) {
 	// Every username and user id, loaded once and only when needed.
 	let people: Promise<PeopleIndex> | null = null
 
@@ -140,7 +169,7 @@ function writeTools(agent: CrewKey, thread: RunKey, github: GithubClient) {
 
 	async function draft(
 		step: ToolStep,
-		input: { draft: GithubDraftType; why: string }
+		input: { draft: GithubDraftType; repo: GithubRepoType; why: string }
 	) {
 		const { drafts } = await (
 			await roomFor()
@@ -161,6 +190,7 @@ function writeTools(agent: CrewKey, thread: RunKey, github: GithubClient) {
 		return {
 			output: {
 				messageId,
+				...input.repo,
 				note: 'The draft is a card in your room. Nothing is on GitHub until the admin files it.',
 			},
 		}
@@ -201,25 +231,29 @@ function writeTools(agent: CrewKey, thread: RunKey, github: GithubClient) {
 	const draftIssue = defineTool({
 		name: 'draft_issue',
 		description:
-			'Draft a new issue on the repository, usually an epic: label it "epic", give it a checklist of PR-sized steps, and put it in a milestone. The admin gets a card in your room; they can edit the draft, then file it, and you hear back with the issue number. `why` is one or two sentences for the admin, shown on the card.',
+			'Draft a new issue on a project\'s repository, usually an epic: label it "epic", give it a checklist of PR-sized steps, and put it in a milestone. The admin gets a card in your room; they can edit the draft, then file it, and you hear back with the issue number. `why` is one or two sentences for the admin, shown on the card.' +
+			WHERE,
 		input: v.object({
 			title: Title,
 			body: Body,
 			labels: v.optional(Labels, []),
 			milestone: v.optional(IssueNumber),
 			why: Why,
+			...Where,
 		}),
 		durable: true,
 		async run({ data, step }) {
+			const { at, github } = await target(data)
 			const milestone = data.milestone
 				? await github.milestone(data.milestone)
 				: null
 			if (data.milestone && !milestone) {
 				throw new Error(
-					`The repository has no milestone ${data.milestone}. Check list_milestones, or draft the milestone first.`
+					`${at.repo} has no milestone ${data.milestone}. Check list_milestones, or draft the milestone first.`
 				)
 			}
 			return await draft(step, {
+				repo: at,
 				draft: {
 					type: 'issue',
 					title: data.title,
@@ -236,16 +270,20 @@ function writeTools(agent: CrewKey, thread: RunKey, github: GithubClient) {
 	const draftMilestone = defineTool({
 		name: 'draft_milestone',
 		description:
-			'Draft a new milestone on the repository. The admin gets a card in your room, can edit it, and files it; you hear back with its number. `dueOn` is YYYY-MM-DD.',
+			"Draft a new milestone on a project's repository. The admin gets a card in your room, can edit it, and files it; you hear back with its number. `dueOn` is YYYY-MM-DD." +
+			WHERE,
 		input: v.object({
 			title: Title,
 			description: Description,
 			dueOn: v.optional(Day),
 			why: Why,
+			...Where,
 		}),
 		durable: true,
 		async run({ data, step }) {
+			const { at } = await target(data)
 			return await draft(step, {
+				repo: at,
 				draft: {
 					type: 'milestone',
 					title: data.title,
@@ -260,15 +298,19 @@ function writeTools(agent: CrewKey, thread: RunKey, github: GithubClient) {
 	const draftComment = defineTool({
 		name: 'draft_comment',
 		description:
-			'Draft a comment on an issue or pull request on the repository. The admin gets a card in your room, can edit it, and files it.',
+			"Draft a comment on an issue or pull request on a project's repository. The admin gets a card in your room, can edit it, and files it." +
+			WHERE,
 		input: v.object({
 			issue: IssueNumber,
 			body: Body,
 			why: Why,
+			...Where,
 		}),
 		durable: true,
 		async run({ data, step }) {
+			const { at } = await target(data)
 			return await draft(step, {
+				repo: at,
 				draft: { type: 'comment', issue: data.issue, body: data.body },
 				why: data.why,
 			})
@@ -278,7 +320,8 @@ function writeTools(agent: CrewKey, thread: RunKey, github: GithubClient) {
 	const editIssue = defineTool({
 		name: 'edit_issue',
 		description:
-			'Change an issue on the repository directly: its title, its whole body (such as an epic with a checklist item ticked), its labels (the full list), its milestone (null takes it out), or its state. Read it first with read_issue, so you edit the current text. The room lists the change in your run receipt.',
+			"Change an issue on a project's repository directly: its title, its whole body (such as an epic with a checklist item ticked), its labels (the full list), its milestone (null takes it out), or its state. Read it first with read_issue, so you edit the current text. The room lists the change in your run receipt." +
+			WHERE,
 		input: v.object({
 			number: IssueNumber,
 			title: v.optional(Title),
@@ -286,16 +329,22 @@ function writeTools(agent: CrewKey, thread: RunKey, github: GithubClient) {
 			labels: v.optional(Labels),
 			milestone: v.optional(v.nullable(IssueNumber)),
 			state: v.optional(v.picklist(['open', 'closed'])),
+			...Where,
 		}),
 		durable: true,
 		async run({ data, step }) {
-			const { number, ...change } = data
+			const { number, project, repo, ...change } = data
 			if (!Object.keys(change).length) throw new Error('Nothing to change.')
+			const { at, github } = await target({ project, repo })
 			return await applyEdit(step, {
 				published: [change.title, change.body, change.labels],
 				edit: () => github.editIssue(number, change),
 				receipt: (issue) =>
-					describeIssueEdit(number, change, issue.milestone?.title ?? null),
+					describeIssueEdit(
+						`${at.repo}#${number}`,
+						change,
+						issue.milestone?.title ?? null
+					),
 			})
 		},
 	})
@@ -303,22 +352,26 @@ function writeTools(agent: CrewKey, thread: RunKey, github: GithubClient) {
 	const editMilestone = defineTool({
 		name: 'edit_milestone',
 		description:
-			'Change a milestone on the repository directly: its title, description, due date (YYYY-MM-DD) or state. The room lists the change in your run receipt.',
+			"Change a milestone on a project's repository directly: its title, description, due date (YYYY-MM-DD) or state. The room lists the change in your run receipt." +
+			WHERE,
 		input: v.object({
 			number: IssueNumber,
 			title: v.optional(Title),
 			description: v.optional(Description),
 			dueOn: v.optional(Day),
 			state: v.optional(v.picklist(['open', 'closed'])),
+			...Where,
 		}),
 		durable: true,
 		async run({ data, step }) {
-			const { number, ...change } = data
+			const { number, project, repo, ...change } = data
 			if (!Object.keys(change).length) throw new Error('Nothing to change.')
+			const { at, github } = await target({ project, repo })
 			return await applyEdit(step, {
 				published: [change.title, change.description],
 				edit: () => github.editMilestone(number, change),
-				receipt: (milestone) => describeMilestoneEdit(milestone.title, change),
+				receipt: (milestone) =>
+					describeMilestoneEdit(at.repo, milestone.title, change),
 			})
 		},
 	})
