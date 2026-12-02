@@ -43,9 +43,10 @@ export type KeptResult = {
 
 type CharterKind = CharterEntryType['kind']
 
+const mine = <T extends { agent: string }>(rows: Array<T>) =>
+	rows.filter((row): row is T & { agent: CrewKey } => isCrewKey(row.agent))
+
 export function readKept(sql: Sql): KeptType {
-	const mine = <T extends { agent: string }>(rows: Array<T>) =>
-		rows.filter((row): row is T & { agent: CrewKey } => isCrewKey(row.agent))
 	return {
 		memory: mine(
 			sql<KeptType['memory'][number]>`
