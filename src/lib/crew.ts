@@ -56,6 +56,7 @@ import {
 	type RunType,
 	type StepActionInputType,
 } from '../../shared/crew'
+import { isWeeklyCard, olderThan } from '../../shared/weekly'
 import { adminFetch, adminRequest } from './api'
 import { focusQuery } from './focus'
 import { standardsQuery } from './standards'
@@ -160,6 +161,17 @@ export const commandQuery = () =>
 		queryFn: async () => CommandSchema.parse(await adminFetch('crew/command')),
 		staleTime: Infinity,
 	})
+
+// How many briefs and reports older than this one still wait on the admin,
+// for a brief or a report that waits itself; 0 for any other card.
+export function useOlderBriefs(message: CrewMessageType) {
+	const weekly = isWeeklyCard(message.card?.kind) && !message.answer
+	const { data } = useQuery({ ...commandQuery(), enabled: weekly })
+	const { data: room } = useQuery({ ...roomQuery(), enabled: weekly })
+	if (!weekly || !data || !room) return 0
+	const before = olderThan(message.at, room.weekly.briefAt)
+	return data.waitingBriefs.filter((brief) => brief.at < before).length
+}
 
 const charterPath = (key: CharterKeyType) => {
 	const project = projectOfPlace(key)
@@ -593,6 +605,12 @@ export function useEditCharter() {
 	})
 }
 
+export function useRequestBrief() {
+	return useMutation({
+		mutationFn: () => adminFetch('crew/weekly/brief', { method: 'POST' }),
+	})
+}
+
 export function useSetTimezone() {
 	return useMutation({
 		mutationFn: (timezone: string) =>
@@ -871,10 +889,15 @@ export function useAnswerCard() {
 			messageId: string
 			actionId: string
 			feedback?: string
+			older?: boolean
 		}) =>
 			adminFetch(`crew/messages/${input.messageId}/answer`, {
 				method: 'POST',
-				json: { actionId: input.actionId, feedback: input.feedback },
+				json: {
+					actionId: input.actionId,
+					feedback: input.feedback,
+					older: input.older,
+				},
 			}),
 	})
 }

@@ -24,7 +24,8 @@ import {
 	type CrewKey,
 	type CrewMessageType,
 } from '../../../shared/crew'
-import { crewIcons, useAnswerCard } from '@/lib/crew'
+import { crewIcons, useAnswerCard, useOlderBriefs } from '@/lib/crew'
+import { RETIRED } from '../../../shared/weekly'
 import { RefLink } from './ref-links'
 import { parseRef } from '@/lib/refs'
 import { projectsQuery } from '@/lib/projects'
@@ -216,12 +217,16 @@ export function CardActions({
 	const answer = useAnswerCard()
 	// Null until the admin starts dismissing; then the feedback they type.
 	const [feedback, setFeedback] = useState<string | null>(null)
+	const older = useOlderBriefs(message)
+	const [clearOlder, setClearOlder] = useState(true)
 	if (!message.card) return null
 	if (message.answer) {
 		return (
 			<p className="text-muted-foreground px-1 text-xs">
 				{message.answer.actionId === 'dismiss' ? (
 					`${message.answer.by} dismissed this`
+				) : message.answer.actionId === RETIRED.id ? (
+					RETIRED.label
 				) : message.answer.url ? (
 					<>
 						{message.answer.by}:{' '}
@@ -243,7 +248,12 @@ export function CardActions({
 	}
 	const send = (actionId: string, text?: string) =>
 		answer.mutate(
-			{ messageId: message.id, actionId, feedback: text },
+			{
+				messageId: message.id,
+				actionId,
+				feedback: text,
+				older: actionId === 'dismiss' && older > 0 && clearOlder,
+			},
 			{ onError: (error) => toastError(error.message) }
 		)
 	const author = isCrewKey(message.author) ? displayName(message.author) : null
@@ -265,6 +275,20 @@ export function CardActions({
 					data-testid="crew-card-feedback"
 					ref={(field) => field?.focus()}
 				/>
+				{older > 0 && (
+					<label className="text-muted-foreground flex items-center gap-2 text-xs">
+						<input
+							type="checkbox"
+							checked={clearOlder}
+							aria-label="Also dismiss the older ones"
+							onChange={(event) => setClearOlder(event.target.checked)}
+							data-testid="crew-card-dismiss-older"
+						/>
+						Also dismiss the {older} older{' '}
+						{older === 1 ? 'brief or report' : 'briefs and reports'} still
+						waiting
+					</label>
+				)}
 				<div className="flex gap-1">
 					<Button
 						type="submit"
@@ -395,6 +419,16 @@ export function RoomCard({ message }: { message: CrewMessageType }) {
 					</span>
 					<span className="text-primary-700 block text-xs font-medium">
 						Open the {card.kind}
+						{message.answer && (
+							<span className="text-muted-foreground font-normal">
+								{' · '}
+								{message.answer.actionId === RETIRED.id
+									? RETIRED.label
+									: message.answer.actionId === 'dismiss'
+										? 'Dismissed'
+										: message.answer.label}
+							</span>
+						)}
 					</span>
 				</Button>
 			</div>

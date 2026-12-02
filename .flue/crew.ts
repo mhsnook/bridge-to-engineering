@@ -199,15 +199,6 @@ export async function startTriage(
 	})
 }
 
-// Asks command-2 for the pre-meeting report, when a meeting starts without
-// one.
-export const requestReport = () =>
-	deliver(
-		'command-2',
-		'meeting.report',
-		'The weekly meeting just started, and there is no pre-meeting report for it yet. Write one now with file_report.'
-	)
-
 // One signal to an agent's running memory. `type` "shared-room.message"
 // arrives as a <shared-room-message> tag.
 export async function deliver(
