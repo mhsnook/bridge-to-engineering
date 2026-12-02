@@ -3698,8 +3698,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	// The admin's "Verify this" on a merged pull request's line. `wake` is
-	// false when the hourly limit on wakes is spent: the request then rides
-	// along with the agent's next run.
+	// false for a check that was already waiting, and when the hourly limit
+	// on wakes is spent: the request then rides along with the agent's next
+	// run.
 	requestVerification(input: VerifyRequestType & { by: string }) {
 		const line = this.mergedLines(
 			daysBefore(Date.now(), GITHUB_DEPLOY_DAYS)
@@ -3724,13 +3725,12 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					'The project has no https URL on the Projects page, so there is nowhere to check it',
 			}
 		}
-		const { id } = requestCheck(this.sql.bind(this), line, input.by)
+		const { id, created } = requestCheck(this.sql.bind(this), line, input.by)
 		this.push({ type: 'verification' })
-		const check = verificationById(this.sql.bind(this), id)
 		return {
 			ok: true as const,
-			verification: check,
-			wake: check?.state === 'offered' && this.takeAgentWake(),
+			verification: verificationById(this.sql.bind(this), id),
+			wake: created && this.takeAgentWake(),
 		}
 	}
 
