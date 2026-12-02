@@ -92,6 +92,29 @@ import {
 } from './briefing'
 import { type BriefedFocusType, type FocusRow, toFocus } from './focus'
 import {
+	addStandard,
+	adoptionEdit,
+	assignSweep,
+	canSweep,
+	decideStandard,
+	editStandard,
+	findStandard,
+	noteStandard,
+	openRepos,
+	pruneAdoption,
+	readStandards,
+	setAdoption,
+	standardById,
+	standardText,
+	sweepTodo,
+	type AdoptionChange,
+	type BriefedStandardsType,
+} from './standards'
+import type {
+	StandardEditType,
+	StandardInputType,
+} from '../../shared/standards'
+import {
 	FocusInputSchema,
 	focusOf,
 	type FocusInputType,
@@ -705,6 +728,38 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				stance text not null default '',
 				milestone text,
 				updated_at text not null
+			);
+			-- Fleet standards and each repository's adoption of them
+			-- (worker/crew/standards.ts).
+			create table if not exists standard (
+				id integer primary key autoincrement,
+				name text not null collate nocase,
+				rule text not null,
+				minimal text not null default '',
+				fuller text not null default '',
+				detect text not null default '',
+				notes text not null default '',
+				status text not null,
+				why text,
+				proposed_by text,
+				sweep_agent text,
+				sweep_at text,
+				at text not null,
+				updated_at text not null
+			);
+			create unique index if not exists standard_name on standard (name)
+			where status != 'dropped';
+			create table if not exists standard_adoption (
+				standard integer not null,
+				project text not null,
+				repo text not null collate nocase,
+				state text not null,
+				note text not null default '',
+				review_at text,
+				by text not null,
+				by_name text not null,
+				at text not null,
+				primary key (standard, repo)
 			);
 			-- Each webhook delivery's X-GitHub-Delivery, so a redelivery posts
 			-- nothing twice.
@@ -1719,6 +1774,11 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			const room = roomOfPlace(message.place)
 			if (room) this.push({ type: 'charter', room })
 		}
+		if (message.card.kind === 'standard' && ref) {
+			if (decideStandard(this.sql.bind(this), ref, action.id === 'keep', at)) {
+				this.push({ type: 'standards' })
+			}
+		}
 		this.push({ type: 'message', message: { ...message, answer } })
 		this.push({ type: 'workspace', agent })
 		if (roomOfPlace(message.place)) this.openCardsChanged()
@@ -1821,6 +1881,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			commonKnowledge: this.commonKnowledge(),
 			projects: this.briefedProjects(),
 			focus: this.briefedFocus(),
+			standards: this.briefedStandards(),
 			wokenIn: this.wokenIn(messageId),
 			sitrep: this.sitrep(),
 			documents: this.documents(room),
@@ -3138,6 +3199,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				url = excluded.url,
 				description = excluded.description`
 		setProjectRepos(sql, project.key, project.repos)
+		if (pruneAdoption(sql)) this.push({ type: 'standards' })
 		this.push({ type: 'github' })
 		return { ok: true }
 	}
@@ -3201,12 +3263,181 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		if (removed) {
 			this.sql`delete from charter where room = ${projectPlace(key)}`
 			forgetProjectRepos(this.sql.bind(this), key)
+			if (pruneAdoption(this.sql.bind(this))) this.push({ type: 'standards' })
 			this.push({ type: 'charter', room: projectPlace(key) })
 			this.sql`delete from focus where project = ${key}`
 			this.push({ type: 'focus' })
 			this.push({ type: 'github' })
 		}
 		return removed
+	}
+
+	// ---- Fleet standards (worker/crew/standards.ts) -------------------------
+
+	standards() {
+		return readStandards(this.sql.bind(this))
+	}
+
+	addStandard(input: Required<StandardInputType>) {
+		const added = addStandard(this.sql.bind(this), input, now())
+		if ('id' in added) this.push({ type: 'standards' })
+		return added
+	}
+
+	editStandard(id: number, edit: Required<StandardEditType>) {
+		const edited = editStandard(this.sql.bind(this), id, edit, now())
+		if ('ok' in edited) this.push({ type: 'standards' })
+		return edited
+	}
+
+	// The admin may set any state, `differs` included, which is their
+	// sign-off. `input` has passed AdoptionInputSchema.
+	setAdoptionByAdmin(
+		id: number,
+		input: AdoptionChange,
+		admin: { uid: string; name: string }
+	) {
+		const set = setAdoption(
+			this.sql.bind(this),
+			id,
+			input,
+			{ by: adminAuthor(admin.uid), byName: admin.name, admin: true },
+			now()
+		)
+		if (set.ok) this.push({ type: 'standards' })
+		return set
+	}
+
+	// A sweep is a to-do for the agent, which its briefing backs with the
+	// repositories still open.
+	sweepStandard(
+		id: number,
+		agent: CrewKey
+	):
+		| { ok: true; todo: number }
+		| { ok: false; status: 404 | 409; error: string } {
+		const standard = standardById(this.sql.bind(this), id)
+		if (standard?.status !== 'in-force') {
+			return { ok: false, status: 404, error: 'No standard in force there' }
+		}
+		if (!canSweep(agent)) {
+			return {
+				ok: false,
+				status: 409,
+				error: `${displayName(agent)} cannot draft GitHub issues, so cannot sweep`,
+			}
+		}
+		assignSweep(this.sql.bind(this), id, agent, now())
+		const open = openRepos(standard, this.standards().adoption, this.projects())
+		const todo = this.addTodoForAgent(agent, sweepTodo(standard, open), null)
+		this.push({ type: 'standards' })
+		return { ok: true, todo }
+	}
+
+	// For read_standard: the standard in full, with every repository.
+	readStandard(ref: string | number) {
+		const sql = this.sql.bind(this)
+		const standard = findStandard(sql, ref)
+		if (!standard) return null
+		return standardText(
+			standard,
+			readStandards(sql).adoption,
+			this.projects(),
+			now().slice(0, 10)
+		)
+	}
+
+	proposeStandard(input: {
+		author: CrewKey
+		standard: Required<StandardInputType>
+		why: string
+	}): { ok: true; messageId: string } | { ok: false; error: string } {
+		const added = addStandard(this.sql.bind(this), input.standard, now(), {
+			by: input.author,
+			why: input.why,
+		})
+		if ('error' in added) return { ok: false, error: added.error }
+		this.push({ type: 'standards' })
+		const { name, rule, detect, minimal, fuller } = input.standard
+		const section = (title: string, body: string) =>
+			body ? `**${title}**\n\n${body}` : ''
+		const messageId = this.bringToAdmin({
+			author: input.author,
+			kind: 'standard',
+			title: name,
+			body: [
+				rule,
+				input.why,
+				section('How to detect the old pattern', detect),
+				section('Minimal template', minimal),
+				section('Fuller template', fuller),
+			]
+				.filter(Boolean)
+				.join('\n\n'),
+			actions: CHARTER_ACTIONS,
+			ref: added.id,
+		})
+		return { ok: true, messageId }
+	}
+
+	// An agent's adoption change, which its run's receipt lists.
+	setAdoptionByAgent(
+		agent: CrewKey,
+		thread: RunKey,
+		ref: string | number,
+		change: AdoptionChange
+	) {
+		const sql = this.sql.bind(this)
+		const standard = findStandard(sql, ref)
+		if (!standard) return { ok: false as const, error: 'No such standard' }
+		const set = setAdoption(
+			sql,
+			standard.id,
+			change,
+			{ by: agent, byName: displayName(agent), admin: false },
+			now()
+		)
+		if (!set.ok) return set
+		this.workspaceEdited(
+			agent,
+			adoptionEdit(standard, { ...change, repo: set.repo }),
+			thread
+		)
+		this.push({ type: 'standards' })
+		return set
+	}
+
+	noteStandardByAgent(
+		agent: CrewKey,
+		thread: RunKey,
+		ref: string | number,
+		notes: string
+	) {
+		const standard = findStandard(this.sql.bind(this), ref)
+		if (
+			!standard ||
+			!noteStandard(this.sql.bind(this), standard.id, notes, now())
+		) {
+			return {
+				ok: false as const,
+				error: 'No standard in force by that name or id',
+			}
+		}
+		this.workspaceEdited(
+			agent,
+			`wrote the notes from adopting the standard "${standard.name}"`,
+			thread
+		)
+		this.push({ type: 'standards' })
+		return { ok: true as const }
+	}
+
+	private briefedStandards(): BriefedStandardsType {
+		return {
+			...this.standards(),
+			projects: this.projects(),
+			today: now().slice(0, 10),
+		}
 	}
 
 	// Every repository the projects list, oldest project first, each one's

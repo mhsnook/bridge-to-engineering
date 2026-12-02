@@ -33,6 +33,7 @@ import {
 	feedbackTools,
 } from '../tools/feedback'
 import { githubTools } from '../tools/github'
+import { STANDARDS_NOTES, standardTools } from '../tools/standards'
 import type { RunKey } from '../../worker/crew/runs'
 
 export const CREW_DURABILITY = { maxAttempts: 3 }
@@ -77,6 +78,7 @@ export function useCrewMember(
 	// needs it, or the edit lands in the receipt of the agent's other run.
 	const thread: RunKey = conversation?.thread ?? null
 	for (const tool of crewTools(agent, thread, { seesImages })) useTool(tool)
+	for (const tool of standardTools(agent, thread)) useTool(tool)
 	for (const tool of options.tools?.(thread) ?? []) useTool(tool)
 	const delivery = useDelivery()
 	const messageId =
@@ -114,6 +116,7 @@ export function useCrewMember(
 	useInstruction(BLOCKS_GUIDE)
 	useInstruction(thread ? threadInstructions : runInstructions(agent))
 	if (github) useInstruction(githubInstructions(github))
+	useInstruction(STANDARDS_NOTES)
 	if (database) useInstruction(DATABASE_NOTES)
 	useInstruction(FEEDBACK_ELSEWHERE)
 	return `Who you are, and how you do your job, is the first section of your <crew-context>, "Who you are". The admin keeps that text and may change it between runs: follow the latest one as your own instructions. Where it and the rest of these instructions differ, it wins.`
