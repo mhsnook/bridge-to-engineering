@@ -20,6 +20,7 @@ This is the model behind the admin crew: what a room, an agent and a run are, wh
 - **Each agent is a Flue agent and its own Durable Object class** (`FlueProduct1Agent`), named after its identity, the `agentName` static. Flue keys an agent's conversations by that identity.
 - **Every agent keeps one running conversation, `memory`** (`CONVERSATION` in `room.ts`), which covers a shared room and its own room. A message reaches it the same way from either place, so it never runs twice at once and keeps one memory of the day. A side-thread runs in a conversation of its own (`thread:<id>`) and sees only the thread.
 - **No agent reads another subject's room.** A request for another agent goes to a shared room, where everyone can see it, or into a side-thread for a small favour.
+- **The settings page reads across every agent and every charter** (`worker/crew/kept.ts`), and its bulk delete and move run in one transaction in the room. A move keeps an entry's kind of owner: a workspace row goes to another agent, a charter entry to another charter, in the kind that charter keeps. Each agent hears about a batch in one `admin_change` line, not one per row.
 - **Images over one row's 2 MB** are split across `image_part` rows (`worker/crew/image-store.ts`). The whole store shares the Durable Object's 10 GB, so the hourly cron prunes old paintings and renderings.
 
 ## How a run starts
