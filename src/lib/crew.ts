@@ -940,7 +940,16 @@ export async function markThreadSeen(
 	leaving: boolean
 ) {
 	await markSeen(queryClient, threadPlace(root), leaving)
-	if (!leaving) return
+	if (leaving) threadSeenHere(queryClient, room, root)
+}
+
+// The thread open in front of the admin counts as read in this browser,
+// without telling the server each time a reply arrives.
+export function threadSeenHere(
+	queryClient: QueryClient,
+	room: RoomKey,
+	root: string
+) {
 	const seenAt = new Date().toISOString()
 	changeThreads(queryClient, room, (threads) =>
 		threads.map((t) =>

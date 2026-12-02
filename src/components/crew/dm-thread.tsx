@@ -31,6 +31,7 @@ import {
 import {
 	isWorkingIn,
 	markThreadSeen,
+	threadSeenHere,
 	roomQuery,
 	threadConversation,
 	threadQuery,
@@ -290,6 +291,9 @@ export function ThreadPanel({
 		void markThreadSeen(queryClient, room, root, false)
 		return () => void markThreadSeen(queryClient, room, root, true)
 	}, [queryClient, room, root])
+	useEffect(() => {
+		if (replies.length) threadSeenHere(queryClient, room, root)
+	}, [queryClient, room, root, replies.length])
 	const shown = threadConversation(root)
 	const working = isWorkingIn(crewRoom?.statuses[room], shown) ? [room] : []
 	const messages = thread ? [thread.root, ...replies] : []

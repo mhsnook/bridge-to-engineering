@@ -362,6 +362,9 @@ export type Wake = {
 	// A thread in the agent's own room, by its first message: the agent hears
 	// it in that thread's conversation.
 	dm?: string
+	// The agent itself, having taken a shared room's message to the thread
+	// `dm`: a <thread-start>, not the admin writing.
+	opensThread?: true
 	// The admin's message in the agent's own room, with streamed replies on:
 	// it goes to the agent as a user turn, not a signal.
 	userTurn?: true
@@ -2021,10 +2024,14 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return { ok: true, message, wake, closed: plan.closing }
 	}
 
-	// The conversation that posted a message, else the one of its place.
+	// The conversation that posted a message, else the one of its place. A
+	// closed thread's conversation is left alone, so what was for it goes to
+	// `memory`.
 	private postedIn(message: { id: string; place: MessagePlaceType }): RunKey {
 		const run = this.sql<{ run: string | null }>`
 			select run from message where id = ${message.id}`[0]?.run
+		const dm = run ? dmOfRun(run) : null
+		if (dm && dmThreadRow(this.sql.bind(this), dm)?.closed_at) return MAIN_RUN
 		return run ?? runOfPlace(message.place)
 	}
 
@@ -2165,11 +2172,16 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			if (!found || found.place !== place) {
 				return { ok: false, status: 404, error: 'No such message here' }
 			}
-			if (found.thread || found.receipt || dmThreadRow(sql, found.id)) {
+			const existing = dmThreadRow(sql, found.id)
+			if (existing) {
+				const thread = this.toDmThread(existing, input.uid)
+				if (thread) return { ok: true, thread, wake: [] }
+			}
+			if (found.thread || found.receipt) {
 				return {
 					ok: false,
 					status: 409,
-					error: 'That message already has a thread',
+					error: 'A side-thread or a receipt cannot start a thread',
 				}
 			}
 			root = found
@@ -2187,7 +2199,21 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			const taken = dmThreadFrom(sql, agent, source.id)
 			if (taken) {
 				const thread = this.toDmThread(taken, input.uid)
-				if (thread) return { ok: true, thread, wake: [] }
+				if (thread) {
+					if (!text || thread.closedAt) return { ok: true, thread, wake: [] }
+					const reply = this.insertDmReply({
+						author,
+						authorName: input.name,
+						root: taken.root,
+						body: input.body,
+						images: input.images,
+					})
+					return {
+						ok: true,
+						thread,
+						wake: this.dmWake(agent, taken.root, reply.id, text),
+					}
+				}
 			}
 			kind = 'project'
 			project = projectOfPlace(from)
@@ -2394,6 +2420,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					messageId: source.id,
 					place: placeOf(room),
 					dm: root.id,
+					opensThread: true,
 				},
 			],
 		}
@@ -2484,9 +2511,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		if (!row || !rootMessage) return '## This thread\n\n(This thread is gone.)'
 		const source = row.source ? this.messageById(row.source) : null
 		const sourcePlace = sharedSource(source?.place)
-		const seed = takeSeed(sql, root)
-			? this.seedOf(row, rootMessage, source)
-			: null
+		// Marked read when the run finishes, so a first run that fails leaves
+		// it for the next.
+		const seed = row.seeded ? null : this.seedOf(row, rootMessage, source)
 		return dmThreadText({
 			thread: row,
 			root: rootMessage,
@@ -2868,6 +2895,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const since = this.runStart(agent, run)
 		if (since) {
 			const dm = dmOfRun(run)
+			if (dm) takeSeed(this.sql.bind(this), dm)
 			// A thread's run reports in the thread, whatever reached it.
 			const place = dm ? threadPlace(dm) : this.runPlace(agent, run)
 			this.recordOutcomes(agent, since, run)
@@ -3573,6 +3601,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// action that approves them all. `replaces` and `expands` name a flow's
 	// step by its current sketch: new versions of it, or a sub-flow of it.
 	postSketches(input: {
+		// The conversation that brings it, which hears the answer.
+		run?: RunKey
 		agent: CrewKey
 		title: string
 		body: string
@@ -3669,6 +3699,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					)
 				: drawn
 		const messageId = this.bringToAdmin({
+			run: input.run,
 			author: input.agent,
 			kind: 'sketches',
 			title: input.title,
@@ -4013,6 +4044,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// agent's room with one painting for each style, in the order asked, and
 	// a "Go with" for each that worked.
 	postPaintings(input: {
+		// The conversation that brings it, which hears the answer.
+		run?: RunKey
 		agent: CrewKey
 		title: string
 		body: string
@@ -4029,6 +4062,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			}
 		)
 		const messageId = this.bringToAdmin({
+			run: input.run,
 			author: input.agent,
 			kind: 'paintings',
 			title: input.title,
@@ -4046,12 +4080,15 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// A card with SVGs the agent drew, to take away. Nothing to answer.
 	postSvgs(input: {
+		// The conversation that brings it, which hears the answer.
+		run?: RunKey
 		agent: CrewKey
 		title: string
 		body: string
 		svgs: Array<SvgRefType>
 	}) {
 		return this.bringToAdmin({
+			run: input.run,
 			author: input.agent,
 			kind: 'svgs',
 			title: input.title,
@@ -4064,6 +4101,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// A draft for GitHub: a card in the agent's room that the admin can edit,
 	// then file. Nothing reaches GitHub until they do.
 	draftForGithub(input: {
+		// The conversation that brings it, which hears the answer.
+		run?: RunKey
 		author: CrewKey
 		draft: GithubDraftType
 		repo: GithubRepoType
@@ -4071,6 +4110,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}) {
 		const { draft } = input
 		return this.bringToAdmin({
+			run: input.run,
 			author: input.author,
 			kind: 'github',
 			title: draftTitle(draft),
@@ -4093,7 +4133,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		uid: string
 		name: string
 	}): Promise<
-		| { ok: true; url: string; agent: CrewKey; report: string }
+		| { ok: true; url: string; agent: CrewKey; report: string; run: RunKey }
 		| { ok: false; status: 400 | 404 | 409 | 503; error: string }
 	> {
 		const message = this.messageById(input.messageId)
@@ -4180,6 +4220,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			ok: true,
 			url: result.url,
 			agent: message.author,
+			run: this.postedIn(message),
 			report: filingReport({
 				drafted,
 				filed: input.draft,
@@ -4193,6 +4234,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// A principle or lesson waits as a card until the admin keeps it.
 	proposeCharter(input: {
+		// The conversation that brings it, which hears the answer.
+		run?: RunKey
 		author: CrewKey
 		kind: CharterEntryType['kind']
 		text: string
@@ -4205,6 +4248,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			returning id`[0]
 		this.push({ type: 'charter', room })
 		return this.bringToAdmin({
+			run: input.run,
 			author: input.author,
 			kind: 'charter',
 			title: input.text,
@@ -4561,6 +4605,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	proposeStandard(input: {
+		// The conversation that brings it, which hears the answer.
+		run?: RunKey
 		author: CrewKey
 		standard: Required<StandardInputType>
 		why: string
@@ -4573,6 +4619,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			})
 			if ('error' in added) return { ok: false as const, error: added.error }
 			const messageId = this.bringToAdmin({
+				run: input.run,
 				author: input.author,
 				kind: 'standard',
 				title: input.standard.name,

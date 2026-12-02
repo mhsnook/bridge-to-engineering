@@ -95,7 +95,12 @@ export function standardTools(agent: CrewKey, run: RunKey) {
 		async run({ data, step }) {
 			const { why, ...standard } = data
 			const proposed = await step.do('propose', async () =>
-				(await roomFor()).proposeStandard({ author: agent, standard, why })
+				(await roomFor()).proposeStandard({
+					author: agent,
+					run,
+					standard,
+					why,
+				})
 			)
 			if (!proposed.ok) throw new Error(proposed.error)
 			return { output: { messageId: proposed.messageId } }

@@ -219,7 +219,7 @@ export function crewTools(
 		durable: true,
 		async run({ data, step }) {
 			const messageId = await step.do('propose', async () =>
-				(await roomFor()).proposeCharter({ author: agent, ...data })
+				(await roomFor()).proposeCharter({ author: agent, run, ...data })
 			)
 			return { output: { messageId } }
 		},

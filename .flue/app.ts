@@ -491,9 +491,13 @@ api.post(
 			name: admin.name,
 		})
 		if (!filed.ok) return c.json({ error: filed.error }, filed.status)
-		await deliver(filed.agent, 'crew.answer', filed.report).catch(
-			logFailedDelivery
-		)
+		await deliver(
+			filed.agent,
+			'crew.answer',
+			filed.report,
+			undefined,
+			filed.run
+		).catch(logFailedDelivery)
 		return c.json({ url: filed.url })
 	}
 )

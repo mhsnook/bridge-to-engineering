@@ -237,6 +237,7 @@ function placeInstructions(shared: SharedPlaceType | null, dm: boolean) {
 	if (dm) {
 		return `This conversation is a thread in your own room: the admin keeps it apart from the room's main timeline, for one piece of work. Your <crew-context> says what it is about, and on its first run, where it began.
 - A <room-message> is the admin writing to you in this thread. Answer it with post_to_room, which posts in this thread.
+- A <thread-start> is you, having taken a message from a shared room to this thread with take_to_thread. It quotes who asked; start the work here, and post_to_room what you have.
 - A message from the admin with no tag around it is also the admin writing in this thread. Your answer is the text you write, as in your own room. Do not post_to_room to answer it; use post_to_room only for a second, separate message.
 - Cards you bring the admin wait in your own room's timeline, where every card waits, and their answers come back to this thread.
 - Only the admin closes a thread. When the work here looks done, say so, and they close it.

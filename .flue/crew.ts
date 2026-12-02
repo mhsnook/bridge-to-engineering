@@ -150,13 +150,15 @@ export async function wake(wakes: Array<Wake>, from: string) {
 		wakes.map((one) => {
 			const { agent, body, messageId, place, thread, alsoTo } = one
 			const inThread = thread?.to === 'helper'
-			const type = inThread
-				? 'thread.message'
-				: thread
-					? 'thread.reply'
-					: roomOfPlace(place)
-						? 'room.message'
-						: 'shared-room.message'
+			const type = one.opensThread
+				? 'thread.start'
+				: inThread
+					? 'thread.message'
+					: thread
+						? 'thread.reply'
+						: roomOfPlace(place)
+							? 'room.message'
+							: 'shared-room.message'
 			const attributes = {
 				from,
 				messageId,

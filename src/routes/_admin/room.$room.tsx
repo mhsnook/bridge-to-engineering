@@ -154,7 +154,9 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 						aria-pressed={details.open}
 						onClick={() => {
 							setListOpen(false)
-							details.toggle()
+							if (!openThread) return details.toggle()
+							openThreadIn(room, null)
+							if (!details.open) details.toggle()
 						}}
 					>
 						<Info /> <span className="@max-sm:sr-only">Details</span>

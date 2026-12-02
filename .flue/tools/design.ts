@@ -20,6 +20,7 @@ import {
 } from '../../shared/crew'
 import { frames, screenshots, type Frame } from '../../worker/browser'
 import { imageInfo, toBase64 } from '../../worker/images'
+import type { RunKey } from '../../worker/crew/runs'
 import {
 	looksLikeSvg,
 	modelInput,
@@ -64,7 +65,7 @@ async function resolveUrl(target: string, projectKey: string | undefined) {
 
 // The design officer's tools: looking at the app, and drawing mockups the
 // admin can take away.
-export function designTools(agent: CrewKey) {
+export function designTools(agent: CrewKey, run: RunKey) {
 	const lookAtScreen = defineTool({
 		name: 'look_at_screen',
 		description: `Look at a screen and answer a question about it: a page of the app, or one of your sketches. Give \`url\` as a path of a project's app, such as /learn, with \`project\` as that project's key from your <crew-context>, or as a whole URL, such as a pull request's preview; or give \`sketch\` instead. The browser is signed out, so you see what a visitor sees. Each look renders one viewport of each frame you ask for: phone is 390×844, desktop is 1440×900. Ask a pointed question, such as "What does a new visitor read first?"; the answer is what you saw, in words.`,
@@ -201,6 +202,7 @@ export function designTools(agent: CrewKey) {
 				)
 				return room.postSketches({
 					agent,
+					run,
 					title: data.title,
 					body: data.body,
 					frame: data.frame,
@@ -413,6 +415,7 @@ export function designTools(agent: CrewKey) {
 			const posted = await step.do('post', () =>
 				room.postPaintings({
 					agent,
+					run,
 					title: data.title,
 					body: data.body,
 					paintings: results,
@@ -492,6 +495,7 @@ export function designTools(agent: CrewKey) {
 				)
 				const messageId = await room.postSvgs({
 					agent,
+					run,
 					title: data.title,
 					body: data.body,
 					svgs,
