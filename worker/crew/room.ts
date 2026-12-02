@@ -2437,6 +2437,15 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// A note that replaces the same note the agent has not read yet, so it
 	// hears once however often the admin repeats the change.
 	private noteOnce(note: HandbookNote) {
+		for (const opposite of note.cancels ?? []) {
+			const cancelled = this.sql`
+				delete from admin_change where agent = ${note.agent} and what = ${opposite}
+				returning id`
+			if (cancelled.length) {
+				this.push({ type: 'workspace', agent: note.agent })
+				return
+			}
+		}
 		this.sql`
 			delete from admin_change where agent = ${note.agent} and what = ${note.what}`
 		this.adminChanged(note.agent, note.what)
@@ -3923,9 +3932,23 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		name: string
 	): { ok: true; document: DocumentType } | { ok: false; error: string } {
 		const found = this.findDocument(room, name)
+		if (
+			found &&
+			room === READY_ROOM &&
+			!findHandbookDocument(this.sql.bind(this), found.id)
+		) {
+			return {
+				ok: false,
+				error: `The admin retired "${found.name}" from the handbook, so it no longer holds. Your <crew-context> lists the documents in force under "Handbook".`,
+			}
+		}
 		const document = found && this.document(found.id)
 		if (document) return { ok: true, document }
-		const names = this.documents(room).map((doc) => `"${doc.name}"`)
+		const names = (
+			room === READY_ROOM
+				? this.handbook().documents.filter((doc) => !doc.retiredAt)
+				: this.documents(room)
+		).map((doc) => `"${doc.name}"`)
 		const where =
 			room === READY_ROOM ? 'The handbook' : `${displayName(room)}'s room`
 		return {

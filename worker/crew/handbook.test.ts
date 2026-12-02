@@ -270,10 +270,10 @@ describe('required reading', () => {
 		editHandbookDocument(sql, id, { readers: ['product-1'] }, AT)
 		const retired = editHandbookDocument(sql, id, { retired: true }, AT)
 		expect(retired.ok && retired.notes).toEqual([
-			{
+			expect.objectContaining({
 				agent: 'product-1',
 				what: 'retired "How we name branches" (doc:1) in the handbook, which was required reading for you',
-			},
+			}),
 		])
 		expect(briefedHandbook(sql, 'product-1')).toEqual({
 			documents: [],
@@ -338,6 +338,42 @@ describe('required reading', () => {
 		expect(changedNote({ id: 3, name: 'How we review' })).toBe(
 			changedNote({ id: 3, name: 'How we review' })
 		)
+	})
+})
+
+describe('what the review caught', () => {
+	it('says a document the total cap pushed out did not fit, not that it is unwritten', () => {
+		const { sql, add, write } = room()
+		for (const name of ['A', 'B', 'C']) {
+			const id = add(name)
+			write(id, 'z'.repeat(HANDBOOK_REQUIRED_MAX))
+			editHandbookDocument(sql, id, { readers: ['product-1'] }, AT)
+		}
+		const text = handbookText(briefedHandbook(sql, 'product-1'))
+		expect(text).toContain('(Its text did not fit in this briefing.)')
+		expect(text).not.toContain('(Not written yet.)')
+	})
+
+	it('pairs each reader note with its opposite, so a quick undo cancels out', () => {
+		const { sql, add } = room()
+		const id = add('How we review')
+		const on = editHandbookDocument(sql, id, { readers: ['product-1'] }, AT)
+		const off = editHandbookDocument(sql, id, { readers: [] }, AT)
+		if (!on.ok || !off.ok) throw new Error('refused')
+		expect(off.notes[0].cancels).toEqual([on.notes[0].what])
+		expect(on.notes[0].cancels).toContain(off.notes[0].what)
+	})
+
+	it('settles only a kept suggestion, so a waiting card decides first', () => {
+		const { sql, add } = room()
+		const document = add('How we review')
+		const id = addSuggestion(
+			sql,
+			{ document, agent: 'product-1', passage: 'p', why: 'w' },
+			AT
+		)
+		expect(settleSuggestion(sql, id, 'applied', AT)).toBe(false)
+		expect(handbook(sql).suggestions[0].state).toBe('proposed')
 	})
 })
 

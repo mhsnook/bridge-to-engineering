@@ -187,7 +187,13 @@ export function addHandbookDocument(
 	return { ok: true, id }
 }
 
-export type HandbookNote = { agent: CrewKey; what: string }
+// `cancels` holds the opposite notes: while the agent has not read one of
+// them, the two cancel out and it hears neither.
+export type HandbookNote = {
+	agent: CrewKey
+	what: string
+	cancels?: Array<string>
+}
 
 const named = (doc: { id: number; name: string }) =>
 	`"${doc.name}" (${documentHref(doc.id)}) in the handbook`
@@ -230,20 +236,19 @@ export function editHandbookDocument(
 	const readers = edit.readers ?? before.readers
 	const wasRead = before.retiredAt ? [] : before.readers
 	const isRead = retiredAt ? [] : readers
-	const notes = [
+	const made = `made ${named(after)} required reading for you: follow it closely. Your briefing carries its text under "Handbook"`
+	const retired = `retired ${named(after)}, which was required reading for you`
+	const tookOff = `took ${named(after)} off your required reading`
+	const notes: Array<HandbookNote> = [
 		...isRead
 			.filter((agent) => !wasRead.includes(agent))
-			.map((agent) => ({
-				agent,
-				what: `made ${named(after)} required reading for you: follow it closely. Your briefing carries its text under "Handbook"`,
-			})),
+			.map((agent) => ({ agent, what: made, cancels: [retired, tookOff] })),
 		...wasRead
 			.filter((agent) => !isRead.includes(agent))
 			.map((agent) => ({
 				agent,
-				what: retiredAt
-					? `retired ${named(after)}, which was required reading for you`
-					: `took ${named(after)} off your required reading`,
+				what: retiredAt ? retired : tookOff,
+				cancels: [made],
 			})),
 	]
 	return { ok: true, notes }
@@ -334,7 +339,7 @@ export function settleSuggestion(
 	return (
 		sql`
 			update handbook_suggestion set state = ${state}, decided_at = ${at}
-			where id = ${id} and state in ('proposed', 'kept')
+			where id = ${id} and state = 'kept'
 			returning id`.length > 0
 	)
 }
@@ -393,10 +398,15 @@ export function handbookText(handbook: BriefedHandbookType) {
 		const cut = doc.left
 			? `(Cut here: ${doc.left} more characters. Read the whole document with read_document.)`
 			: ''
+		const text =
+			doc.text ||
+			(doc.left
+				? '(Its text did not fit in this briefing.)'
+				: '(Not written yet.)')
 		return [
 			heading,
 			'The admin asks you to follow this one closely.',
-			doc.text || '(Not written yet.)',
+			text,
 			cut,
 		]
 			.filter(Boolean)
