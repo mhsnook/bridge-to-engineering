@@ -22,6 +22,12 @@ import {
 	projectPlace,
 	RoutingSchema,
 } from '../shared/crew'
+import { FocusInputSchema } from '../shared/focus'
+import {
+	KEPT_BATCH_MAX,
+	KeptDeleteSchema,
+	KeptMoveSchema,
+} from '../shared/kept'
 import { restoreSummary } from '../worker/crew/documents'
 import {
 	githubWebhook,
@@ -140,6 +146,21 @@ api.post(
 			await roomFor()
 		).addCharter(c.req.valid('param').place, 'rule', c.req.valid('json').text)
 		return c.json({ id })
+	}
+)
+
+api.get('/focus', async (c) => c.json(await (await roomFor()).focus()))
+
+api.put(
+	'/projects/:key/focus',
+	json(FocusInputSchema, 'Send { state, stance, milestone }'),
+	async (c) => {
+		const saved = await (
+			await roomFor()
+		).setFocus(c.req.param('key'), c.req.valid('json'))
+		return saved
+			? c.json({ ok: true })
+			: c.json({ error: 'No such project' }, 404)
 	}
 )
 
@@ -272,6 +293,44 @@ api.post(
 		return c.json(result.message)
 	}
 )
+
+// `:id` is the admin's message that the agents answered side by side.
+api.put(
+	'/crew/messages/:id/pick',
+	json(
+		z.object({
+			answer: z.string().min(1),
+			why: z.string().trim().max(1000).optional(),
+		}),
+		'Send { answer, why? }'
+	),
+	async (c) => {
+		const { answer, why } = c.req.valid('json')
+		const result = await (
+			await roomFor()
+		).pickAnswer({
+			messageId: c.req.param('id'),
+			answer,
+			why: why || null,
+			name: c.get('admin').name,
+		})
+		if (!result.ok) return c.json({ error: result.error }, result.status)
+		return c.json(result.message)
+	}
+)
+
+api.delete('/crew/messages/:id/pick', async (c) => {
+	const result = await (
+		await roomFor()
+	).pickAnswer({
+		messageId: c.req.param('id'),
+		answer: null,
+		why: null,
+		name: c.get('admin').name,
+	})
+	if (!result.ok) return c.json({ error: result.error }, result.status)
+	return c.json(result.message)
+})
 
 api.get('/crew/agents/:agent', async (c) => {
 	const agent = c.req.param('agent')
@@ -506,6 +565,29 @@ api.get('/crew/export', async (c) => {
 		'content-disposition': `attachment; filename="ready-room-${at.slice(0, 10)}.yaml"`,
 	})
 })
+
+// The settings page: everything the crew keeps, and a batch of deletes or
+// moves that the room makes as one change.
+api.get('/crew/kept', async (c) => c.json(await (await roomFor()).kept()))
+
+api.post(
+	'/crew/kept/delete',
+	json(KeptDeleteSchema, `Send { items }, at most ${KEPT_BATCH_MAX}`),
+	async (c) =>
+		c.json(await (await roomFor()).deleteKept(c.req.valid('json').items))
+)
+
+api.post(
+	'/crew/kept/move',
+	json(
+		KeptMoveSchema,
+		`Send { items, to, kind? }, at most ${KEPT_BATCH_MAX} items`
+	),
+	async (c) => {
+		const moved = await (await roomFor()).moveKept(c.req.valid('json'))
+		return 'error' in moved ? c.json(moved, 400) : c.json(moved)
+	}
+)
 
 api.get('/crew/knowledge', async (c) => {
 	return c.json(await (await roomFor()).commonKnowledge())

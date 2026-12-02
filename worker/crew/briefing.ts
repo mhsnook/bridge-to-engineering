@@ -26,6 +26,7 @@ import {
 	rulesThatFit,
 	type ProjectType,
 } from '../../shared/crew'
+import { focusText, type BriefedFocusType } from './focus'
 import { clip } from './steps'
 
 const flowApproval = (steps: ReadonlyArray<SketchType>) => {
@@ -89,6 +90,10 @@ export type BriefingInput = {
 	adminChanges: Array<AdminChangeType>
 	commonKnowledge: Array<CommonKnowledgeType>
 	projects: Array<BriefedProjectType>
+	// Every project's focus, in the projects' order.
+	focus: Array<BriefedFocusType>
+	// The project whose room the run was woken in, if any.
+	wokenIn: string | null
 	sitrep: Sitrep | null
 	// The agent's own room's documents, without their text.
 	documents: Array<DocumentSummaryType>
@@ -145,6 +150,7 @@ export function briefingText(input: BriefingInput) {
 		`It is now ${stamp(input.now)}.`,
 		...adminChangesText(input.adminChanges),
 		commonKnowledgeText(input.commonKnowledge),
+		focusText(input.focus, input.wokenIn),
 		projectsText(input.projects),
 		sitrepText(input.sitrep),
 		charterText(room, input.charter),
@@ -170,6 +176,7 @@ export type ThreadBriefingInput = Pick<
 	| 'adminChanges'
 	| 'commonKnowledge'
 	| 'projects'
+	| 'focus'
 	| 'sitrep'
 	| 'charter'
 	| 'workspace'
@@ -188,6 +195,7 @@ export function threadBriefingText(input: ThreadBriefingInput) {
 		...adminChangesText(input.adminChanges),
 		`## You are in a side-thread\n\n${root.authorName} asked you for a favour in a side-thread in ${room ? `${displayName(room)}'s room` : 'a shared room'}. You see only this thread, not the rest of any room's timeline.`,
 		commonKnowledgeText(input.commonKnowledge),
+		focusText(input.focus),
 		projectsText(input.projects),
 		sitrepText(input.sitrep),
 		charterText('your own room', input.charter),

@@ -14,6 +14,7 @@ import {
 	MessageMarker,
 } from '@/components/ui/message'
 import { hasBlocks } from '../../../shared/blocks'
+import { sideBySide, type SideBySideType } from '../../../shared/answers'
 import {
 	isSharedPlace,
 	displayName,
@@ -37,6 +38,7 @@ import { SideThread } from './side-thread'
 import { RoutingMenu, routingNote } from './routing-menu'
 import { SpeakableBubble } from './voice-controls'
 import { MessageImages } from './images'
+import { AnswerPick } from './answer-pick'
 import { useReadOnArrival } from '@/lib/voice'
 import {
 	isNewFor,
@@ -98,6 +100,7 @@ export function RoomTimeline({
 			message.answer?.noteId ? [[message.answer.noteId, message] as const] : []
 		)
 	)
+	const answers = sideBySide(messages)
 	const firstNew = messages.find((m) => isNewFor(m, newSince, myAuthor))?.id
 	const groups = groupMessages(messages)
 	const newSinceMarker = newSince ? (
@@ -126,6 +129,7 @@ export function RoomTimeline({
 									myAuthor={myAuthor}
 									threads={threads}
 									cardsByNote={cardsByNote}
+									answers={answers}
 									runs={runs}
 								/>
 								{newSinceMarker}
@@ -134,6 +138,7 @@ export function RoomTimeline({
 									myAuthor={myAuthor}
 									threads={threads}
 									cardsByNote={cardsByNote}
+									answers={answers}
 									runs={runs}
 								/>
 							</>
@@ -145,6 +150,7 @@ export function RoomTimeline({
 									myAuthor={myAuthor}
 									threads={threads}
 									cardsByNote={cardsByNote}
+									answers={answers}
 									runs={runs}
 								/>
 							</>
@@ -161,6 +167,7 @@ function AuthorGroup({
 	myAuthor,
 	threads,
 	cardsByNote,
+	answers,
 	runs,
 }: {
 	messages: Array<CrewMessageType>
@@ -169,6 +176,8 @@ function AuthorGroup({
 	threads: Map<string, Array<CrewMessageType>>
 	// Cards, by the id of the note the admin wrote when answering each.
 	cardsByNote: Map<string, CrewMessageType>
+	// The answers agents posted side by side, by each answer's id.
+	answers: Map<string, SideBySideType>
 	runs: RunParts
 }) {
 	const first = messages[0]
@@ -190,6 +199,7 @@ function AuthorGroup({
 				const asksYou = !!message.card && message.card.kind === 'question'
 				const blocks = hasBlocks(message.body)
 				const noteOn = cardsByNote.get(message.id)
+				const sideBySideWith = answers.get(message.id)
 				return (
 					<Message
 						key={message.id}
@@ -267,6 +277,9 @@ function AuthorGroup({
 								</SpeakableBubble>
 							)}
 							{asksYou && <CardActions message={message} />}
+							{sideBySideWith && (
+								<AnswerPick answer={message} group={sideBySideWith} />
+							)}
 							<MessageRunParts
 								parts={runs.under.get(message.id)}
 								message={message}

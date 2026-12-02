@@ -756,6 +756,18 @@ export const withImageLines = (
 	images: ReadonlyArray<MessageImageType>
 ) => [body, ...images.map(imageLine)].filter(Boolean).join('\n')
 
+// The admin's pick among answers agents gave side by side, kept on the
+// admin's message (`CrewMessageType.pick`, the message table's pick column).
+// Set and cleared with PUT and DELETE /api/crew/messages/:id/pick.
+export const AnswerPickSchema = z.object({
+	// The id of the agent's message the admin liked.
+	answer: z.string(),
+	by: z.string(),
+	at: z.string(),
+	why: z.string().nullable(),
+})
+export type AnswerPickType = z.infer<typeof AnswerPickSchema>
+
 export const CrewMessageSchema = z.object({
 	id: z.string(),
 	at: z.string(),
@@ -794,6 +806,12 @@ export const CrewMessageSchema = z.object({
 		.nullable(),
 	// Set on the room's line for a GitHub event, whose author is GITHUB_AUTHOR.
 	github: GithubEventSchema.nullable(),
+	// On an agent's message in a shared room: the admin's message that woke
+	// the run that posted it.
+	wokenBy: z.string().nullable(),
+	// On the admin's message: the answer they liked, of those two or more
+	// agents posted to it side by side.
+	pick: AnswerPickSchema.nullable(),
 })
 export type CrewMessageType = z.infer<typeof CrewMessageSchema>
 
@@ -1068,6 +1086,8 @@ export type RoomEvent =
 	// The weekly meeting changed.
 	| { type: 'command' }
 	| { type: 'charter'; room: CharterKeyType }
+	// A project's focus changed.
+	| { type: 'focus' }
 	| { type: 'common-knowledge' }
 	| { type: 'document'; id: number }
 	| { type: 'painter-styles' }
