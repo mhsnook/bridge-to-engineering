@@ -2198,9 +2198,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			root = this.insert({
 				author,
 				authorName: input.name,
+				// The quote comes first, so it is the thread's title.
 				body: [
-					`From ${this.sharedRoomName(from).replace(/^The /, 'the ')}, ${source.authorName}:`,
 					quote,
+					`${source.authorName}, in ${this.sharedRoomName(from).replace(/^The /, 'the ')}`,
 					input.body,
 				]
 					.filter(Boolean)

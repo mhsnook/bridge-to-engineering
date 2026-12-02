@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
 	conversationData,
+	dmOfRun,
+	dmRun,
 	MAIN_RUN,
 	mainRunPosted,
 	placeOfRun,
@@ -142,5 +144,21 @@ describe('settledStatus with conversations', () => {
 			since: T1,
 			in: ['memory'],
 		})
+	})
+})
+
+describe("a thread in an agent's room", () => {
+	it('has a conversation of its own, apart from side-threads', () => {
+		expect(dmRun(THREAD)).toBe(`dm:${THREAD}`)
+		expect(dmOfRun(dmRun(THREAD))).toBe(THREAD)
+		expect(dmOfRun(threadRun(THREAD))).toBeNull()
+		expect(conversationData(dmRun(THREAD))).toEqual({ dm: THREAD })
+		expect(runOfConversation(conversationData(dmRun(THREAD)))).toBe(
+			dmRun(THREAD)
+		)
+	})
+
+	it("wakes the agent in the thread's conversation", () => {
+		expect(wakeRun({ place: 'room:product-1', dm: THREAD })).toBe(dmRun(THREAD))
 	})
 })

@@ -1,7 +1,11 @@
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
 import { columnsOf } from './github-log.fixture'
-import { addConversationKeys, keyRunsByConversation } from './conversations'
+import {
+	addConversationKeys,
+	addTurnConversations,
+	keyRunsByConversation,
+} from './conversations'
 import type { Sql } from './paintings'
 
 // The run tables as production has them before the migration.
@@ -120,5 +124,28 @@ describe('addConversationKeys', () => {
 		expect(columnsOf(sql)('admin_change').has('conversation')).toBe(true)
 		expect(columnsOf(sql)('message').has('run')).toBe(true)
 		expect(sql`select place from cursor`).toEqual([{ place: 'room:product-1' }])
+	})
+})
+
+describe('addTurnConversations', () => {
+	it('puts every earlier turn in memory, and runs again safely', () => {
+		const sql = oldRoom()
+		sql`
+			create table dm_turn (
+				message_id text primary key, agent text not null, submission text,
+				at text not null, claimed integer not null default 0, reply_id text,
+				done integer not null default 0
+			)`
+		sql`insert into dm_turn (message_id, agent, at) values ('m-1', 'product-1', 'x')`
+		addTurnConversations(sql, columnsOf(sql))
+		addTurnConversations(sql, columnsOf(sql))
+		expect(sql`select conversation from dm_turn`).toEqual([
+			{ conversation: 'memory' },
+		])
+		sql`insert into dm_turn (message_id, agent, at, conversation) values ('m-2', 'product-1', 'y', 'dm:r')`
+		expect(sql`select conversation from dm_turn order by at`).toEqual([
+			{ conversation: 'memory' },
+			{ conversation: 'dm:r' },
+		])
 	})
 })
