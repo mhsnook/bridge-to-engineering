@@ -35,6 +35,9 @@ import { MobileSidebarButton } from '@/components/crew/crew-sidebar'
 import { AgentAvatar } from '@/components/crew/crew-parts'
 import { CharacterEditor } from '@/components/crew/character-editor'
 import { StandardsPanel } from '@/components/crew/standards-panel'
+import { parkedQuery, ritualsQuery } from '@/lib/rituals'
+import { ParkedList } from '@/components/crew/parked-list'
+import { RitualList } from '@/components/crew/rituals-panel'
 import {
 	KeptList,
 	type KeptRow,
@@ -48,6 +51,8 @@ const kinds = [
 	{ key: 'charter', label: 'Charters' },
 	{ key: 'document', label: 'Documents' },
 	{ key: 'character', label: 'Characters' },
+	{ key: 'ritual', label: 'Rituals' },
+	{ key: 'parked', label: 'Parked' },
 	{ key: 'standard', label: 'Standards' },
 ] as const
 type Kind = (typeof kinds)[number]['key']
@@ -84,6 +89,8 @@ export const Route = createFileRoute('/_admin/settings')({
 			context.queryClient.ensureQueryData(keptQuery()),
 			context.queryClient.ensureQueryData(projectsQuery()),
 			context.queryClient.ensureQueryData(standardsQuery()),
+			context.queryClient.ensureQueryData(ritualsQuery()),
+			context.queryClient.ensureQueryData(parkedQuery()),
 		]),
 	component: SettingsPage,
 })
@@ -99,6 +106,8 @@ function SettingsPage() {
 		})
 	const { data: kept } = useSuspenseQuery(keptQuery())
 	const { data: projects } = useSuspenseQuery(projectsQuery())
+	const { data: parked } = useSuspenseQuery(parkedQuery())
+	const waiting = parked.filter((item) => item.state === 'waiting').length
 	const projectName = (key: string) =>
 		projects.find((project) => project.key === key)?.name
 	const owners = ownersFor(kind, projects)
@@ -152,7 +161,9 @@ function SettingsPage() {
 						data-key={option.key}
 					>
 						{option.label}
-						<span className="ms-1 opacity-70">{countOf(option.key, kept)}</span>
+						<span className="ms-1 opacity-70">
+							{countOf(option.key, kept, waiting)}
+						</span>
 					</Link>
 				))}
 			</nav>
@@ -181,7 +192,7 @@ function SettingsPage() {
 						))}
 					</SelectContent>
 				</Select>
-				{kind !== 'character' && (
+				{kind !== 'character' && kind !== 'ritual' && kind !== 'parked' && (
 					<Input
 						type="search"
 						value={search.q ?? ''}
@@ -222,6 +233,10 @@ function SettingsPage() {
 					<DocumentList owner={search.owner} q={search.q} />
 				) : kind === 'character' ? (
 					<CharacterList owner={search.owner} />
+				) : kind === 'ritual' ? (
+					<SettingsRituals owner={search.owner} />
+				) : kind === 'parked' ? (
+					<ParkedList key={search.owner} project={search.owner} />
 				) : (
 					<KeptList
 						key={kind}
@@ -239,7 +254,8 @@ function SettingsPage() {
 	)
 }
 
-function countOf(kind: Kind, kept: KeptType) {
+function countOf(kind: Kind, kept: KeptType, waiting: number) {
+	if (kind === 'parked') return waiting
 	if (kind === 'memory') return kept.memory.length
 	if (kind === 'todo') return kept.todos.length
 	if (kind === 'open-item') return kept.openItems.length
@@ -265,6 +281,15 @@ function ownersFor(kind: Kind, projects: Projects): Array<MoveTarget> {
 	const all = { value: '', label: 'Everyone' }
 	if (kind === 'charter') {
 		return [{ value: '', label: 'Every charter' }, ...charterOwners(projects)]
+	}
+	if (kind === 'parked') {
+		return [
+			{ value: '', label: 'Every project' },
+			...projects.map((project) => ({
+				value: project.key,
+				label: project.name,
+			})),
+		]
 	}
 	if (kind === 'document') {
 		return [
@@ -404,6 +429,15 @@ function DocumentList({ owner, q }: { owner?: string; q?: string }) {
 				</li>
 			))}
 		</ul>
+	)
+}
+
+function SettingsRituals({ owner }: { owner?: string }) {
+	const { data: rituals } = useSuspenseQuery(ritualsQuery())
+	return (
+		<RitualList
+			rituals={rituals.filter((ritual) => !owner || ritual.agent === owner)}
+		/>
 	)
 }
 

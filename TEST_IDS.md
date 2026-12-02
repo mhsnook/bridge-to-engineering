@@ -22,31 +22,53 @@ here.
 
 ## Settings at `/settings`
 
-| ID                                                     | What it marks                                                                               |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
-| `settings-link`                                        | The gear in the sidebar footer                                                              |
-| `settings-projects-link`                               | Link to the Projects page                                                                   |
-| `settings-export-link`                                 | Downloads everything as YAML                                                                |
-| `settings-kind` + `data-key=<kind>`                    | What to show: `memory`, `todo`, `open-item`, `charter`, `document`, `character`, `standard` |
-| `settings-owner`                                       | Whose: an agent, a charter or a room                                                        |
-| `settings-search`                                      | Search box                                                                                  |
-| `settings-memory-kind` + `data-key`                    | Memory filter: `all`, `fact`, `style` or `playbook`                                         |
-| `settings-list`                                        | The rows shown                                                                              |
-| `settings-entry` + `data-key=<id>`                     | One row: a memory, to-do, open item or charter entry                                        |
-| `settings-select`                                      | A row's selection box                                                                       |
-| `settings-select-all`                                  | Selects every row shown, or none                                                            |
-| `settings-todo-done`                                   | Marks a to-do done, or not done                                                             |
-| `settings-bulk-bar`                                    | The bar of bulk actions, while rows are selected                                            |
-| `settings-move-to`                                     | Where to move the selected rows                                                             |
-| `settings-move-target` + `data-key=<agent or charter>` | One place to move them to                                                                   |
-| `settings-move-kind`                                   | What a rule or crew entry becomes in an agent's charter: a principle or a lesson            |
-| `settings-move`                                        | Moves the selected rows                                                                     |
-| `settings-delete`                                      | Deletes, closes or drops the selected rows, after a confirmation                            |
-| `settings-delete-dialog`                               | The confirmation                                                                            |
-| `settings-delete-confirm`                              | Confirms it                                                                                 |
-| `settings-documents`                                   | The documents shown                                                                         |
-| `settings-document` + `data-key=<id>`                  | One document, which opens in its room's details                                             |
-| `settings-character` + `data-key=<agent>`              | One agent's character                                                                       |
+| ID                                                     | What it marks                                                                                                   |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| `settings-link`                                        | The gear in the sidebar footer                                                                                  |
+| `settings-projects-link`                               | Link to the Projects page                                                                                       |
+| `settings-export-link`                                 | Downloads everything as YAML                                                                                    |
+| `settings-kind` + `data-key=<kind>`                    | What to show: `memory`, `todo`, `open-item`, `charter`, `document`, `character`, `ritual`, `parked`, `standard` |
+| `settings-owner`                                       | Whose: an agent, a charter or a room                                                                            |
+| `settings-search`                                      | Search box                                                                                                      |
+| `settings-memory-kind` + `data-key`                    | Memory filter: `all`, `fact`, `style` or `playbook`                                                             |
+| `settings-list`                                        | The rows shown                                                                                                  |
+| `settings-entry` + `data-key=<id>`                     | One row: a memory, to-do, open item or charter entry                                                            |
+| `settings-select`                                      | A row's selection box                                                                                           |
+| `settings-select-all`                                  | Selects every row shown, or none                                                                                |
+| `settings-todo-done`                                   | Marks a to-do done, or not done                                                                                 |
+| `settings-bulk-bar`                                    | The bar of bulk actions, while rows are selected                                                                |
+| `settings-move-to`                                     | Where to move the selected rows                                                                                 |
+| `settings-move-target` + `data-key=<agent or charter>` | One place to move them to                                                                                       |
+| `settings-move-kind`                                   | What a rule or crew entry becomes in an agent's charter: a principle or a lesson                                |
+| `settings-move`                                        | Moves the selected rows                                                                                         |
+| `settings-delete`                                      | Deletes, closes or drops the selected rows, after a confirmation                                                |
+| `settings-delete-dialog`                               | The confirmation                                                                                                |
+| `settings-delete-confirm`                              | Confirms it                                                                                                     |
+| `settings-documents`                                   | The documents shown                                                                                             |
+| `settings-document` + `data-key=<id>`                  | One document, which opens in its room's details                                                                 |
+| `settings-character` + `data-key=<agent>`              | One agent's character                                                                                           |
+
+## Rituals and parked items
+
+In an agent's room's details (Rituals), a project's room's details (Parked), and on the settings page.
+
+| ID                                                                | What it marks                                                             |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `rituals`                                                         | The rituals shown                                                         |
+| `ritual` + `data-key=<key>`, `data-enabled`                       | One ritual                                                                |
+| `ritual-enabled` + `data-key=on\|off`                             | Turns the ritual on or off                                                |
+| `ritual-project`                                                  | The projects it runs for: every project, or one                           |
+| `ritual-prompt-toggle`, `ritual-prompt`                           | The prompt's fold, and its text                                           |
+| `ritual-prompt-edit`, `ritual-prompt-input`, `ritual-prompt-save` | Editing the prompt                                                        |
+| `ritual-prompt-restore`                                           | "Restore the original", shown once the admin has written their own prompt |
+| `parked`                                                          | The parked items                                                          |
+| `parked-pr` + `data-key=<owner/name#number>`                      | One pull request's items                                                  |
+| `parked-drop-all`                                                 | Drops the pull request's waiting items, shown when it has more than one   |
+| `parked-item` + `data-key=<id>`                                   | One item, with its edit and drop (or put back) buttons                    |
+| `parked-done`                                                     | Ticks the item done, or puts it back to waiting                           |
+| `parked-text` + `data-state`                                      | The item's text, and its state                                            |
+| `parked-state`                                                    | The state of an item that is no longer waiting                            |
+| `parked-show-all`                                                 | Shows the done, dropped and filed items too, or hides them                |
 
 ## The activity dashboard at `/activity`
 

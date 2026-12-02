@@ -1142,5 +1142,8 @@ export type RoomEvent =
 	| { type: 'painter-styles' }
 	// The room's copy of what is open on GitHub changed.
 	| { type: 'github' }
+	// A ritual, or the list of parked items, changed (shared/rituals.ts).
+	| { type: 'rituals' }
+	| { type: 'parked' }
 	// A run started, took a step, or ended.
 	| { type: 'run'; run: RunType }
