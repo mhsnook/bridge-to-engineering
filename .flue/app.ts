@@ -35,11 +35,13 @@ import {
 	MAX_WEBHOOK_BYTES,
 	verifyGithubSignature,
 } from '../worker/crew/github-log'
+import { closedPullRequestOf } from '../worker/crew/parked'
 import { createApi } from '../worker/api'
 import { imageInfo, verifyImageLink } from '../worker/images'
 import { SVG_POLICY } from '../worker/svg'
 import { crewProvider } from '../worker/models'
 import { deliver, requestReport, roomFor, wake } from './crew'
+import { pullRequestClosed, ritualRoutes } from './rituals'
 
 setProvider(crewProvider(env.AI, env.AI_GATEWAY_ID))
 
@@ -790,14 +792,14 @@ api.post('/public/github/webhook', async (c) => {
 	}
 	if (c.req.header('x-github-event') === 'ping') return c.json({ ok: true })
 	const room = await roomFor()
-	const result = githubWebhook(
-		c.req.header('x-github-event'),
-		payload,
-		await room.githubRepos()
-	)
+	const repos = await room.githubRepos()
+	const result = githubWebhook(c.req.header('x-github-event'), payload, repos)
 	if (result.kind === 'ping') return c.json({ ok: true })
 	if (result.kind === 'ignore') return c.body(null, 204)
 	const taken = await room.githubDelivery(delivery, result)
+	const closed =
+		taken && closedPullRequestOf(c.req.header('x-github-event'), payload, repos)
+	if (closed) c.executionCtx.waitUntil(pullRequestClosed(room, closed))
 	if (
 		taken &&
 		result.kind === 'deploy' &&
@@ -993,6 +995,8 @@ api.put(
 		return c.json({ ok: true })
 	}
 )
+
+ritualRoutes(api)
 
 // The room's WebSocket, opened by useAgent. worker/api.ts has checked the
 // admin.
