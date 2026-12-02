@@ -34,6 +34,7 @@ import {
 } from '../../../shared/crew'
 import { isNewFor, isWorking, roomQuery, threadQuery } from '@/lib/crew'
 import { projectsQuery } from '@/lib/projects'
+import { focusQuery } from '@/lib/focus'
 import { AdminAvatar, AgentAvatar } from './crew-parts'
 import { shortWhen } from '@/lib/format'
 
@@ -56,6 +57,7 @@ export function CrewSidebar({ onNavigate }: { onNavigate?: () => void }) {
 	const email = me.email
 	const myAuthor = adminAuthor(me.uid)
 	const { data: projects } = useQuery(projectsQuery())
+	const { data: focus } = useQuery(focusQuery())
 	const pathname = useRouterState({
 		select: (state) => state.location.pathname,
 	})
@@ -78,6 +80,10 @@ export function CrewSidebar({ onNavigate }: { onNavigate?: () => void }) {
 							key={project.key}
 							place={projectPlace(project.key)}
 							name={project.name}
+							parked={focus?.some(
+								(item) =>
+									item.project === project.key && item.state === 'parked'
+							)}
 							here={pathname === `/project/${project.key}`}
 							myAuthor={myAuthor}
 							onNavigate={onNavigate}
@@ -172,12 +178,14 @@ function SidebarSection({
 function SharedRoomItem({
 	place,
 	name,
+	parked = false,
 	here,
 	myAuthor,
 	onNavigate,
 }: {
 	place: SharedPlaceType
 	name: string
+	parked?: boolean
 	here: boolean
 	myAuthor: string
 	onNavigate?: () => void
@@ -194,6 +202,7 @@ function SharedRoomItem({
 			}
 			when={last?.at}
 			unread={here ? 0 : unreadCount(messages, room?.seenAt ?? null, myAuthor)}
+			parked={parked}
 			target={place}
 			onNavigate={onNavigate}
 		/>
@@ -250,6 +259,7 @@ function SidebarItem({
 	unread,
 	cards = 0,
 	dim = false,
+	parked = false,
 	target,
 	onNavigate,
 }: {
@@ -261,6 +271,8 @@ function SidebarItem({
 	// Cards that wait on the admin.
 	cards?: number
 	dim?: boolean
+	// A project's room whose project the admin has parked.
+	parked?: boolean
 	target: RoomKey | SharedPlaceType
 	onNavigate?: () => void
 }) {
@@ -271,13 +283,22 @@ function SidebarItem({
 				onClick={onNavigate}
 				data-testid="crew-sidebar-item"
 				data-key={target}
+				data-parked={parked || undefined}
 				activeOptions={{ exact: true, includeSearch: false }}
-				className="flex items-center gap-3 rounded-2xl px-3 py-2 hover:bg-neutral-100 data-[status=active]:bg-neutral-200"
+				className={cn(
+					'flex items-center gap-3 rounded-2xl px-3 py-2 hover:bg-neutral-100 data-[status=active]:bg-neutral-200',
+					parked && 'opacity-60'
+				)}
 			>
 				{avatar}
 				<span className="min-w-0 flex-1">
 					<span className="flex items-baseline justify-between gap-2">
 						<span className="truncate font-semibold">{name}</span>
+						{parked && (
+							<span className="me-auto shrink-0 text-xs text-neutral-600">
+								parked
+							</span>
+						)}
 						{when && (
 							<span className="shrink-0 text-xs text-neutral-600">
 								{shortWhen(when)}

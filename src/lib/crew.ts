@@ -55,6 +55,7 @@ import {
 	type StepActionInputType,
 } from '../../shared/crew'
 import { adminFetch, adminRequest } from './api'
+import { focusQuery } from './focus'
 import { uploadOnce } from './images'
 
 export const crewIcons: Record<CrewKey, LucideIcon> = {
@@ -652,6 +653,8 @@ const pendingMessage = (
 	parent: null,
 	thread: null,
 	github: null,
+	wokenBy: null,
+	pick: null,
 })
 
 // A message someone else wrote after the admin last opened its timeline.
@@ -769,6 +772,28 @@ export function useCorrectRouting() {
 	})
 }
 
+// The admin likes one of the answers agents posted side by side to
+// `messageId`, their own message, or takes the pick back (`answer` null).
+export function usePickAnswer() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: {
+			messageId: string
+			answer: string | null
+			why?: string
+		}) =>
+			CrewMessageSchema.parse(
+				await adminFetch(
+					`crew/messages/${input.messageId}/pick`,
+					input.answer
+						? { method: 'PUT', json: { answer: input.answer, why: input.why } }
+						: { method: 'DELETE' }
+				)
+			),
+		onSuccess: (message) => upsertMessage(queryClient, message),
+	})
+}
+
 // Files a "github" card's draft, as the admin edited it. The socket brings
 // the answered card back, and the note as the admin's own message.
 export function useFileDraft() {
@@ -857,6 +882,7 @@ export function useCrewLive() {
 					['crew', 'thread'],
 					commandQuery().queryKey,
 					['crew', 'charter'],
+					focusQuery().queryKey,
 					['crew', 'workspace'],
 					['crew', 'documents'],
 					['crew', 'document'],
@@ -891,6 +917,11 @@ export function useCrewLive() {
 			if (event.type === 'charter') {
 				void queryClient.invalidateQueries({
 					queryKey: charterQuery(event.room).queryKey,
+				})
+			}
+			if (event.type === 'focus') {
+				void queryClient.invalidateQueries({
+					queryKey: focusQuery().queryKey,
 				})
 			}
 			if (event.type === 'painter-styles') {

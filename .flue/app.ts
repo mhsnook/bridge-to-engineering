@@ -22,6 +22,7 @@ import {
 	projectPlace,
 	RoutingSchema,
 } from '../shared/crew'
+import { FocusInputSchema } from '../shared/focus'
 import {
 	KEPT_BATCH_MAX,
 	KeptDeleteSchema,
@@ -145,6 +146,21 @@ api.post(
 			await roomFor()
 		).addCharter(c.req.valid('param').place, 'rule', c.req.valid('json').text)
 		return c.json({ id })
+	}
+)
+
+api.get('/focus', async (c) => c.json(await (await roomFor()).focus()))
+
+api.put(
+	'/projects/:key/focus',
+	json(FocusInputSchema, 'Send { state, stance, milestone }'),
+	async (c) => {
+		const saved = await (
+			await roomFor()
+		).setFocus(c.req.param('key'), c.req.valid('json'))
+		return saved
+			? c.json({ ok: true })
+			: c.json({ error: 'No such project' }, 404)
 	}
 )
 
@@ -277,6 +293,44 @@ api.post(
 		return c.json(result.message)
 	}
 )
+
+// `:id` is the admin's message that the agents answered side by side.
+api.put(
+	'/crew/messages/:id/pick',
+	json(
+		z.object({
+			answer: z.string().min(1),
+			why: z.string().trim().max(1000).optional(),
+		}),
+		'Send { answer, why? }'
+	),
+	async (c) => {
+		const { answer, why } = c.req.valid('json')
+		const result = await (
+			await roomFor()
+		).pickAnswer({
+			messageId: c.req.param('id'),
+			answer,
+			why: why || null,
+			name: c.get('admin').name,
+		})
+		if (!result.ok) return c.json({ error: result.error }, result.status)
+		return c.json(result.message)
+	}
+)
+
+api.delete('/crew/messages/:id/pick', async (c) => {
+	const result = await (
+		await roomFor()
+	).pickAnswer({
+		messageId: c.req.param('id'),
+		answer: null,
+		why: null,
+		name: c.get('admin').name,
+	})
+	if (!result.ok) return c.json({ error: result.error }, result.status)
+	return c.json(result.message)
+})
 
 api.get('/crew/agents/:agent', async (c) => {
 	const agent = c.req.param('agent')
