@@ -21,12 +21,17 @@ export default {
 				attributes
 			)
 		}
-		if (briefDue(now, await room.weekly())) await requestBrief(attributes)
 		await room
 			.tendGithubLog()
 			.catch((error: unknown) =>
 				console.error('Could not fill the GitHub list', error)
 			)
+		// After the GitHub list is tended, since the brief counts from it.
+		if (briefDue(now, await room.weekly())) {
+			await requestBrief(attributes).catch((error: unknown) =>
+				console.error('Could not ask for the weekly brief', error)
+			)
+		}
 		await room
 			.tendVerifications()
 			.catch((error: unknown) =>

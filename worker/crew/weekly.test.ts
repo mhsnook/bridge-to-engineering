@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
-import { RETIRED } from '../../shared/weekly'
+import { olderThan, RETIRED } from '../../shared/weekly'
 import type { Sql } from './paintings'
 import {
 	answerOlderBriefs,
@@ -143,5 +143,20 @@ describe('the pre-meeting reports filed', () => {
 		})
 		sql`insert into meeting_report (brief_at, message_id) values (${week}, 'm0')`
 		expect(reportedProjects(sql, week).whole).toBe(true)
+	})
+})
+
+describe('olderThan', () => {
+	const briefAt = '2026-11-22T04:00:00Z'
+	it("keeps the current brief's other parts and reports", () => {
+		expect(olderThan('2026-11-22T09:00:00Z', briefAt)).toBe(briefAt)
+		expect(olderThan(briefAt, briefAt)).toBe(briefAt)
+	})
+
+	it('reaches back from a card older than the current brief', () => {
+		expect(olderThan('2026-11-15T04:00:00Z', briefAt)).toBe(
+			'2026-11-15T04:00:00Z'
+		)
+		expect(olderThan('2026-11-15T04:00:00Z', null)).toBe('2026-11-15T04:00:00Z')
 	})
 })

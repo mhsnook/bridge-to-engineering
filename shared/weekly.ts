@@ -24,3 +24,9 @@ export const isWeeklyCard = (kind: string | undefined) =>
 
 // The answer the room gives a brief or a report once a newer brief exists.
 export const RETIRED = { id: 'retired', label: 'A newer brief replaced this' }
+
+// Where "the older ones" end when the admin dismisses a brief or a report:
+// before the brief it belongs to, so the other parts and reports of the
+// current brief stay.
+export const olderThan = (at: string, briefAt: string | null) =>
+	briefAt && at >= briefAt ? briefAt : at

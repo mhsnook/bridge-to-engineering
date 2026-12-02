@@ -10,6 +10,7 @@ import {
 	projectFactsPost,
 	readyFactsPost,
 	REPORT_WAKE_MAX,
+	reportNoteText,
 	reportRefusal,
 	reportRequest,
 	reportRequestText,
@@ -351,5 +352,18 @@ describe('the pre-meeting reports', () => {
 		expect(text).toContain('### Sunlo: Retention held')
 		expect(text).toContain("(cut here; the whole report is in Sunlo's room)")
 		expect(text.length).toBeLessThan(REPORT_WAKE_MAX + 500)
+	})
+})
+
+describe("command-2's line in the Ready Room", () => {
+	it('links each report’s room and names no title', () => {
+		expect(
+			reportNoteText([
+				{ project: 'sunlo', name: 'Sunlo' },
+				{ project: 'scenetest', name: 'Scenetest' },
+			])
+		).toBe(
+			'Pre-meeting reports filed: [Sunlo](room:project:sunlo), [Scenetest](room:project:scenetest).'
+		)
 	})
 })

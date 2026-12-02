@@ -242,9 +242,8 @@ import {
 	type DataReadersType,
 	type ProjectDataInputType,
 	type ProjectDataType,
-	readable,
 } from '../../shared/project-data'
-import { isWeeklyCard, RETIRED } from '../../shared/weekly'
+import { isWeeklyCard, olderThan, RETIRED } from '../../shared/weekly'
 import {
 	answerOlderBriefs,
 	readStatusLines,
@@ -257,6 +256,8 @@ import {
 	briefFactsText,
 	projectFactsPost,
 	readyFactsPost,
+	reportable,
+	reportNoteText,
 	reportRefusal,
 	reportRequest,
 	reportWakeText,
@@ -2149,9 +2150,24 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const weekly = isWeeklyCard(message.card.kind)
 		const cleared =
 			weekly && dismissed && input.older
-				? this.answerOlderBriefs(message.at, answer)
-				: 0
+				? this.answerOlderBriefs(
+						olderThan(message.at, this.weekly().briefAt),
+						answer
+					)
+				: []
 		if (weekly) this.push({ type: 'command' })
+		const counts = new Map<CrewKey, number>()
+		for (const author of cleared) {
+			counts.set(author, (counts.get(author) ?? 0) + 1)
+		}
+		for (const [author, count] of counts) {
+			if (author === agent) continue
+			this.adminChanged(
+				author,
+				`dismissed ${count === 1 ? 'one of your older briefs or reports' : `${count} of your older briefs and reports`}, with ${displayName(agent)}'s ${message.card.kind}`
+			)
+		}
+		const mine = cleared.filter((author) => author === agent).length
 		const sketch = message.card.sketches?.find(
 			(s) => `sketch-${s.id}` === action.id
 		)
@@ -2212,7 +2228,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		if (dismissed) {
 			this.adminChanged(
 				agent,
-				`dismissed your ${what}: ${subject}${cleared ? `, and ${cleared} older briefs and reports with it` : ''}${input.feedback ? `. Their feedback: ${input.feedback}` : ''}`,
+				`dismissed your ${what}: ${subject}${mine ? `, and ${mine === 1 ? 'an older one' : `${mine} older ones`} with it` : ''}${input.feedback ? `. Their feedback: ${input.feedback}` : ''}`,
 				this.postedIn(message)
 			)
 			return { ok: true, reports: [] }
@@ -3763,7 +3779,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			body: `${input.body}\n\n${readyFactsPost(facts, new Set(keys))}`,
 			actions: [],
 		})
-		this.setWeekly({ briefAt: now() })
+		// The time before its parts, so every card of this brief is at or
+		// after it, and every older one before it.
+		this.setWeekly({ briefAt: at })
 		this.push({ type: 'command' })
 		return { ok: true, messageId }
 	}
@@ -3814,15 +3832,16 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	fileReport(
 		reports: Array<{ project: string; title: string; body: string }>
 	): { ok: true; wake: Wake } | { ok: false; error: string } {
-		const readers = this.projectData()
-		const can = this.projects().filter((project) =>
-			readable(readers.find((reader) => reader.project === project.key))
-		)
+		const can = reportable(this.weeklyFacts())
 		const refused = reports.filter(
 			(report) => !can.some((project) => project.key === report.project)
 		)
 		if (refused.length || !reports.length) {
 			return { ok: false, error: reportRefusal(refused, can) }
+		}
+		const keys = reports.map((report) => report.project)
+		if (new Set(keys).size < keys.length) {
+			return { ok: false, error: 'Give each project one report.' }
 		}
 		const { briefAt } = this.weekly()
 		const filed = reports.map((report) => {
@@ -3846,12 +3865,20 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			return { ...report, name: project?.name ?? report.project, messageId }
 		})
 		this.push({ type: 'command' })
+		// A line in the Ready Room, where the meeting is, which is also the
+		// message that wakes command-1 there.
+		const { message } = this.postFromAgent({
+			agent: 'command-2',
+			body: reportNoteText(filed),
+			card: null,
+			place: READY_ROOM,
+		})
 		return {
 			ok: true,
 			wake: {
 				agent: 'command-1',
 				body: reportWakeText(filed),
-				messageId: filed[0].messageId,
+				messageId: message.id,
 				place: READY_ROOM,
 			},
 		}
@@ -4583,22 +4610,23 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	// Answers every brief and report older than `before` still waiting on
-	// the admin, and returns how many.
+	// the admin, and returns the author of each.
 	private answerOlderBriefs(
 		before: string,
 		answer: { actionId: string; label: string; by: string; at: string }
-	) {
+	): Array<CrewKey> {
 		const ids = answerOlderBriefs(this.sql.bind(this), before, answer)
-		for (const id of ids) {
+		const authors = ids.flatMap((id) => {
 			const message = this.messageById(id)
-			if (message) this.push({ type: 'message', message })
+			if (!message) return []
+			this.push({ type: 'message', message })
+			return isCrewKey(message.author) ? [message.author] : []
+		})
+		for (const author of new Set(authors)) {
+			this.push({ type: 'workspace', agent: author })
 		}
-		if (ids.length) {
-			this.push({ type: 'workspace', agent: 'command-1' })
-			this.push({ type: 'workspace', agent: 'command-2' })
-			this.push({ type: 'command' })
-		}
-		return ids.length
+		if (ids.length) this.push({ type: 'command' })
+		return authors
 	}
 
 	private meetingStartedAt() {

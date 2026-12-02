@@ -56,7 +56,7 @@ import {
 	type RunType,
 	type StepActionInputType,
 } from '../../shared/crew'
-import { isWeeklyCard } from '../../shared/weekly'
+import { isWeeklyCard, olderThan } from '../../shared/weekly'
 import { adminFetch, adminRequest } from './api'
 import { focusQuery } from './focus'
 import { standardsQuery } from './standards'
@@ -167,8 +167,10 @@ export const commandQuery = () =>
 export function useOlderBriefs(message: CrewMessageType) {
 	const weekly = isWeeklyCard(message.card?.kind) && !message.answer
 	const { data } = useQuery({ ...commandQuery(), enabled: weekly })
-	if (!weekly || !data) return 0
-	return data.waitingBriefs.filter((brief) => brief.at < message.at).length
+	const { data: room } = useQuery({ ...roomQuery(), enabled: weekly })
+	if (!weekly || !data || !room) return 0
+	const before = olderThan(message.at, room.weekly.briefAt)
+	return data.waitingBriefs.filter((brief) => brief.at < before).length
 }
 
 const charterPath = (key: CharterKeyType) => {

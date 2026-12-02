@@ -488,3 +488,10 @@ export function reportWakeText(
 		),
 	].join('\n\n')
 }
+
+// command-2's line in the Ready Room when it files: a link to each report's
+// room. It names no title, so nothing in it can @mention anyone.
+export const reportNoteText = (
+	filed: Array<{ project: string; name: string }>
+) =>
+	`Pre-meeting ${filed.length === 1 ? 'report' : 'reports'} filed: ${filed.map((report) => `[${report.name}](room:${projectPlace(report.project)})`).join(', ')}.`
