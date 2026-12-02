@@ -740,6 +740,24 @@ export type PaintingType = z.infer<typeof PaintingSchema>
 // - paintings: the painter's paintings (`paintings`), one action for each
 //   that worked
 // - svgs: SVGs product-2 drew (`svgs`), with nothing to answer
+// A username a "github" card's draft holds only as an ordinary word, which
+// the check let through (findPersonalData in worker/crew/github.ts).
+export const UsernameWordSchema = z.object({
+	word: z.string(),
+	// The keys of the projects whose database has the username.
+	projects: z.array(z.string()),
+})
+export type UsernameWordType = z.infer<typeof UsernameWordSchema>
+
+// '"month" is also a username in sunlo', for the card and the run's receipt.
+export const usernameWordsNote = (words: Array<UsernameWordType>) =>
+	words
+		.map(
+			({ word, projects }) =>
+				`"${word}" is also a username${projects.length ? ` in ${projects.join(' and ')}` : ''}`
+		)
+		.join('; ')
+
 export const CardSchema = z.object({
 	kind: z.enum([
 		'question',
@@ -770,6 +788,7 @@ export const CardSchema = z.object({
 	// Where a "github" card files. Cards from before projects kept several
 	// repositories have none, and file to the oldest project's main one.
 	repo: GithubRepoSchema.optional(),
+	usernameWords: z.array(UsernameWordSchema).optional(),
 	sketches: z.array(SketchSchema).optional(),
 	// A sketches card without it shows options. Only a flow stores it now;
 	// cards from before keep 'options'.

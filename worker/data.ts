@@ -1,7 +1,7 @@
 import type { Sql } from 'postgres'
 import { DATA_BINDING_PATTERN } from '../shared/project-data'
 import { withSql } from './db'
-import { peopleIndex } from './crew/queries'
+import { peopleIndex, type People } from './crew/queries'
 import type { PeopleIndex } from './crew/github'
 
 const isHyperdrive = (value: unknown): value is Hyperdrive =>
@@ -47,7 +47,7 @@ export function withReader<T>(
 // read: such a database holds no people this check can see.
 const NO_PEOPLE_TABLE = new Set(['42P01', '42501'])
 
-const noPeople = (): PeopleIndex => ({ usernames: new Set(), uids: new Set() })
+const noPeople = (): People => ({ usernames: [], uids: [] })
 
 // Every username and user id in the projects' databases, for keeping them
 // off public GitHub. A database without a readable public.user_profile adds
@@ -55,10 +55,10 @@ const noPeople = (): PeopleIndex => ({ usernames: new Set(), uids: new Set() })
 // rather than let through unchecked.
 export async function peopleOf(
 	env: Env,
-	bindings: Array<string>
+	readers: Array<{ binding: string; project: string }>
 ): Promise<PeopleIndex> {
-	const indexes = await Promise.all(
-		bindings.map((binding) =>
+	const found = await Promise.all(
+		readers.map(({ binding }) =>
 			withReader(env, binding, 10_000, peopleIndex).catch((error: unknown) => {
 				const code = (error as { code?: unknown } | null)?.code
 				if (typeof code === 'string' && NO_PEOPLE_TABLE.has(code)) {
@@ -68,8 +68,14 @@ export async function peopleOf(
 			})
 		)
 	)
-	return {
-		usernames: new Set(indexes.flatMap((index) => [...index.usernames])),
-		uids: new Set(indexes.flatMap((index) => [...index.uids])),
-	}
+	const usernames = new Map<string, Array<string>>()
+	found.forEach((people, at) => {
+		const { project } = readers[at]
+		for (const username of people.usernames) {
+			const projects = usernames.get(username) ?? []
+			if (!projects.includes(project)) projects.push(project)
+			usernames.set(username, projects)
+		}
+	})
+	return { usernames, uids: new Set(found.flatMap((people) => people.uids)) }
 }

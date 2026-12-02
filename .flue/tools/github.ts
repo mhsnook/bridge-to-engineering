@@ -7,6 +7,7 @@ import {
 	type CrewKey,
 	type GithubDraftType,
 	type GithubRepoType,
+	usernameWordsNote,
 } from '../../shared/crew'
 import { peopleOf } from '../../worker/data'
 import {
@@ -18,6 +19,7 @@ import {
 	findPersonalData,
 	githubConfigured,
 	githubFor,
+	namedWords,
 	personalDataRefusal,
 	publishedText,
 	type PeopleIndex,
@@ -155,20 +157,27 @@ function readTools(target: Target) {
 
 function writeTools(agent: CrewKey, run: RunKey, target: Target) {
 	// Every username and user id, loaded once and only when needed.
-	let people: Promise<PeopleIndex> | null = null
+	let people: Promise<{ index: PeopleIndex; names: Set<string> }> | null = null
 
 	// Throwing hands the reason to the model, which rewrites the text and
-	// calls the tool again.
+	// calls the tool again. Returns the usernames the text holds only as
+	// ordinary words.
 	async function assertNoPersonalData(text: string, outcome: string) {
-		if (!text) return
+		if (!text) return []
 		people ??= roomFor()
-			.then(async (room) => peopleOf(env, await room.peopleBindings()))
+			.then(async (room) => {
+				const { readers, names } = await room.peopleCheck()
+				return { index: await peopleOf(env, readers), names: namedWords(names) }
+			})
 			.catch((error: unknown) => {
 				people = null
 				throw error
 			})
-		const found = findPersonalData(text, await people)
-		if (found) throw new Error(personalDataRefusal(outcome, found))
+		const { index, names } = await people
+		const found = await findPersonalData(text, index, names)
+		if (found.refused !== null)
+			throw new Error(personalDataRefusal(outcome, found.refused))
+		return found.plain
 	}
 
 	async function draft(
@@ -182,12 +191,17 @@ function writeTools(agent: CrewKey, run: RunKey, target: Target) {
 			)
 		}
 		assertBlocks(input.why)
-		await assertNoPersonalData(
+		const usernameWords = await assertNoPersonalData(
 			publishedText([draftText(input.draft), input.why]),
 			'Nothing was drafted'
 		)
 		const messageId = await step.do('draft', async () =>
-			(await roomFor()).draftForGithub({ author: agent, run, ...input })
+			(await roomFor()).draftForGithub({
+				author: agent,
+				run,
+				...input,
+				usernameWords,
+			})
 		)
 		return {
 			output: {
@@ -214,13 +228,16 @@ function writeTools(agent: CrewKey, run: RunKey, target: Target) {
 				`You have made ${EDITS_PER_RUN} GitHub edits this run, the most one run may. Make the rest on your next run.`
 			)
 		}
-		await assertNoPersonalData(
+		const usernameWords = await assertNoPersonalData(
 			publishedText(input.published),
 			'Nothing was changed'
 		)
 		const result = await step.do('edit', input.edit)
+		const receipt = usernameWords.length
+			? `${input.receipt(result)} (${usernameWordsNote(usernameWords)})`
+			: input.receipt(result)
 		await step.do('receipt', async () => {
-			await (await roomFor()).workspaceEdited(agent, input.receipt(result), run)
+			await (await roomFor()).workspaceEdited(agent, receipt, run)
 			return true
 		})
 		return { output: result }

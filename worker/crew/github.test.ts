@@ -9,52 +9,134 @@ import {
 	githubClient,
 	githubFor,
 	ISSUE_LABEL,
+	namedWords,
 	type PeopleIndex,
 } from './github'
 
 const people: PeopleIndex = {
-	usernames: new Set(['ana', 'garlicface', 'best frin']),
+	usernames: new Map([
+		['ana', ['sunlo']],
+		['garlicface', ['sunlo']],
+		['best frin', ['sunlo']],
+		['month', ['sunlo', 'scenetest']],
+		['rose', ['sunlo']],
+		['garlic_face', ['sunlo']],
+		['mon.th', ['sunlo']],
+		['month2', ['sunlo']],
+		['józef', ['sunlo']],
+		['riker', ['sunlo']],
+	]),
 	uids: new Set(['cf1f69ce-10fa-4059-8fd4-3c6dcef9ba18']),
 }
+const names = namedWords(['Commander Riker', 'riker', 'sunlo', 'Sunlo'])
+const check = (text: string) => findPersonalData(text, people, names)
+const refused = async (text: string) => (await check(text)).refused
 
 describe('findPersonalData', () => {
-	it('passes text that only has counts and patterns', () => {
+	it('passes text that only has counts and patterns', async () => {
 		expect(
-			findPersonalData(
-				'3 of 4 new users stopped at the language picker on Oct 22.',
-				people
-			)
-		).toBeNull()
+			await check('3 of 4 new users stopped at the language picker on Oct 22.')
+		).toEqual({ refused: null, plain: [] })
 	})
 
-	it('catches any email address', () => {
-		expect(findPersonalData('Reported by someone@example.com', people)).toMatch(
+	it('catches any email address', async () => {
+		expect(await refused('Reported by someone@example.com')).toMatch(
 			/email address/
 		)
 	})
 
-	it("catches a user's id, but not other ids", () => {
+	it("catches a user's id, but not other ids", async () => {
+		expect(await refused('uid CF1F69CE-10FA-4059-8FD4-3C6DCEF9BA18')).toMatch(
+			/user id/
+		)
 		expect(
-			findPersonalData('uid CF1F69CE-10FA-4059-8FD4-3C6DCEF9BA18', people)
-		).toMatch(/user id/)
-		expect(
-			findPersonalData('phrase 0b1c2d3e-0000-4000-8000-000000000000', people)
+			await refused('phrase 0b1c2d3e-0000-4000-8000-000000000000')
 		).toBeNull()
 	})
 
-	it('catches a username as a whole word, in any case', () => {
-		expect(findPersonalData('GarlicFace reviewed 9 cards', people)).toMatch(
-			/garlicface/
+	it('catches a distinctive username as a whole word, in any case', async () => {
+		expect(await refused('GarlicFace reviewed 9 cards')).toBe(
+			'the username "garlicface"'
 		)
-		expect(findPersonalData('then Best Frin stopped', people)).toMatch(
-			/best frin/
-		)
+		expect(await refused('then Best Frin stopped')).toMatch(/best frin/)
+		expect(await refused('ana stopped')).toMatch(/"ana"/)
 	})
 
-	it('ignores a username inside another word', () => {
-		expect(
-			findPersonalData('the banana phrase has no translation', people)
-		).toBeNull()
+	it('catches a username with a digit or punctuation, whatever its words', async () => {
+		expect(await refused('see garlic_face.')).toMatch(/garlic_face/)
+		expect(await refused('(Mon.th)')).toMatch(/mon\.th/)
+		expect(await refused('month2 stopped')).toMatch(/month2/)
+		expect(await refused('the garlic face')).toBeNull()
+	})
+
+	it('lets an ordinary word through as a plain word, and names it', async () => {
+		expect(await check('Retention fell this Month.')).toEqual({
+			refused: null,
+			plain: [{ word: 'month', projects: ['sunlo', 'scenetest'] }],
+		})
+		expect(await check('"month", (month) and month-on-month')).toEqual({
+			refused: null,
+			plain: [{ word: 'month', projects: ['sunlo', 'scenetest'] }],
+		})
+	})
+
+	it("lets the crew's and the projects' names through as plain words", async () => {
+		expect(await check('Riker filed this for Sunlo')).toEqual({
+			refused: null,
+			plain: [{ word: 'riker', projects: ['sunlo'] }],
+		})
+	})
+
+	it('catches any username written as a handle', async () => {
+		expect(await refused('thanks @month')).toBe(
+			'a username written as a handle (@month)'
+		)
+		expect(await refused('thanks @Riker!')).toMatch(/@riker/)
+		expect(await refused('ping x@month')).toMatch(/@month/)
+		expect(await refused('an @ month later')).toBeNull()
+		expect(await refused('@monthly report')).toBeNull()
+		expect(await refused('@')).toBeNull()
+	})
+
+	it('refuses a distinctive username before naming a plain one', async () => {
+		expect(await refused('this month garlicface left')).toMatch(/garlicface/)
+	})
+
+	it('ignores a username inside another word', async () => {
+		expect(await check('the banana phrase has no translation')).toEqual({
+			refused: null,
+			plain: [],
+		})
+		expect(await check('monthly roses, prose')).toEqual({
+			refused: null,
+			plain: [],
+		})
+	})
+
+	it('reads non-ASCII usernames, in either Unicode form', async () => {
+		expect(await refused('JÓZEF signed up')).toMatch(/józef/)
+		expect(await refused('jo\u0301zef signed up')).toMatch(/józef/)
+		expect(await refused('józefina signed up')).toBeNull()
+	})
+
+	it('reads a long text against a long list of usernames quickly', async () => {
+		const many: PeopleIndex = {
+			usernames: new Map(
+				Array.from({ length: 200_000 }, (_, i) => [`user${i}`, ['sunlo']])
+			),
+			uids: new Set(),
+		}
+		many.usernames.set('month', ['sunlo'])
+		const text = 'Retention this month was flat for new users. '.repeat(2000)
+		const started = performance.now()
+		expect(await findPersonalData(text, many, names)).toEqual({
+			refused: null,
+			plain: [{ word: 'month', projects: ['sunlo'] }],
+		})
+		expect(await findPersonalData(`${text} user199999`, many, names)).toEqual({
+			refused: 'the username "user199999"',
+		})
+		expect(performance.now() - started).toBeLessThan(2000)
 	})
 })
 
@@ -264,12 +346,10 @@ describe('the milestone lookup', () => {
 })
 
 describe('draftText', () => {
-	it('checks every published field, labels included', () => {
-		const found = findPersonalData(
-			draftText({ ...epic, labels: ['epic', 'garlicface'] }),
-			people
-		)
-		expect(found).toMatch(/garlicface/)
-		expect(findPersonalData(draftText(epic), people)).toBeNull()
+	it('checks every published field, labels included', async () => {
+		expect(
+			await refused(draftText({ ...epic, labels: ['epic', 'garlicface'] }))
+		).toMatch(/garlicface/)
+		expect(await refused(draftText(epic))).toBeNull()
 	})
 })

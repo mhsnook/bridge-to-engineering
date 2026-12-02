@@ -274,44 +274,126 @@ export function githubClient(request: Request, repository: string) {
 	}
 }
 
-// Lower-cased, as findPersonalData compares them.
+// Lower-cased, as findPersonalData compares them. Each username maps to the
+// keys of the projects whose database has it.
 export type PeopleIndex = {
-	usernames: Set<string>
+	usernames: Map<string, Array<string>>
 	uids: Set<string>
 }
+
+// A username that the text holds only as an ordinary word, which a check
+// lets through and names to the admin.
+export type UsernameWord = { word: string; projects: Array<string> }
+
+export type PersonalDataCheck =
+	| { refused: string }
+	| { refused: null; plain: Array<UsernameWord> }
 
 const EMAIL_PATTERN = /[^\s@<>()"']+@[^\s@<>()"']+\.[^\s@<>()"']+/
 const UUID_PATTERN =
 	/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi
+const WORD = /[\p{L}\p{N}]+/gu
+const FIRST_WORD = /[\p{L}\p{N}]+/u
+const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u
 
-// The repo is public, so an issue must not identify one of a project's users. Returns
-// a description of the first thing that would, or null when the text is
-// clean.
-export function findPersonalData(text: string, people: PeopleIndex) {
-	const email = text.match(EMAIL_PATTERN)
-	if (email) return `an email address (${email[0]})`
-	for (const uuid of text.match(UUID_PATTERN) ?? []) {
-		if (people.uids.has(uuid.toLowerCase())) return `a user id (${uuid})`
+let englishWords: Promise<Set<string>> | null = null
+const loadEnglishWords = () =>
+	(englishWords ??= import('./english-words').then(
+		({ ENGLISH_WORDS }) => new Set(ENGLISH_WORDS.split(' '))
+	))
+
+// Usernames by the first word in them, so a text is read once however many
+// usernames there are.
+type UsernameLookup = Map<string, Array<{ username: string; offset: number }>>
+const lookups = new WeakMap<PeopleIndex, UsernameLookup>()
+
+function lookupOf(people: PeopleIndex) {
+	let lookup = lookups.get(people)
+	if (lookup) return lookup
+	lookup = new Map()
+	for (const username of people.usernames.keys()) {
+		const first = FIRST_WORD.exec(username)
+		if (!first) continue
+		const entry = { username, offset: first.index }
+		const list = lookup.get(first[0])
+		if (list) list.push(entry)
+		else lookup.set(first[0], [entry])
 	}
-	const lowered = text.toLowerCase()
-	for (const username of people.usernames) {
-		const pattern = new RegExp(
-			`(^|[^\\p{L}\\p{N}])${escapeRegExp(username)}($|[^\\p{L}\\p{N}])`,
-			'u'
+	lookups.set(people, lookup)
+	return lookup
+}
+
+// Lower-cased words of names the admin's own text uses, which are never
+// taken for a user's name: the crew's names and handles, the projects' keys
+// and names, the admin's own name.
+export const namedWords = (names: Array<string>) =>
+	new Set(
+		names.flatMap((name) =>
+			Array.from(
+				name.normalize('NFC').toLowerCase().matchAll(WORD),
+				(m) => m[0]
+			)
 		)
-		if (pattern.test(lowered)) return `the username "${username}"`
+	)
+
+// The repo is public, so an issue must not identify one of a project's users.
+// An email address, a user's id, a username written as a handle (@name) and a
+// distinctive username refuse the text. A username that is an ordinary
+// English word, or a word in `names`, passes where it is a plain word, and
+// comes back in `plain`.
+export async function findPersonalData(
+	text: string,
+	people: PeopleIndex,
+	names: Set<string>
+): Promise<PersonalDataCheck> {
+	const email = text.match(EMAIL_PATTERN)
+	if (email) return { refused: `an email address (${email[0]})` }
+	for (const uuid of text.match(UUID_PATTERN) ?? []) {
+		if (people.uids.has(uuid.toLowerCase())) {
+			return { refused: `a user id (${uuid})` }
+		}
 	}
-	return null
+	const lowered = text.normalize('NFC').toLowerCase()
+	const lookup = lookupOf(people)
+	const found = new Set<string>()
+	for (const match of lowered.matchAll(WORD)) {
+		for (const { username, offset } of lookup.get(match[0]) ?? []) {
+			const start = match.index - offset
+			const end = start + username.length
+			if (
+				start < 0 ||
+				!lowered.startsWith(username, start) ||
+				LETTER_OR_DIGIT.test(lowered[start - 1] ?? '') ||
+				LETTER_OR_DIGIT.test(lowered[end] ?? '')
+			) {
+				continue
+			}
+			if (lowered[start - 1] === '@') {
+				return {
+					refused: `a username written as a handle (@${username})`,
+				}
+			}
+			found.add(username)
+		}
+	}
+	const plain: Array<UsernameWord> = []
+	for (const username of found) {
+		const ordinary =
+			names.has(username) ||
+			(/^[a-z]+$/.test(username) && (await loadEnglishWords()).has(username))
+		if (!ordinary) return { refused: `the username "${username}"` }
+		plain.push({
+			word: username,
+			projects: people.usernames.get(username) ?? [],
+		})
+	}
+	return { refused: null, plain }
 }
 
 // The refusal for text that would publish personal data on the public
 // repository; the agent or the admin takes it out and tries again.
 export const personalDataRefusal = (outcome: string, found: string) =>
 	`${outcome}: it contains ${found}, and the repository is public. Take it out, describing people by counts or patterns instead.`
-
-function escapeRegExp(text: string) {
-	return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
 
 // Every text a draft or an edit would publish, joined for findPersonalData.
 export const publishedText = (
