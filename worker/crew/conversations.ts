@@ -43,4 +43,5 @@ export function keyRunsByConversation(
 		select thread_with, 'thread:' || id, thread_run_at from message
 		where thread_run_at is not null and thread_with is not null`
 	sql`update message set thread_run_at = null where thread_run_at is not null`
+	sql`drop index if exists message_thread_run`
 }

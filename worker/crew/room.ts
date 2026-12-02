@@ -350,6 +350,7 @@ type MessageRow = {
 	receipt: number
 	thread_with: string | null
 	thread_closed_at: string | null
+	// No longer written: a thread run's start is in conversation_run.
 	thread_run_at: string | null
 	// JSON: Array<MessageImageType>.
 	images: string | null
@@ -696,7 +697,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				message_id text not null
 			);
 			-- The messages delivered to an agent's current run in each Flue
-			-- conversation (keyRunsByConversation adds the conversation).
+			-- conversation (keyRunsByConversation adds the conversation). A
+			-- message reaches one conversation of an agent, so the key leaves the
+			-- conversation out.
 			create table if not exists run_message (
 				agent text not null,
 				message_id text not null,
@@ -2248,12 +2251,14 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		error: string | null = null
 	) {
 		const failed = outcome !== 'completed'
-		const thread = threadOfRun(key.conversation)
-		const trigger = thread ?? (failed ? this.runTrigger(key.agent) : null)
+		const main = key.conversation === MAIN_RUN
+		const trigger =
+			threadOfRun(key.conversation) ??
+			(failed && main ? this.runTrigger(key.agent) : null)
 		this.runLog.settle(key, failed ? 'failed' : 'done', trigger, error)
 		if (!failed) return
-		if (thread) this.endRun(key.agent, key.conversation)
-		else this.failRun(key.agent)
+		if (main) this.failRun(key.agent)
+		else this.endRun(key.agent, key.conversation)
 	}
 
 	// The latest message delivered to the agent's current run.
@@ -4959,7 +4964,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	// An agent's own edit, in the workspace or on GitHub: it goes in the
-	// receipt that ends the run in `thread`.
+	// receipt that ends the run `run`.
 	workspaceEdited(agent: CrewKey, what: string, run: RunKey) {
 		this.sql`
 			insert into edit_log (agent, what, at, run)
