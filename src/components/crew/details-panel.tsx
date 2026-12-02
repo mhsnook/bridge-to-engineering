@@ -64,6 +64,7 @@ import { hasActivity } from '../../../shared/project-data'
 import { PainterStyles } from './painter-styles'
 import { ParkedList } from './parked-list'
 import { AgentRituals } from './rituals-panel'
+import { CheckinSettings } from './checkin'
 import { Empty, Section, TodoList } from './workspace-parts'
 import { SidePanel, useSidePanel } from './side-panel'
 
@@ -255,6 +256,15 @@ export function DetailsPanel({
 									key: 'weekly',
 									title: 'Weekly meeting',
 									content: <WeeklySettings />,
+								},
+								{
+									key: 'checkin',
+									title: 'Morning check-in',
+									content: (
+										<Suspense fallback={loading}>
+											<CheckinSettings />
+										</Suspense>
+									),
 								},
 							]
 						: []),

@@ -1,6 +1,8 @@
+import { COACH } from '../../shared/checkin'
 import {
 	READY_ROOM,
 	SITREP,
+	WEEKLY_PLAN,
 	type DocumentRoomType,
 	type DocumentSummaryType,
 	type RoomKey,
@@ -16,23 +18,31 @@ export type DetailsRoom = RoomKey | typeof CREW
 export const detailsOf = (room: DocumentRoomType): DetailsRoom =>
 	room === READY_ROOM ? CREW : room
 
-// A room's details panel opens the Situation Report, which every agent
-// reads, and the room's own documents. A shared room's opens the
-// handbook's documents too.
+// The documents every agent reads in full on every run, which every room's
+// details pin first: the Situation Report, then the weekly plan.
+const pinOrder = (document: DocumentSummaryType) =>
+	document.name === SITREP
+		? 0
+		: document.name === WEEKLY_PLAN && document.room === COACH
+			? 1
+			: 2
+
+// A room's details panel opens the pinned documents and the room's own. A
+// shared room's opens the handbook's documents too.
 export const showsDocument = (
 	room: DetailsRoom,
 	document: DocumentSummaryType
-) => document.name === SITREP || detailsOf(document.room) === room
+) => pinOrder(document) < 2 || detailsOf(document.room) === room
 
-// What one room's details panel lists under Documents, with the Situation
-// Report first. The handbook has a section of its own.
+// What one room's details panel lists under Documents, pinned ones first.
+// The handbook has a section of its own.
 export const roomDocuments = (
 	room: DetailsRoom,
 	documents: Array<DocumentSummaryType>
 ): Array<DocumentSummaryType> =>
 	documents
 		.filter((doc) => doc.room !== READY_ROOM && showsDocument(room, doc))
-		.toSorted((a, b) => Number(b.name === SITREP) - Number(a.name === SITREP))
+		.toSorted((a, b) => pinOrder(a) - pinOrder(b))
 
 // Where a link to a document goes: the room the admin is reading, when its
 // details open that document, and otherwise the room that keeps it.
