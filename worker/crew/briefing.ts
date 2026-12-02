@@ -138,6 +138,9 @@ export type BriefingInput = {
 	}
 	// What the agent said lately in its other conversations (elsewhereText).
 	elsewhere: string | null
+	// For a run in a thread in the agent's room, that thread; for `memory`,
+	// the open threads, a line each (worker/crew/dm-threads.ts).
+	threads?: string | null
 }
 
 type Sitrep = Pick<DocumentSummaryType, 'id' | 'revision' | 'byName' | 'at'> & {
@@ -181,7 +184,10 @@ export function briefingText(input: BriefingInput) {
 		workspaceText(input.workspace),
 		...(input.elsewhere ? [input.elsewhere] : []),
 		...input.unread.shared.map((room) => unreadText(room.name, room.timeline)),
-		...(input.unread.own ? [unreadText('Your own room', input.unread.own)] : [])
+		...(input.unread.own
+			? [unreadText('Your own room', input.unread.own)]
+			: []),
+		...(input.threads ? [input.threads] : [])
 	)
 	return sections.join('\n\n')
 }

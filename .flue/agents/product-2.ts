@@ -8,7 +8,7 @@ import { CREW_DURABILITY, useCrewMember } from './use-crew-member'
 export function Product2() {
 	const instructions = useCrewMember('product-2', {
 		model: env.MODEL_PRODUCT_2,
-		tools: () => designTools('product-2'),
+		tools: (run) => designTools('product-2', run),
 	})
 	useSkill(impeccable)
 	return instructions

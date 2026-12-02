@@ -1,6 +1,5 @@
 import { Suspense, type ReactNode } from 'react'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
-import { StreamingSetting } from './streaming-reply'
 import {
 	useQuery,
 	useQueryClient,
@@ -29,7 +28,7 @@ import {
 import {
 	documentQuery,
 	documentsQuery,
-	conversationShownIn,
+	inOwnRoom,
 	isWorkingIn,
 	roomQuery,
 	useCloseOpenItem,
@@ -259,15 +258,6 @@ export function DetailsPanel({
 								},
 							]
 						: []),
-					{
-						key: 'replies',
-						title: 'Replies',
-						content: (
-							<Suspense fallback={loading}>
-								<StreamingSetting agent={room} />
-							</Suspense>
-						),
-					},
 					{
 						key: room,
 						title: displayName(room),
@@ -532,7 +522,7 @@ function ProfileCard({ agent }: { agent: CrewKey }) {
 					<p className="text-muted-foreground text-xs">
 						{member.title}
 						{member.schedule ? ` · ${member.schedule}` : ''}
-						{isWorkingIn(room?.statuses[agent], conversationShownIn(null))
+						{isWorkingIn(room?.statuses[agent], inOwnRoom)
 							? ' · working now'
 							: ''}
 					</p>

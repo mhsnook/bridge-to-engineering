@@ -33,4 +33,9 @@ describe("CrewRoom's migrations", () => {
 	it('records the conversation of each post and note 20th', () => {
 		expect(migrations().indexOf('addConversationKeys')).toBe(19)
 	})
+
+	it('records the conversation of each streamed turn 21st', () => {
+		expect(migrations().indexOf('addTurnConversations')).toBe(20)
+		expect(migrations()).toHaveLength(21)
+	})
 })

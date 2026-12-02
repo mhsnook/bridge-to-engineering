@@ -1051,6 +1051,42 @@ export function rulesThatFit(rules: ReadonlyArray<string>) {
 	return count
 }
 
+// A thread in an agent's own room: a conversation of its own with that
+// agent, which the admin starts from the compose bar, from a message in the
+// room, or from a message in a project's room. Its first message is in the
+// room's timeline; its replies are in `thread:<root>`, as a side-thread's.
+export const DmThreadSchema = z.object({
+	root: CrewMessageSchema,
+	agent: z.enum(crewKeys),
+	// The project it is about, a project's key.
+	project: z.string().nullable(),
+	// The message in a project's room it was started from.
+	source: z
+		.object({ id: z.string(), place: SharedPlaceSchema, excerpt: z.string() })
+		.nullable(),
+	// "admin:<uid>", or the agent that took it from a project's room.
+	startedBy: z.string(),
+	at: z.string(),
+	closedAt: z.string().nullable(),
+	// When this admin last read it, before this visit.
+	seenAt: z.string().nullable(),
+})
+export type DmThreadType = z.infer<typeof DmThreadSchema>
+
+// The admin starts a thread with one of these, beside an optional message.
+export const DmThreadStartSchema = z.union([
+	z.object({ from: z.literal('compose') }),
+	// A message in the agent's own room, which becomes the thread's first.
+	z.object({ from: z.literal('message'), messageId: z.string() }),
+	// A message in a project's room, which the thread links back to.
+	z.object({ from: z.literal('project'), messageId: z.string() }),
+])
+export type DmThreadStartType = z.infer<typeof DmThreadStartSchema>
+
+// A link to a thread in an agent's room, as `[text](thread:product-2/<id>)`.
+export const dmThreadHref = (room: RoomKey, root: string) =>
+	`thread:${room}/${root}`
+
 // One subject's room: its latest messages, and when this admin last opened it.
 export const RoomThreadSchema = z.object({
 	messages: z.array(CrewMessageSchema),
@@ -1058,6 +1094,9 @@ export const RoomThreadSchema = z.object({
 	// first message.
 	replies: z.record(z.string(), z.array(CrewMessageSchema)),
 	seenAt: z.string().nullable(),
+	// The room's threads: every open one, and those closed in the last two
+	// weeks, newest first. Their replies are in `replies`.
+	threads: z.array(DmThreadSchema).default([]),
 })
 export type RoomThreadType = z.infer<typeof RoomThreadSchema>
 
@@ -1178,6 +1217,14 @@ export type RoomEvent =
 	| { type: 'run'; run: RunType }
 	// The agent's streamed reply to the admin's message `messageId` so far,
 	// whole each time, or null once the reply is saved or came to nothing.
-	| { type: 'dm-delta'; agent: CrewKey; messageId: string; text: string | null }
-	// The admin turned streamed replies on or off for this agent's room.
-	| { type: 'streaming'; agent: CrewKey }
+	// `thread` is the thread in the agent's room the reply is in, or null for
+	// the room's own timeline.
+	| {
+			type: 'dm-delta'
+			agent: CrewKey
+			messageId: string
+			thread: string | null
+			text: string | null
+	  }
+	// A thread in an agent's room started or closed.
+	| { type: 'dm-thread'; thread: DmThreadType }

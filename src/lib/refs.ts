@@ -1,10 +1,12 @@
 import {
+	isRoomKey,
 	isSharedPlace,
 	mainRepo,
 	sameRepo,
 	type SharedPlaceType,
 	type GithubRepoType,
 	type ProjectType,
+	type RoomKey,
 } from '../../shared/crew'
 
 // What a link in an agent's text points at inside the app: a room's document,
@@ -15,6 +17,8 @@ export type RefTarget =
 	| { kind: 'doc'; id: number }
 	// `on` is what came before the "#": a project's key or owner/name.
 	| { kind: 'github'; number: number; on?: string }
+	// A thread in an agent's room (dmThreadHref).
+	| { kind: 'thread'; room: RoomKey; root: string }
 	// A shared room, as in `room:project:sunlo` or `room:ready`.
 	| { kind: 'room'; place: SharedPlaceType }
 
@@ -24,6 +28,12 @@ export const githubHref = (number: number, on?: string) =>
 export function parseRef(href: string): RefTarget | null {
 	const doc = /^doc:(\d+)$/i.exec(href)
 	if (doc) return { kind: 'doc', id: Number(doc[1]) }
+	const thread = /^thread:([\w-]+)\/([\w-]+)$/.exec(href)
+	if (thread) {
+		return isRoomKey(thread[1])
+			? { kind: 'thread', room: thread[1], root: thread[2] }
+			: null
+	}
 	const room = /^room:(.+)$/.exec(href)
 	if (room) {
 		return isSharedPlace(room[1]) ? { kind: 'room', place: room[1] } : null

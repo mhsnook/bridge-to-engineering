@@ -5,7 +5,7 @@ import {
 	type RunType,
 } from '../../shared/crew'
 import type { Sql } from './paintings'
-import { threadOfRun, type RunKey } from './runs'
+import { dmOfRun, threadOfRun, type RunKey } from './runs'
 import { applyStep, RUNS_KEPT, type StepChange } from './steps'
 
 // One Flue submission of one agent, in one of its conversations.
@@ -147,7 +147,11 @@ export class RunLog {
 		error: string | null = null
 	) {
 		const produced =
-			this.lastPost(row.agent, row.started_at, row.thread) ??
+			this.lastPost(
+				row.agent,
+				row.started_at,
+				row.thread ?? (row.conversation ? dmOfRun(row.conversation) : null)
+			) ??
 			row.message_id ??
 			fallback
 		const [closed] = this.sql<RunRow>`
@@ -159,7 +163,7 @@ export class RunLog {
 	}
 
 	// The agent's latest message since the run started, receipts last: in the
-	// run's side-thread, or anywhere but a side-thread for a main run.
+	// run's side-thread or thread, or anywhere but those for any other run.
 	private lastPost(agent: CrewKey, since: string, thread: string | null) {
 		const place = thread ? threadPlace(thread) : null
 		return (

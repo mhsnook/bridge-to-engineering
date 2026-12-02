@@ -187,7 +187,7 @@ function writeTools(agent: CrewKey, run: RunKey, target: Target) {
 			'Nothing was drafted'
 		)
 		const messageId = await step.do('draft', async () =>
-			(await roomFor()).draftForGithub({ author: agent, ...input })
+			(await roomFor()).draftForGithub({ author: agent, run, ...input })
 		)
 		return {
 			output: {

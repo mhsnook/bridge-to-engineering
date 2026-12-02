@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { conversationShownIn, isWorkingIn } from './crew'
+import {
+	conversationShownIn,
+	inOwnRoom,
+	isWorkingIn,
+	threadConversation,
+} from './crew'
 
 const working = (...conversations: Array<string>) => ({
 	state: 'working',
@@ -38,5 +43,14 @@ describe('isWorkingIn', () => {
 		expect(isWorkingIn(old, sunlo)).toBe(true)
 		expect(isWorkingIn({ state: 'idle' }, ownRoom)).toBe(false)
 		expect(isWorkingIn(undefined, ownRoom)).toBe(false)
+	})
+
+	it("shows a thread's run in that thread, and on the agent's own room's entry, not in its timeline", () => {
+		const status = working('dm:root-1')
+		expect(isWorkingIn(status, threadConversation('root-1'))).toBe(true)
+		expect(isWorkingIn(status, threadConversation('root-2'))).toBe(false)
+		expect(isWorkingIn(status, ownRoom)).toBe(false)
+		expect(isWorkingIn(status, inOwnRoom)).toBe(true)
+		expect(isWorkingIn(working('shared:ready'), inOwnRoom)).toBe(false)
 	})
 })

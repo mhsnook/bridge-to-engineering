@@ -9,8 +9,9 @@ import {
 
 // A run is keyed by the Flue conversation it runs in, so one agent can run
 // in several conversations at once: `memory`, for its own room and the work
-// at its desk; `shared:<place>`, one for each shared room; and the
-// conversation of each side-thread it helps in, `thread:<first message id>`.
+// at its desk; `shared:<place>`, one for each shared room; the conversation
+// of each side-thread it helps in, `thread:<first message id>`; and one for
+// each thread in its own room, `dm:<first message id>`.
 export type RunKey = string
 
 export const MAIN_RUN: RunKey = 'memory'
@@ -18,6 +19,13 @@ export const threadRun = (root: string): RunKey => `thread:${root}`
 // The side-thread a run is in, or null for a run outside side-threads.
 export const threadOfRun = (run: RunKey) =>
 	run.startsWith('thread:') ? run.slice('thread:'.length) : null
+
+// `thread:` is taken by side-threads, whose runs differ: a helper answers a
+// favour there, while a thread in an agent's own room is the admin's.
+export const dmRun = (root: string): RunKey => `dm:${root}`
+// The thread in the agent's own room a run is in, or null.
+export const dmOfRun = (run: RunKey) =>
+	run.startsWith('dm:') ? run.slice('dm:'.length) : null
 
 export const sharedRun = (place: SharedPlaceType): RunKey => `shared:${place}`
 // The shared room a run is in, or null for a run outside shared rooms.
@@ -34,6 +42,8 @@ export const runOfPlace = (place: MessagePlaceType): RunKey =>
 // What a conversation is created with, so the agent knows where it is.
 export type ConversationData = {
 	thread?: string
+	// A thread in the agent's own room, by its first message.
+	dm?: string
 	place?: SharedPlaceType
 	triage?: true
 	project?: string
@@ -42,6 +52,8 @@ export type ConversationData = {
 export function conversationData(run: RunKey): ConversationData | undefined {
 	const thread = threadOfRun(run)
 	if (thread) return { thread }
+	const dm = dmOfRun(run)
+	if (dm) return { dm }
 	const place = placeOfRun(run)
 	return place ? { place } : undefined
 }
@@ -49,6 +61,7 @@ export function conversationData(run: RunKey): ConversationData | undefined {
 // The run a conversation's creation data names.
 export function runOfConversation(data: ConversationData | undefined): RunKey {
 	if (data?.thread) return threadRun(data.thread)
+	if (data?.dm) return dmRun(data.dm)
 	if (data?.place) return sharedRun(data.place)
 	return MAIN_RUN
 }
@@ -88,13 +101,16 @@ export function mainRunPosted(agent: CrewKey, posts: Array<PostRow>) {
 	)
 }
 
-// The conversation a woken agent hears a message in: a side-thread's own for
-// its helper, the conversation that asked for its asker, and otherwise the
-// conversation of the place the message was written in.
+// The conversation a woken agent hears a message in: a thread's own in the
+// agent's room, a side-thread's own for its helper, the conversation that
+// asked for its asker, and otherwise the conversation of the place the
+// message was written in.
 export function wakeRun(wake: {
 	place: MessagePlaceType
 	thread?: { root: string; to: 'helper' | 'asker'; run?: RunKey }
+	dm?: string
 }): RunKey {
+	if (wake.dm) return dmRun(wake.dm)
 	if (wake.thread?.to === 'helper') return threadRun(wake.thread.root)
 	if (wake.thread) return wake.thread.run ?? MAIN_RUN
 	return runOfPlace(wake.place)

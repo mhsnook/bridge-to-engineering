@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { Info } from 'lucide-react'
+import { Info, MessagesSquare } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { MessageScroller } from '@/components/ui/message-scroller'
 import {
@@ -22,8 +22,16 @@ import {
 	painterStylesQuery,
 	roomQuery,
 	threadQuery,
+	threadUnread,
 	workspaceQuery,
 } from '@/lib/crew'
+import {
+	StartThreadButton,
+	ThreadFooter,
+	ThreadList,
+	ThreadPanel,
+	useOpenThread,
+} from '@/components/crew/dm-thread'
 import { AgentAvatar, WorkingMarker } from '@/components/crew/crew-parts'
 import { LiveRuns, useRunParts } from '@/components/crew/run-steps'
 import { MobileSidebarButton } from '@/components/crew/crew-sidebar'
@@ -37,6 +45,9 @@ import {
 } from '@/components/crew/streaming-reply'
 
 export const Route = createFileRoute('/_admin/room/$room')({
+	// A thread in the room, by its first message, shown beside the timeline.
+	validateSearch: (search: Record<string, unknown>): { thread?: string } =>
+		typeof search.thread === 'string' ? { thread: search.thread } : {},
 	params: {
 		parse: ({ room }) => {
 			if (!isRoomKey(room)) throw notFound()
@@ -78,6 +89,9 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 	const { data: crewRoom } = useSuspenseQuery(roomQuery())
 	const [newSince] = useState(thread.seenAt)
 	const details = useDetailsPanel()
+	const { thread: openThread } = Route.useSearch()
+	const openThreadIn = useOpenThread()
+	const [listOpen, setListOpen] = useState(false)
 	const members = [room]
 	const shown = conversationShownIn(null)
 	const working = members.filter((key) =>
@@ -87,6 +101,13 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 	const liveSteps = runs.live.reduce((sum, run) => sum + run.steps.length, 0)
 	const myAuthor = adminAuthor(me.uid)
 	const streamed = useStreamingLength(room)
+	const threads = new Map(thread.threads.map((one) => [one.root.id, one]))
+	const threadsUnread = thread.threads.reduce(
+		(sum, one) =>
+			sum + threadUnread(one, thread.replies[one.root.id] ?? [], myAuthor),
+		0
+	)
+	const openCount = thread.threads.filter((one) => !one.closedAt).length
 
 	return (
 		<div className="flex h-full min-h-0">
@@ -104,10 +125,39 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 					</div>
 					<Button
 						variant="ghost"
+						data-testid="threads-button"
+						className="@max-sm:px-2.5"
+						aria-pressed={listOpen && !openThread}
+						onClick={() => {
+							if (openThread) openThreadIn(room, null)
+							setListOpen(!listOpen || !!openThread)
+						}}
+					>
+						<MessagesSquare /> <span className="@max-sm:sr-only">Threads</span>
+						{openCount > 0 && (
+							<span
+								className={
+									threadsUnread
+										? 'text-primary-700 text-xs font-semibold'
+										: 'text-muted-foreground text-xs'
+								}
+								data-testid="threads-count"
+							>
+								{threadsUnread || openCount}
+							</span>
+						)}
+					</Button>
+					<Button
+						variant="ghost"
 						data-testid="details-button"
 						className="@max-sm:px-2.5"
 						aria-pressed={details.open}
-						onClick={details.toggle}
+						onClick={() => {
+							setListOpen(false)
+							if (!openThread) return details.toggle()
+							openThreadIn(room, null)
+							if (!details.open) details.toggle()
+						}}
 					>
 						<Info /> <span className="@max-sm:sr-only">Details</span>
 					</Button>
@@ -124,6 +174,21 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 							myAuthor={myAuthor}
 							newSince={newSince}
 							runs={runs}
+							messageExtra={(message) => {
+								const one = threads.get(message.id)
+								if (one) {
+									return (
+										<ThreadFooter
+											thread={one}
+											replies={thread.replies[message.id] ?? []}
+											myAuthor={myAuthor}
+										/>
+									)
+								}
+								return message.thread || message.receipt ? null : (
+									<StartThreadButton room={room} message={message} />
+								)
+							}}
 						/>
 					) : (
 						<EmptyThread room={room} />
@@ -134,10 +199,30 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 				</MessageScroller>
 				<RoomThreadCompose room={room} myAuthor={myAuthor} />
 			</section>
-			{details.open && (
+			{openThread ? (
 				<SidePanelSlot>
-					<DetailsPanel room={room} onClose={details.close} />
+					<ThreadPanel
+						key={openThread}
+						room={room}
+						root={openThread}
+						myAuthor={myAuthor}
+						onClose={() => openThreadIn(room, null)}
+					/>
 				</SidePanelSlot>
+			) : listOpen ? (
+				<SidePanelSlot>
+					<ThreadList
+						room={room}
+						myAuthor={myAuthor}
+						onClose={() => setListOpen(false)}
+					/>
+				</SidePanelSlot>
+			) : (
+				details.open && (
+					<SidePanelSlot>
+						<DetailsPanel room={room} onClose={details.close} />
+					</SidePanelSlot>
+				)
 			)}
 		</div>
 	)
