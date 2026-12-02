@@ -5,6 +5,7 @@ import {
 	feedbackTriage,
 	forgetProjectFeedback,
 	offerFeedback,
+	offeredSince,
 	removeFeedbackSource,
 	saveFeedbackSource,
 	scopeFeedbackByProject,
@@ -106,6 +107,16 @@ describe('triage', () => {
 		triageFeedback(sql, { ...triageOf('other', '1'), outcome: 'planned' }, at)
 		expect(feedbackTriage(sql, 'sunlo')[0].outcome).toBe('spam')
 		expect(feedbackTriage(sql, 'other')[0].outcome).toBe('planned')
+	})
+
+	it('says which items a run has had since a time', () => {
+		const { sql } = room()
+		offerFeedback(sql, 'sunlo', ['old'], '2026-12-01T00:00:00.000Z')
+		offerFeedback(sql, 'sunlo', ['new'], at)
+		offerFeedback(sql, 'other', ['new'], at)
+		expect(offeredSince(sql, 'sunlo', '2026-12-01T12:00:00.000Z')).toEqual([
+			'new',
+		])
 	})
 
 	it('refuses an item no run was given', () => {

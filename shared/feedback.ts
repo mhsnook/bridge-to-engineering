@@ -55,9 +55,11 @@ export const feedbackOutcomeLabels: Record<FeedbackOutcome, string> = {
 export const FEEDBACK_PAGE_LIMIT = 100
 // An answer larger than this is refused unread.
 export const FEEDBACK_MAX_BYTES = 1_000_000
-// Longer messages and pages are cut to these lengths.
+// Longer messages, pages and user references are cut to these lengths,
+// in characters.
 export const FEEDBACK_MESSAGE_MAX = 4000
 export const FEEDBACK_PAGE_MAX = 500
+export const FEEDBACK_USER_MAX = 128
 
 const FeedbackIdSchema = z
 	.string()
@@ -81,24 +83,26 @@ const cutText = (max: number) =>
 	z
 		.string()
 		.transform((text) =>
-			Array.from(text).filter(isShown).join('').slice(0, max)
+			Array.from(text).filter(isShown).slice(0, max).join('')
 		)
 
 /** One item of a project's answer, as docs/feedback-endpoint.md defines it. */
 export const EndpointItemSchema = z.object({
 	id: FeedbackIdSchema,
-	created_at: z.iso
-		.datetime({ offset: true })
+	created_at: z
+		.string()
+		.max(64)
+		.refine((at) => !Number.isNaN(Date.parse(at)), 'a date and time')
 		.transform((at) => new Date(at).toISOString()),
 	kind: z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/, 'a lowercase word'),
 	message: cutText(FEEDBACK_MESSAGE_MAX),
 	page: cutText(FEEDBACK_PAGE_MAX).nullable().default(null),
 	lang: z
 		.string()
-		.regex(/^[A-Za-z0-9-]{1,35}$/, 'a language tag')
+		.regex(/^[A-Za-z0-9_-]{1,35}$/, 'a language tag')
 		.nullable()
 		.default(null),
-	user: FeedbackIdSchema.nullable().default(null),
+	user: cutText(FEEDBACK_USER_MAX).nullable().default(null),
 	link: z
 		.url({ protocol: /^https$/ })
 		.max(2000)

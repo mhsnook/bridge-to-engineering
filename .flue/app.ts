@@ -34,7 +34,9 @@ import {
 	FeedbackReadError,
 	projectFeedback,
 	readProjectFeedback,
+	triageAbout,
 	triageBatch,
+	TRIAGE_HOLD_MS,
 } from '../worker/feedback'
 import {
 	FeedbackSourceInputSchema,
@@ -171,20 +173,47 @@ api.post(
 		if (!source) {
 			return c.json({ error: 'This project has no feedback source' }, 409)
 		}
+		const at = new Date()
+		const held = await deps.room.feedbackOfferedSince(
+			project,
+			new Date(at.getTime() - TRIAGE_HOLD_MS).toISOString()
+		)
 		let batch: ReturnType<typeof triageBatch>
+		let waiting: number
 		try {
 			const { read, triaged } = await readProjectFeedback(source, deps)
-			batch = triageBatch(read.items, triaged)
+			waiting = read.items.filter((item) => !triaged.has(item.id)).length
+			batch = triageBatch(read.items, new Set([...triaged, ...held]))
 		} catch (error) {
 			if (!(error instanceof FeedbackReadError)) throw error
 			return c.json({ error: error.message }, 502)
 		}
+		if (!batch.length && waiting) {
+			return c.json(
+				{
+					error:
+						'A triage run already has these items. Its results appear here within a few minutes',
+				},
+				409
+			)
+		}
 		if (!batch.length) return c.json({ count: 0 })
+		const [projects, followed] = await Promise.all([
+			deps.room.projects(),
+			deps.room.githubProject(),
+		])
+		const about = projects.find((row) => row.key === project)
+		if (!about) return c.json({ error: 'No such project' }, 404)
 		await deps.room.offerFeedback(
 			project,
 			batch.map((item) => item.id)
 		)
-		await startTriage('product-1', new Date(), project, batch)
+		await startTriage(
+			'product-1',
+			at,
+			{ key: project, about: triageAbout(about, followed?.repo ?? null) },
+			batch
+		)
 		return c.json({ count: batch.length })
 	}
 )

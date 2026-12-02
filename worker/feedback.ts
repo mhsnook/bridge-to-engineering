@@ -32,13 +32,17 @@ export type FeedbackSourceRow = {
 // the endpoint sent.
 export class FeedbackReadError extends Error {}
 
-// The pages one read follows, and how long it may take in all.
+// The pages with something untriaged that one read follows, the pages it
+// follows in all, and how long it may take.
 export const FEEDBACK_MAX_PAGES = 5
+export const FEEDBACK_HARD_MAX_PAGES = 20
 export const FEEDBACK_READ_MS = 15_000
 // A triaged item older than this no longer needs reading on every load.
 export const FEEDBACK_SETTLED_DAYS = 30
-// The items one triage run is given.
+// The items one triage run is given, and how long they stay with it before
+// another run may have them.
 export const TRIAGE_BATCH = 30
+export const TRIAGE_HOLD_MS = 30 * 60_000
 
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
 
@@ -95,7 +99,7 @@ export function feedbackToken(
 
 // Reads the body up to `max` bytes, and refuses a larger one without
 // reading the rest.
-async function cappedText(res: Response, max: number) {
+async function cappedText(res: Response, max: number, signal: AbortSignal) {
 	const declared = Number(res.headers.get('content-length'))
 	if (declared > max) throw tooLarge()
 	if (!res.body) return ''
@@ -113,11 +117,17 @@ async function cappedText(res: Response, max: number) {
 		return await new Response(counted).text()
 	} catch (error) {
 		if (size > max) throw tooLarge()
+		if (signal.aborted) throw timedOut()
 		throw new FeedbackReadError('The endpoint stopped part way through', {
 			cause: error,
 		})
 	}
 }
+
+const timedOut = () =>
+	new FeedbackReadError(
+		`The endpoint did not answer within ${FEEDBACK_READ_MS / 1000} seconds`
+	)
 
 const tooLarge = () =>
 	new FeedbackReadError(
@@ -158,11 +168,9 @@ export async function readFeedbackPage(
 			signal: options.signal,
 		})
 	} catch {
-		throw new FeedbackReadError(
-			options.signal.aborted
-				? `The endpoint did not answer within ${FEEDBACK_READ_MS / 1000} seconds`
-				: 'The endpoint could not be reached'
-		)
+		throw options.signal.aborted
+			? timedOut()
+			: new FeedbackReadError('The endpoint could not be reached')
 	}
 	if (res.status >= 300 && res.status < 400) {
 		await res.body?.cancel()
@@ -180,7 +188,7 @@ export async function readFeedbackPage(
 		await res.body?.cancel()
 		throw new FeedbackReadError(`The endpoint answered ${res.status}`)
 	}
-	const text = await cappedText(res, FEEDBACK_MAX_BYTES)
+	const text = await cappedText(res, FEEDBACK_MAX_BYTES, options.signal)
 	let body: unknown
 	try {
 		body = JSON.parse(text)
@@ -201,31 +209,39 @@ export type FeedbackRead = {
 	items: Array<EndpointItemType>
 	// The cursor that follows each page, in order.
 	pages: Array<{ ids: Array<string>; next: string | null }>
-	// It stopped at FEEDBACK_MAX_PAGES with more to read.
+	// It stopped at a page cap with more to read.
 	more: boolean
 }
 
 /**
- * Reads a project's items from `since` on, up to FEEDBACK_MAX_PAGES pages
- * and FEEDBACK_READ_MS in all. An id the endpoint repeats counts once.
+ * Reads a project's items from `since` on, for FEEDBACK_READ_MS at most. A
+ * page whose items are all triaged does not count toward `maxPages`, so
+ * many recent triaged items cannot hide the untriaged ones after them;
+ * `hardMaxPages` bounds the whole read. An id the endpoint repeats counts
+ * once.
  */
 export async function readFeedback(
 	source: { url: string; token: string },
 	since: string | null,
 	options: {
 		fetch: Fetcher
+		isTriaged?: (id: string) => boolean
 		maxPages?: number
+		hardMaxPages?: number
 		timeoutMs?: number
 		limit?: number
 	}
 ): Promise<FeedbackRead> {
 	const signal = AbortSignal.timeout(options.timeoutMs ?? FEEDBACK_READ_MS)
 	const maxPages = options.maxPages ?? FEEDBACK_MAX_PAGES
+	const hardMaxPages = options.hardMaxPages ?? FEEDBACK_HARD_MAX_PAGES
+	const isTriaged = options.isTriaged ?? (() => false)
 	const limit = options.limit ?? FEEDBACK_PAGE_LIMIT
 	const seen = new Set<string>()
 	const read: FeedbackRead = { items: [], pages: [], more: false }
-	const readFrom = async (cursor: string | null, page: number) => {
-		if (page === maxPages) {
+	let counted = 0
+	const readFrom = async (cursor: string | null): Promise<FeedbackRead> => {
+		if (counted === maxPages || read.pages.length === hardMaxPages) {
 			read.more = true
 			return read
 		}
@@ -238,12 +254,13 @@ export async function readFeedback(
 		for (const item of fresh) seen.add(item.id)
 		read.items.push(...fresh)
 		read.pages.push({ ids: items.map((item) => item.id), next })
+		if (!items.every((item) => isTriaged(item.id))) counted++
 		// A short page is the last one, and a cursor that does not move would
 		// loop.
 		if (items.length < limit || next === null || next === cursor) return read
-		return readFrom(next, page + 1)
+		return readFrom(next)
 	}
-	return readFrom(since, 0)
+	return readFrom(since)
 }
 
 /**
@@ -292,6 +309,21 @@ export function feedbackItems(
 		.map((item) => ({ ...item, triage: triageOf.get(item.id) ?? null }))
 		.filter((item) => !open || !item.triage)
 		.toSorted((a, b) => b.created_at.localeCompare(a.created_at))
+}
+
+/**
+ * What a triage run is told about its project. Its GitHub tools read the
+ * one repository the room follows, which may be another project's.
+ */
+export function triageAbout(
+	project: { key: string; name: string; repo: string | null },
+	followedRepo: string | null
+) {
+	const about = `These items are from ${project.name} (\`${project.key}\`).`
+	if (project.repo && project.repo === followedRepo) {
+		return `${about} Your GitHub tools read its repository, ${project.repo}.`
+	}
+	return `${about} Your GitHub tools read ${followedRepo ?? 'no repository'}, which is not this project's, so use for_admin where you would use filed or planned.`
 }
 
 /**
@@ -348,13 +380,13 @@ export async function readProjectFeedback(
 			`The token is not set. Set the Worker secret ${source.secret}`
 		)
 	}
-	const [read, triage] = await Promise.all([
-		readFeedback({ url: source.url, token }, source.settled_cursor, {
-			fetch: deps.fetch,
-		}),
-		deps.room.feedbackTriage(source.project),
-	])
+	const triage = await deps.room.feedbackTriage(source.project)
 	const triaged = new Set(triage.map((row) => row.feedback_id))
+	const read = await readFeedback(
+		{ url: source.url, token },
+		source.settled_cursor,
+		{ fetch: deps.fetch, isTriaged: (id) => triaged.has(id) }
+	)
 	const settled = settledIds(read.items, triaged, deps.now)
 	const cursor = settledCursor(read, source.settled_cursor, (id) =>
 		settled.has(id)

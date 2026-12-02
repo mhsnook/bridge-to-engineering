@@ -16,6 +16,7 @@ import {
 	readFeedbackPage,
 	settledCursor,
 	settledIds,
+	triageAbout,
 	triageBatch,
 	type FeedbackDeps,
 	type FeedbackSourceRow,
@@ -67,6 +68,34 @@ const many = (count: number) =>
 		kind: 'bug',
 		message: `item ${index}`,
 	}))
+
+// One item with these fields, through the endpoint's schema.
+const one = (fields: Partial<FakeItem>) =>
+	EndpointPageSchema.safeParse({
+		items: [
+			{
+				id: 'x',
+				created_at: '2026-11-23T05:00:00Z',
+				kind: 'bug',
+				message: 'm',
+				...fields,
+			},
+		],
+		next: null,
+	})
+
+// Sends the start of a body, then nothing until the read's signal aborts.
+const slow: Fetcher = (_url, init) => {
+	const body = new ReadableStream<Uint8Array>({
+		start(controller) {
+			controller.enqueue(new TextEncoder().encode('{"items":['))
+			init.signal?.addEventListener('abort', () =>
+				controller.error(new Error('aborted'))
+			)
+		},
+	})
+	return Promise.resolve(new Response(body))
+}
 
 describe('checkSourceUrl', () => {
 	it('keeps an https URL', () => {
@@ -268,6 +297,44 @@ describe('readFeedbackPage', () => {
 	})
 })
 
+describe('item fields', () => {
+	it('cuts by characters, never inside one', () => {
+		const page = one({ message: '😀'.repeat(5000) })
+		const message = page.success ? page.data.items[0].message : ''
+		expect(Array.from(message)).toHaveLength(4000)
+		expect(message).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/)
+	})
+
+	it('takes any user reference as text, and any date it can read', () => {
+		const page = one({
+			user: 'राहुल smith',
+			created_at: '2026-11-23T10:30:00+05:30',
+			lang: 'pt_BR',
+		})
+		expect(page.success && page.data.items[0]).toMatchObject({
+			user: 'राहुल smith',
+			created_at: '2026-11-23T05:00:00.000Z',
+		})
+		expect(one({ created_at: 'yesterday' }).success).toBe(false)
+	})
+
+	it('drops the bidirectional overrides that would disguise text', () => {
+		const page = one({ message: 'a\u202eb\u2066c' })
+		expect(page.success && page.data.items[0].message).toBe('abc')
+	})
+})
+
+describe('a slow body', () => {
+	it('says it ran out of time, not that the endpoint broke off', async () => {
+		await expect(
+			readFeedbackPage(source, null, {
+				fetch: slow,
+				signal: AbortSignal.timeout(20),
+			})
+		).rejects.toThrow('did not answer within')
+	})
+})
+
 describe('readFeedback', () => {
 	it('follows the cursor until a short page', async () => {
 		const { fetch, calls } = fakeFetch(many(5))
@@ -294,6 +361,30 @@ describe('readFeedback', () => {
 		expect(calls).toHaveLength(3)
 		expect(read.items).toHaveLength(6)
 		expect(read.more).toBe(true)
+	})
+
+	it('reads past pages that are all triaged, up to the hard cap', async () => {
+		const { fetch, calls } = fakeFetch(many(20))
+		const triaged = new Set(many(12).map((item) => item.id))
+		const read = await readFeedback(source, null, {
+			fetch,
+			limit: 2,
+			maxPages: 2,
+			isTriaged: (id) => triaged.has(id),
+		})
+		// Six triaged pages, then two with something untriaged.
+		expect(calls).toHaveLength(8)
+		expect(read.items.map((item) => item.id)).toContain('fb-15')
+		expect(read.more).toBe(true)
+		const capped = await readFeedback(source, null, {
+			fetch: fakeFetch(many(20)).fetch,
+			limit: 2,
+			maxPages: 2,
+			hardMaxPages: 4,
+			isTriaged: () => true,
+		})
+		expect(capped.pages).toHaveLength(4)
+		expect(capped.more).toBe(true)
 	})
 
 	it('stops when the cursor does not move', async () => {
@@ -366,6 +457,25 @@ describe('feedbackItems and triageBatch', () => {
 			'page',
 			'user',
 		])
+	})
+})
+
+describe('triageAbout', () => {
+	const project = { key: 'tide', name: 'Tide', repo: 'me/tide' }
+
+	it('names the project, and the repository when the tools read it', () => {
+		expect(triageAbout(project, 'me/tide')).toBe(
+			'These items are from Tide (`tide`). Your GitHub tools read its repository, me/tide.'
+		)
+	})
+
+	it("keeps a run off another project's issues", () => {
+		expect(triageAbout(project, 'me/sunlo')).toContain(
+			"Your GitHub tools read me/sunlo, which is not this project's, so use for_admin"
+		)
+		expect(triageAbout({ ...project, repo: null }, null)).toContain(
+			'read no repository'
+		)
 	})
 })
 

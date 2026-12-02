@@ -151,6 +151,7 @@ import {
 	feedbackTriage,
 	forgetProjectFeedback,
 	offerFeedback,
+	offeredSince,
 	removeFeedbackSource,
 	saveFeedbackSource,
 	scopeFeedbackByProject,
@@ -3603,6 +3604,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	offerFeedback(project: string, ids: Array<string>) {
 		offerFeedback(this.sql.bind(this), project, ids, now())
+	}
+
+	feedbackOfferedSince(project: string, since: string) {
+		return offeredSince(this.sql.bind(this), project, since)
 	}
 
 	// No receipt and no workspaceEdited: both reach a room, and every briefing

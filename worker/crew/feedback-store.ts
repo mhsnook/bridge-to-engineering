@@ -113,6 +113,12 @@ export function offerFeedback(
 	}
 }
 
+/** The items of `project` handed to a triage run since `since`. */
+export const offeredSince = (sql: Sql, project: string, since: string) =>
+	sql<{ feedback_id: string }>`
+		select feedback_id from feedback_offer
+		where project = ${project} and at >= ${since}`.map((row) => row.feedback_id)
+
 /** Records a triage of an offered item. False when it was never offered. */
 export function triageFeedback(
 	sql: Sql,

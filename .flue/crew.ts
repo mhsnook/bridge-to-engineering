@@ -47,7 +47,8 @@ export type ConversationData = {
 	project?: string
 }
 export const threadConversation = (root: string) => `thread:${root}`
-export const triageConversation = (at: Date) => `triage:${at.toISOString()}`
+export const triageConversation = (project: string, at: Date) =>
+	`triage:${project}:${at.toISOString()}`
 const threadOf = (conversation: string | undefined) =>
 	conversation?.startsWith('thread:') ? conversation.slice(7) : null
 
@@ -134,19 +135,22 @@ export async function wake(wakes: Array<Wake>, from: string) {
 export async function startTriage(
 	agent: CrewKey,
 	at: Date,
-	project: string,
+	project: { key: string; about: string },
 	items: Array<unknown>
 ) {
 	const target = crewAgents()[agent]
 	if (!target) return
 	await dispatch(target, {
-		id: triageConversation(at),
-		initialData: { triage: true, project } satisfies ConversationData,
+		id: triageConversation(project.key, at),
+		initialData: {
+			triage: true,
+			project: project.key,
+		} satisfies ConversationData,
 		message: {
 			kind: 'signal',
 			type: 'feedback.triage',
 			tagName: 'feedback-triage',
-			body: `Triage each of these ${items.length} feedback items with triage_feedback.\n\n${JSON.stringify(items, null, 1)}`,
+			body: `${project.about} Triage each of these ${items.length} feedback items with triage_feedback.\n\n${JSON.stringify(items, null, 1)}`,
 		},
 	})
 }
