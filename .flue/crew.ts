@@ -16,6 +16,7 @@ import {
 	type CrewRoom,
 	type Wake,
 } from '../worker/crew/room'
+import { threadOfRun, threadRun } from '../worker/crew/runs'
 import { stepChange } from '../worker/crew/steps'
 import { Command1 } from './agents/command-1'
 import { Command2 } from './agents/command-2'
@@ -46,11 +47,10 @@ export type ConversationData = {
 	triage?: true
 	project?: string
 }
-export const threadConversation = (root: string) => `thread:${root}`
+export const threadConversation = threadRun
 export const triageConversation = (project: string, at: Date) =>
 	`triage:${project}:${at.toISOString()}`
-const threadOf = (conversation: string | undefined) =>
-	conversation?.startsWith('thread:') ? conversation.slice(7) : null
+const threadOf = threadOfRun
 
 // One stub per isolate: getAgentByName initialises the room on every call.
 // A failed call drops it, in case the stub broke.
@@ -74,18 +74,19 @@ const record = (
 }
 
 observe((event) => {
-	const thread = threadOf(event.instanceId)
-	if (event.instanceId !== CONVERSATION && !thread) return
+	const conversation = event.instanceId
+	if (!conversation) return
+	if (conversation !== CONVERSATION && !threadOf(conversation)) return
 	// Each agent's Flue identity is its crew key.
 	const agent = event.agentName
 	if (!agent || !isCrewKey(agent)) return
 	if (event.type === 'submission_running') {
-		const key = { agent, thread, submission: event.submissionId }
+		const key = { agent, conversation, submission: event.submissionId }
 		record((room) => room.startRun(key, event.timestamp))
 		return
 	}
 	if (event.type === 'submission_settled') {
-		const key = { agent, thread, submission: event.submissionId }
+		const key = { agent, conversation, submission: event.submissionId }
 		record((room) =>
 			room.settleRun(key, event.outcome, event.error?.message ?? null)
 		)
@@ -94,7 +95,7 @@ observe((event) => {
 	const change = stepChange(event)
 	const submission = event.submissionId
 	if (!change || !submission) return
-	record((room) => room.recordStep({ agent, thread, submission }, change))
+	record((room) => room.recordStep({ agent, conversation, submission }, change))
 })
 
 // Delivers messages to the agents CLEF or an @mention woke. The message is

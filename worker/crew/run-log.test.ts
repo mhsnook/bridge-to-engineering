@@ -31,6 +31,7 @@ const SCHEMA = `
 		id integer primary key autoincrement,
 		agent text not null,
 		thread text,
+		conversation text,
 		submission text not null,
 		started_at text not null,
 		ended_at text,
@@ -65,12 +66,17 @@ beforeEach(() => {
 
 const main = (submission: string): RunLogKey => ({
 	agent: 'command-2',
-	thread: null,
+	conversation: 'memory',
+	submission,
+})
+const inRoom = (submission: string): RunLogKey => ({
+	agent: 'command-2',
+	conversation: 'room:ready',
 	submission,
 })
 const inThread = (submission: string, thread = 'root-1'): RunLogKey => ({
 	agent: 'command-2',
-	thread,
+	conversation: `thread:${thread}`,
 	submission,
 })
 
@@ -196,6 +202,15 @@ describe('RunLog', () => {
 			messageId: 'answer',
 		})
 		expect(run(main('lost'))?.messageId).toBe('woke-lost')
+	})
+
+	it('leaves a run in another conversation open when one starts', () => {
+		log.start(main('dm'), tick())
+		log.step(main('dm'), toolStart('dm-1'))
+		log.start(inRoom('ready'), tick())
+		log.step(inRoom('ready'), toolStart('ready-1'))
+		expect(run(main('dm'))?.outcome).toBe('working')
+		expect(run(inRoom('ready'))?.outcome).toBe('working')
 	})
 
 	it('opens a run once, though Flue reports each attempt', () => {

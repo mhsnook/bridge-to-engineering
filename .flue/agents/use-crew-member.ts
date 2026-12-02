@@ -32,7 +32,7 @@ import { githubTools } from '../tools/github'
 import { STANDARDS_NOTES, standardTools } from '../tools/standards'
 import { handbookTools } from '../tools/handbook'
 import { parkedTools } from '../tools/rituals'
-import type { RunKey } from '../../worker/crew/runs'
+import { MAIN_RUN, threadRun, type RunKey } from '../../worker/crew/runs'
 
 export const CREW_DURABILITY = { maxAttempts: 3 }
 
@@ -60,7 +60,7 @@ export function useCrewMember(
 	options: {
 		model?: string
 		database?: boolean
-		tools?: (thread: RunKey) => Array<ToolDefinition>
+		tools?: (run: RunKey) => Array<ToolDefinition>
 	} = {}
 ) {
 	const model = `cloudflare/${options.model ?? env.CREW_MODEL}`
@@ -74,19 +74,20 @@ export function useCrewMember(
 		return useTriageRun(agent, conversation.project ?? null)
 	// A side-thread's conversation is created with its thread, and keeps it;
 	// the main conversation has none. Every tool that edits the workspace
-	// needs it, or the edit lands in the receipt of the agent's other run.
-	const thread: RunKey = conversation?.thread ?? null
-	for (const tool of crewTools(agent, thread, { seesImages })) useTool(tool)
-	for (const tool of standardTools(agent, thread)) useTool(tool)
+	// needs the run, or the edit lands in the receipt of the agent's other run.
+	const thread = conversation?.thread ?? null
+	const run: RunKey = thread ? threadRun(thread) : MAIN_RUN
+	for (const tool of crewTools(agent, run, { seesImages })) useTool(tool)
+	for (const tool of standardTools(agent, run)) useTool(tool)
 	for (const tool of handbookTools(agent)) useTool(tool)
-	for (const tool of parkedTools(agent, thread)) useTool(tool)
-	for (const tool of options.tools?.(thread) ?? []) useTool(tool)
+	for (const tool of parkedTools(agent, run)) useTool(tool)
+	for (const tool of options.tools?.(run) ?? []) useTool(tool)
 	const delivery = useDelivery()
 	const messageId =
 		delivery.kind === 'signal' ? delivery.attributes?.messageId : undefined
 	const github = githubAccess[agent]
 	if (github) {
-		for (const tool of githubTools(agent, github, thread, messageId ?? null)) {
+		for (const tool of githubTools(agent, github, run, messageId ?? null)) {
 			useTool(tool)
 		}
 	}
@@ -130,7 +131,7 @@ export function useCrewMember(
 function useTriageRun(agent: CrewKey, project: string | null) {
 	for (const tool of feedbackTools(agent, project)) useTool(tool)
 	if (githubAccess[agent]) {
-		for (const tool of githubTools(agent, 'read', null, null)) useTool(tool)
+		for (const tool of githubTools(agent, 'read', MAIN_RUN, null)) useTool(tool)
 	}
 	useAgentStart(async ({ append }) => {
 		const room = await roomFor()

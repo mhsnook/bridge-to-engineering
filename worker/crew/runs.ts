@@ -5,10 +5,16 @@ import {
 	type MessagePlaceType,
 } from '../../shared/crew'
 
-// An agent can have two runs at once: one in its main conversation, and one
-// in the conversation of a side-thread it helps in. A run is the thread's
-// first message id for a side-thread run, and null for the main run.
-export type RunKey = string | null
+// A run is keyed by the Flue conversation it runs in, so one agent can run
+// in several conversations at once: its main one, `memory`, and the
+// conversation of each side-thread it helps in, `thread:<first message id>`.
+export type RunKey = string
+
+export const MAIN_RUN: RunKey = 'memory'
+export const threadRun = (root: string): RunKey => `thread:${root}`
+// The side-thread a run is in, or null for a run outside side-threads.
+export const threadOfRun = (run: RunKey) =>
+	run.startsWith('thread:') ? run.slice('thread:'.length) : null
 
 // The status an agent should show, given when the first of its running runs
 // started (null when none is running), or null when its status already

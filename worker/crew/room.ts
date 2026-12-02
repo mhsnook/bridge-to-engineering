@@ -206,7 +206,16 @@ import { imageInfo, signedImageUrl } from '../images'
 import { DEFAULT_PAINTER_STYLES } from '../painter'
 import { reservePaintings, svgsLeft, type PaintStyle } from './paintings'
 import { RunLog, type RunLogKey } from './run-log'
-import { mainRunPosted, settledStatus, type PostRow, type RunKey } from './runs'
+import { keyRunsByConversation } from './conversations'
+import {
+	MAIN_RUN,
+	mainRunPosted,
+	settledStatus,
+	threadOfRun,
+	threadRun,
+	type PostRow,
+	type RunKey,
+} from './runs'
 import type { StepChange } from './steps'
 import { planReply } from './threads'
 import { keepsakesYaml } from './export'
@@ -309,7 +318,7 @@ export const ROOM = 'crew'
 
 // Every agent's one Flue conversation: its running memory, which covers the
 // shared rooms and its own room, so it never runs twice at once.
-export const CONVERSATION = 'memory'
+export const CONVERSATION = MAIN_RUN
 
 export type Wake = {
 	agent: CrewKey
@@ -686,19 +695,23 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				brief_at text primary key,
 				message_id text not null
 			);
-			-- The messages delivered to an agent's current run.
+			-- The messages delivered to an agent's current run in each Flue
+			-- conversation (keyRunsByConversation adds the conversation).
 			create table if not exists run_message (
 				agent text not null,
 				message_id text not null,
 				primary key (agent, message_id)
 			);
-			-- When each agent's current main run started. A side-thread run's
-			-- start is message.thread_run_at on the thread's first message.
-			create table if not exists main_run (
-				agent text primary key,
-				at text not null
+			-- When each agent's current run in each Flue conversation started:
+			-- \`memory\`, or \`thread:<first message id>\` for a side-thread.
+			create table if not exists conversation_run (
+				agent text not null,
+				conversation text not null,
+				at text not null,
+				primary key (agent, conversation)
 			);
 			-- Every workspace edit, so a run's receipt lists what it changed.
+			-- \`run\` (addEditRuns) is the conversation the edit was made in.
 			create table if not exists edit_log (
 				agent text not null,
 				what text not null,
@@ -1051,6 +1064,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			() => this.keyGithubLogByProject(),
 			() => this.scopeFeedbackByProject(),
 			() => this.connectSeededProject(),
+			() => this.keyRunsByConversation(),
 		]
 		if (version < migrations.length) {
 			for (const migrate of migrations.slice(version)) migrate()
@@ -1074,6 +1088,16 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	private scopeFeedbackByProject() {
 		this.ctx.storage.transactionSync(() =>
 			scopeFeedbackByProject(this.sql.bind(this), 'sunlo')
+		)
+	}
+
+	// One transaction, so a failure leaves the run tables as they were for
+	// the next start to try again.
+	private keyRunsByConversation() {
+		this.ctx.storage.transactionSync(() =>
+			keyRunsByConversation(this.sql.bind(this), (table) =>
+				this.tableColumns(table)
+			)
 		)
 	}
 
@@ -1624,10 +1648,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		body: string
 		card: CardType | null
 		place: PlaceType
-		// The run that posts: null for the main run, a side-thread's first
-		// message for a thread run. Only a main run's post can answer the
-		// admin, since run_message holds the main run's messages alone.
-		thread?: RunKey
+		// The run that posts. Only a main run's post can answer the admin,
+		// since run_message holds the main run's messages alone.
+		run?: RunKey
 	}): { message: CrewMessageType; wake: Array<Wake> } {
 		const message = this.insert({
 			author: input.agent,
@@ -1637,7 +1660,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			card: input.card,
 			place: input.place,
 			wokenBy:
-				input.thread === null && isSharedPlace(input.place)
+				input.run === MAIN_RUN && isSharedPlace(input.place)
 					? this.wokenBy(input.agent, input.place)
 					: null,
 		})
@@ -1674,7 +1697,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			) as answered
 			from run_message
 			join message on message.id = run_message.message_id
-			where run_message.agent = ${agent} and message.place = ${place}
+			where run_message.agent = ${agent}
+				and run_message.conversation = ${MAIN_RUN}
+				and message.place = ${place}
 				and message.author like 'admin:%'
 			order by message.at`
 		return answering(asked)
@@ -1885,10 +1910,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	threadContext(agent: CrewKey, rootId: string) {
 		const root = this.messageById(rootId)
 		if (!root) return '(This side-thread is gone.)'
-		this.sql`
-			update message set thread_run_at = coalesce(thread_run_at, ${now()})
-			where id = ${rootId}`
-		this.settleStatus(agent)
+		this.beginRun(agent, threadRun(rootId))
 		return threadBriefingText({
 			now: now(),
 			agent,
@@ -1906,29 +1928,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// The receipt for a run in a side-thread goes in the thread.
 	finishThreadRun(agent: CrewKey, rootId: string) {
-		const startedAt = this.threadRunStart(rootId)
-		if (startedAt) {
-			this.postReceipt(
-				agent,
-				{ thread: rootId, since: startedAt },
-				threadPlace(rootId)
-			)
-		}
-		this.failThreadRun(agent, rootId)
-	}
-
-	// A run in a side-thread that failed or was aborted never finishes.
-	private failThreadRun(agent: CrewKey, rootId: string) {
-		this.sql`update message set thread_run_at = null where id = ${rootId}`
-		this.settleStatus(agent)
-	}
-
-	private threadRunStart(rootId: string) {
-		return (
-			this.sql<{ at: string | null }>`
-				select thread_run_at as at from message where id = ${rootId}`[0]?.at ??
-			null
-		)
+		const run = threadRun(rootId)
+		const since = this.runStart(agent, run)
+		if (since) this.postReceipt(agent, { run, since }, threadPlace(rootId))
+		this.endRun(agent, run)
 	}
 
 	private threadReplies(rootId: string) {
@@ -2115,13 +2118,11 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// cycle. Called once for each message a run receives: messages that
 	// reach a busy agent join its run.
 	agentContext(agent: CrewKey, messageId: string | null): string {
-		this.sql`
-			insert or ignore into main_run (agent, at) values (${agent}, ${now()})`
-		this.settleStatus(agent)
+		this.beginRun(agent, MAIN_RUN)
 		if (messageId) {
 			this.sql`
-				insert or ignore into run_message (agent, message_id)
-				values (${agent}, ${messageId})`
+				insert or ignore into run_message (agent, message_id, conversation)
+				values (${agent}, ${messageId}, ${MAIN_RUN})`
 		}
 		const room = roomOf(agent)
 		const place = placeOf(room)
@@ -2174,41 +2175,51 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			update cursor set at = coalesce(pending_at, at), pending_at = null
 			where agent = ${agent}`
 		this.runLog.noteTrigger(agent, this.runTrigger(agent))
-		const since = this.mainRunStart(agent)
+		const since = this.runStart(agent, MAIN_RUN)
 		if (since) {
 			const place = this.runPlace(agent)
 			this.recordOutcomes(agent, since)
-			this.postReceipt(agent, { thread: null, since }, place)
+			this.postReceipt(agent, { run: MAIN_RUN, since }, place)
 		}
-		this.sql`delete from main_run where agent = ${agent}`
-		this.settleStatus(agent)
+		this.endRun(agent, MAIN_RUN)
 	}
 
 	// A run that failed or was aborted never reaches finishRun.
 	private failRun(agent: CrewKey) {
-		this.sql`delete from run_message where agent = ${agent}`
-		this.sql`delete from main_run where agent = ${agent}`
+		this.sql`
+			delete from run_message
+			where agent = ${agent} and conversation = ${MAIN_RUN}`
+		this.endRun(agent, MAIN_RUN)
+	}
+
+	// A message that joins a running conversation keeps the run's start.
+	private beginRun(agent: CrewKey, run: RunKey) {
+		this.sql`
+			insert or ignore into conversation_run (agent, conversation, at)
+			values (${agent}, ${run}, ${now()})`
 		this.settleStatus(agent)
 	}
 
-	private mainRunStart(agent: CrewKey) {
+	private endRun(agent: CrewKey, run: RunKey) {
+		this.sql`
+			delete from conversation_run
+			where agent = ${agent} and conversation = ${run}`
+		this.settleStatus(agent)
+	}
+
+	private runStart(agent: CrewKey, run: RunKey) {
 		return (
 			this.sql<{ at: string }>`
-				select at from main_run where agent = ${agent}`[0]?.at ?? null
+				select at from conversation_run
+				where agent = ${agent} and conversation = ${run}`[0]?.at ?? null
 		)
 	}
 
-	// The agent works while its main run or any side-thread run it helps in
-	// is going, since the first of them started. A main run and a thread run
-	// can start and end in either order.
+	// The agent works while a run in any of its conversations is going, since
+	// the first of them started. Runs start and end in any order.
 	private settleStatus(agent: CrewKey) {
 		const [{ since }] = this.sql<{ since: string | null }>`
-			select min(at) as since from (
-				select at from main_run where agent = ${agent}
-				union all
-				select thread_run_at as at from message
-				where thread_with = ${agent} and thread_run_at is not null
-			)`
+			select min(at) as since from conversation_run where agent = ${agent}`
 		const status = settledStatus(this.state.statuses[agent], since, now())
 		if (status) this.setStatus(agent, status)
 	}
@@ -2237,10 +2248,11 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		error: string | null = null
 	) {
 		const failed = outcome !== 'completed'
-		const trigger = key.thread ?? (failed ? this.runTrigger(key.agent) : null)
+		const thread = threadOfRun(key.conversation)
+		const trigger = thread ?? (failed ? this.runTrigger(key.agent) : null)
 		this.runLog.settle(key, failed ? 'failed' : 'done', trigger, error)
 		if (!failed) return
-		if (key.thread) this.failThreadRun(key.agent, key.thread)
+		if (thread) this.endRun(key.agent, key.conversation)
 		else this.failRun(key.agent)
 	}
 
@@ -2251,6 +2263,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				select message.id from run_message
 				join message on message.id = run_message.message_id
 				where run_message.agent = ${agent}
+					and run_message.conversation = ${MAIN_RUN}
 				order by message.at desc
 				limit 1`[0]?.id ?? null
 		)
@@ -2451,9 +2464,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		this.adminChanged(note.agent, note.what)
 	}
 
-	addTodo(agent: CrewKey, text: string, note: string | null, thread: RunKey) {
+	addTodo(agent: CrewKey, text: string, note: string | null, run: RunKey) {
 		const id = this.saveTodo(agent, text, note)
-		this.workspaceEdited(agent, `added to-do "${text}"`, thread)
+		this.workspaceEdited(agent, `added to-do "${text}"`, run)
 		return id
 	}
 
@@ -2461,7 +2474,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		agent: CrewKey,
 		id: number,
 		change: { done?: boolean; note?: string | null },
-		thread: RunKey
+		run: RunKey
 	) {
 		const exists = this.sql`
 			select id from todo
@@ -2475,7 +2488,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				: change.done === false
 					? `reopened to-do ${id}`
 					: `updated to-do ${id}`,
-			thread
+			run
 		)
 		return true
 	}
@@ -2484,22 +2497,22 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		agent: CrewKey,
 		text: string,
 		playbook: Playbook | null,
-		thread: RunKey
+		run: RunKey
 	) {
 		const id = this.saveMemory(agent, text, playbook)
-		this.workspaceEdited(agent, `saved memory "${text}"`, thread)
+		this.workspaceEdited(agent, `saved memory "${text}"`, run)
 		return id
 	}
 
 	// `by` is who deleted it: only an agent's own edits go in its receipt,
-	// the receipt of the run in `thread`.
-	forget(agent: CrewKey, id: number, by: 'agent' | 'admin', thread: RunKey) {
+	// the receipt of the run `run`.
+	forget(agent: CrewKey, id: number, by: 'agent' | 'admin', run: RunKey) {
 		const deleted = this.sql<{ text: string }>`
 			delete from memory
 			where id = ${id} and agent = ${agent}
 			returning text`
 		if (deleted.length && by === 'agent') {
-			this.workspaceEdited(agent, `forgot memory ${id}`, thread)
+			this.workspaceEdited(agent, `forgot memory ${id}`, run)
 		} else if (deleted.length) {
 			this.adminChanged(agent, `deleted your memory: "${deleted[0].text}"`)
 		}
@@ -2518,26 +2531,21 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return edited.length > 0
 	}
 
-	addOpenItem(
-		agent: CrewKey,
-		title: string,
-		tag: string | null,
-		thread: RunKey
-	) {
+	addOpenItem(agent: CrewKey, title: string, tag: string | null, run: RunKey) {
 		const { id } = this.sql<{ id: number }>`
 			insert into open_item (agent, title, tag, at)
 			values (${agent}, ${title}, ${tag}, ${now()})
 			returning id`[0]
-		this.workspaceEdited(agent, `opened item "${title}"`, thread)
+		this.workspaceEdited(agent, `opened item "${title}"`, run)
 		return id
 	}
 
-	closeOpenItem(agent: CrewKey, id: number, thread: RunKey) {
+	closeOpenItem(agent: CrewKey, id: number, run: RunKey) {
 		const closed = this.sql`
 			update open_item set closed_at = ${now()}
 			where id = ${id} and agent = ${agent} and closed_at is null
 			returning id`
-		if (closed.length) this.workspaceEdited(agent, `closed item ${id}`, thread)
+		if (closed.length) this.workspaceEdited(agent, `closed item ${id}`, run)
 		return closed.length > 0
 	}
 
@@ -3681,7 +3689,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// An agent's adoption change, which its run's receipt lists.
 	setAdoptionByAgent(
 		agent: CrewKey,
-		thread: RunKey,
+		run: RunKey,
 		ref: string | number,
 		change: AdoptionChange
 	) {
@@ -3699,7 +3707,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		this.workspaceEdited(
 			agent,
 			adoptionEdit(standard, { ...change, repo: set.repo }),
-			thread
+			run
 		)
 		this.push({ type: 'standards' })
 		return set
@@ -3707,7 +3715,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	noteStandardByAgent(
 		agent: CrewKey,
-		thread: RunKey,
+		run: RunKey,
 		ref: string | number,
 		notes: string
 	) {
@@ -3724,7 +3732,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		this.workspaceEdited(
 			agent,
 			`wrote the notes from adopting the standard "${standard.name}"`,
-			thread
+			run
 		)
 		this.push({ type: 'standards' })
 		return { ok: true as const }
@@ -3966,7 +3974,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		text: string
 		baseRevision: number
 		summary: string
-		thread: RunKey
+		run: RunKey
 	}): SavedDocument {
 		const room = roomOf(input.agent)
 		const existing = this.findDocument(room, input.name)
@@ -4004,7 +4012,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			this.workspaceEdited(
 				input.agent,
 				`saved ${name} revision ${saved.revision}: ${input.summary}`,
-				input.thread
+				input.run
 			)
 		}
 		return saved
@@ -4288,7 +4296,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	// An agent's own changes go in its run's receipt, not to the admin.
-	markParked(agent: CrewKey, input: ParkedStateInputType, thread: RunKey) {
+	markParked(agent: CrewKey, input: ParkedStateInputType, run: RunKey) {
 		const sql = this.sql.bind(this)
 		const known = new Set(parkedByIds(sql, input.ids).map((item) => item.id))
 		const issue = input.state === 'filed' ? (input.issue ?? null) : null
@@ -4302,7 +4310,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				)(
 					`${changed.length === 1 ? 'parked item' : 'parked items'} ${changed.map((item) => item.id).join(', ')}`
 				),
-				thread
+				run
 			)
 			this.push({ type: 'parked' })
 		}
@@ -4815,6 +4823,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				select message.place from run_message
 				join message on message.id = run_message.message_id
 				where run_message.agent = ${agent}
+					and run_message.conversation = ${MAIN_RUN}
 					and message.place not like 'thread:%'
 				order by message.at desc
 				limit 1`[0]?.place ?? placeOf(roomOf(agent))
@@ -4837,8 +4846,11 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			message_id: string
 			outcomes: string
 		}>`select message_id, outcomes from run_message
-				join clef_decision using (message_id) where agent = ${agent}`
-		this.sql`delete from run_message where agent = ${agent}`
+				join clef_decision using (message_id)
+				where agent = ${agent} and conversation = ${MAIN_RUN}`
+		this.sql`
+			delete from run_message
+			where agent = ${agent} and conversation = ${MAIN_RUN}`
 		for (const decision of decisions) {
 			const outcomes = JSON.parse(decision.outcomes) as Record<string, string>
 			if (outcomes[agent]) continue
@@ -4864,16 +4876,15 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// tool's own state does not outlive one model call. A draft is a message
 	// in the agent's room, which records no run, so the drafts count those of
 	// an overlapping run too.
-	githubWritesThisRun(agent: CrewKey, thread: RunKey) {
-		const since =
-			(thread ? this.threadRunStart(thread) : this.mainRunStart(agent)) ?? now()
+	githubWritesThisRun(agent: CrewKey, run: RunKey) {
+		const since = this.runStart(agent, run) ?? now()
 		const { drafts } = this.sql<{ drafts: number }>`
 			select count(*) as drafts from message
 			where author = ${agent} and at >= ${since}
 				and json_extract(card, '$.kind') = 'github'`[0]
 		const { edits } = this.sql<{ edits: number }>`
 			select count(*) as edits from edit_log
-			where agent = ${agent} and run is ${thread} and at >= ${since}
+			where agent = ${agent} and run = ${run} and at >= ${since}
 				and what like 'edited %'`[0]
 		return { drafts, edits }
 	}
@@ -4949,17 +4960,17 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// An agent's own edit, in the workspace or on GitHub: it goes in the
 	// receipt that ends the run in `thread`.
-	workspaceEdited(agent: CrewKey, what: string, thread: RunKey) {
+	workspaceEdited(agent: CrewKey, what: string, run: RunKey) {
 		this.sql`
 			insert into edit_log (agent, what, at, run)
-			values (${agent}, ${what}, ${now()}, ${thread})`
+			values (${agent}, ${what}, ${now()}, ${run})`
 		this.push({ type: 'workspace', agent })
 	}
 
-	private editsOfRun(agent: CrewKey, run: { thread: RunKey; since: string }) {
+	private editsOfRun(agent: CrewKey, run: { run: RunKey; since: string }) {
 		return this.sql<{ what: string }>`
 			select what from edit_log
-			where agent = ${agent} and run is ${run.thread} and at >= ${run.since}
+			where agent = ${agent} and run = ${run.run} and at >= ${run.since}
 			order by rowid`.map((edit) => edit.what)
 	}
 
@@ -4967,7 +4978,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// was asked, built from the edits it made rather than from its own account.
 	private postReceipt(
 		agent: CrewKey,
-		run: { thread: RunKey; since: string },
+		run: { run: RunKey; since: string },
 		place: MessagePlaceType
 	) {
 		const edits = this.editsOfRun(agent, run)
@@ -4980,7 +4991,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			card: null,
 			place,
 			receipt: true,
-			parent: run.thread,
+			parent: threadOfRun(run.run),
 		})
 	}
 

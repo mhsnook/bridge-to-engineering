@@ -20,7 +20,7 @@ import {
 	type PlaceType,
 } from '../../shared/crew'
 import type { Wake } from '../../worker/crew/room'
-import type { RunKey } from '../../worker/crew/runs'
+import { threadOfRun, type RunKey } from '../../worker/crew/runs'
 import { toBase64 } from '../../worker/images'
 import { roomFor, wake } from '../crew'
 import {
@@ -77,13 +77,14 @@ async function sharedPlace(room: string) {
 
 // The tools every crew member has: talking in the shared rooms and in its
 // own room, bringing the admin cards, side-threads, and keeping its
-// workspace. In a side-thread's own run (`thread`), reply_in_thread answers
-// that thread, and pass_note is left out.
+// workspace. In a side-thread's own run, reply_in_thread answers that
+// thread, and pass_note is left out.
 export function crewTools(
 	agent: CrewKey,
-	thread: RunKey,
+	run: RunKey,
 	options: { seesImages: boolean }
 ) {
+	const thread = threadOfRun(run)
 	const name = displayName(agent)
 	const ownRoom = roomOf(agent)
 	const place = placeOf(ownRoom)
@@ -114,7 +115,7 @@ export function crewTools(
 		const { message, wake: wakes } = await writeAndWake(
 			step,
 			input.body,
-			async () => (await roomFor()).postFromAgent({ agent, thread, ...input })
+			async () => (await roomFor()).postFromAgent({ agent, run, ...input })
 		)
 		return {
 			messageId: message.id,
@@ -338,7 +339,7 @@ Their answer comes back to you.`,
 					text: data.markdown,
 					baseRevision: data.baseRevision,
 					summary: data.summary,
-					thread,
+					run,
 				})
 			)
 			if (!saved.ok) throw new Error(saved.error)
@@ -359,7 +360,7 @@ Their answer comes back to you.`,
 		async run({ data }) {
 			const id = await (
 				await roomFor()
-			).addTodo(agent, data.text, data.note ?? null, thread)
+			).addTodo(agent, data.text, data.note ?? null, run)
 			return { output: { id } }
 		},
 	})
@@ -383,7 +384,7 @@ Their answer comes back to you.`,
 					done: data.done,
 					note: data.note === undefined ? undefined : data.note || null,
 				},
-				thread
+				run
 			)
 			if (!ok) throw new Error(`You have no to-do with id ${data.id}`)
 			return 'Updated.'
@@ -398,7 +399,7 @@ Their answer comes back to you.`,
 		async run({ data }) {
 			return {
 				output: {
-					id: await (await roomFor()).remember(agent, data.text, null, thread),
+					id: await (await roomFor()).remember(agent, data.text, null, run),
 				},
 			}
 		},
@@ -409,7 +410,7 @@ Their answer comes back to you.`,
 		description: 'Delete a memory that is wrong or no longer true.',
 		input: v.object({ id: Id }),
 		async run({ data }) {
-			if (!(await (await roomFor()).forget(agent, data.id, 'agent', thread))) {
+			if (!(await (await roomFor()).forget(agent, data.id, 'agent', run))) {
 				throw new Error(`You have no memory with id ${data.id}`)
 			}
 			return 'Forgotten.'
@@ -427,7 +428,7 @@ Their answer comes back to you.`,
 		async run({ data }) {
 			const id = await (
 				await roomFor()
-			).addOpenItem(agent, data.title, data.tag ?? null, thread)
+			).addOpenItem(agent, data.title, data.tag ?? null, run)
 			return { output: { id } }
 		},
 	})
@@ -438,7 +439,7 @@ Their answer comes back to you.`,
 			'Close an "Open with you" item that is done or no longer open.',
 		input: v.object({ id: Id }),
 		async run({ data }) {
-			if (!(await (await roomFor()).closeOpenItem(agent, data.id, thread))) {
+			if (!(await (await roomFor()).closeOpenItem(agent, data.id, run))) {
 				throw new Error(`You have no open item with id ${data.id}`)
 			}
 			return 'Closed.'
