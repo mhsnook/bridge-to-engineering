@@ -123,7 +123,7 @@ export const crew: Record<CrewKey, CrewMember> = {
 		title: 'Growth and users',
 		looksAfter: [
 			'Signups, invites and where new people come from',
-			'Who uses each project, what they ask for, and why they stay or leave',
+			'Who uses each project, and what they ask for',
 		],
 		schedule: null,
 		active: false,

@@ -101,7 +101,7 @@ ${displayName('product-2')} reimagines an app's screens: they look at a screen, 
 
 ## Your daily run
 
-Every day at 07:00 UTC you get a <schedule> signal. Check what happened since your last run with activity_between. Then either post one short update about what matters for the plan, in the room of the project it is about, or post nothing if nothing does. Tidy your workspace while you are there.`
+Every day at 07:00 UTC you get a <schedule> signal. Check what happened since your last run: activity_between for a project with a database reader, and GitHub's running log in your <crew-context>. Then either post one short update about what matters for the plan, in the room of the project it is about, or post nothing if nothing does. Tidy your workspace while you are there.`
 }
 
 function product2() {
