@@ -21,4 +21,8 @@ describe("CrewRoom's migrations", () => {
 	it('scopes feedback by project 17th', () => {
 		expect(migrations().indexOf('scopeFeedbackByProject')).toBe(16)
 	})
+
+	it("connects the seeded project's database reader 18th", () => {
+		expect(migrations().indexOf('connectSeededProject')).toBe(17)
+	})
 })

@@ -15,26 +15,54 @@ import { DailyBarChart } from '@/components/daily-bar-chart'
 import { MetricPanel } from '@/components/metric-panel'
 import { MostActiveTable, NewestUsersTable } from '@/components/user-tables'
 import { MobileSidebarButton } from '@/components/crew/crew-sidebar'
+import { activityProjects, dataReadersQuery } from '@/lib/project-data'
+import { projectsQuery } from '@/lib/projects'
+import type { DataReadersType } from '../../../shared/project-data'
 
-type DashboardSearch = { days?: RangeDays }
+type DashboardSearch = { project?: string; days?: RangeDays }
 
 const defaultDays: RangeDays = 7
+
+// The project the page shows: the one in the URL when the activity queries
+// fit its database, else the first project they fit.
+const shownProject = (readers: DataReadersType, wanted?: string) => {
+	const able = activityProjects(readers)
+	return wanted && able.includes(wanted) ? wanted : (able[0] ?? null)
+}
 
 export const Route = createFileRoute('/_admin/activity')({
 	validateSearch: (search: Record<string, unknown>): DashboardSearch => {
 		const days = Number(search.days)
-		return rangeOptions.includes(days as RangeDays)
-			? { days: days as RangeDays }
-			: {}
+		return {
+			...(typeof search.project === 'string'
+				? { project: search.project }
+				: {}),
+			...(rangeOptions.includes(days as RangeDays)
+				? { days: days as RangeDays }
+				: {}),
+		}
 	},
-	loaderDeps: ({ search }) => ({ days: search.days ?? defaultDays }),
+	loaderDeps: ({ search }) => ({
+		project: search.project,
+		days: search.days ?? defaultDays,
+	}),
 	loader: async ({ context, deps }) => {
+		const [readers] = await Promise.all([
+			context.queryClient.ensureQueryData(dataReadersQuery()),
+			context.queryClient.ensureQueryData(projectsQuery()),
+		])
+		const project = shownProject(readers, deps.project)
+		if (!project) return
 		await Promise.all([
-			context.queryClient.ensureQueryData(activityOverviewQuery(deps.days)),
-			context.queryClient.ensureQueryData(userActivityQuery(deps.days)),
+			context.queryClient.ensureQueryData(
+				activityOverviewQuery(project, deps.days)
+			),
+			context.queryClient.ensureQueryData(
+				userActivityQuery(project, deps.days)
+			),
 		])
 	},
-	component: Dashboard,
+	component: ActivityPage,
 })
 
 const deckMetrics: Array<{ metric: DailyMetric; label: string }> = [
@@ -53,10 +81,46 @@ const libraryMetrics: Array<{ metric: DailyMetric; label: string }> = [
 	{ metric: 'chat_messages', label: 'Friend chat messages' },
 ]
 
-function Dashboard() {
+function ActivityPage() {
+	const search = Route.useSearch()
+	const { data: readers } = useSuspenseQuery(dataReadersQuery())
+	const project = shownProject(readers, search.project)
+	if (!project) {
+		return (
+			<div className="mx-auto max-w-6xl space-y-4 px-4 py-6">
+				<div className="flex items-end gap-4">
+					<MobileSidebarButton />
+					<h1 className="text-2xl font-semibold">Activity</h1>
+				</div>
+				<p className="text-muted-foreground" data-testid="activity-none">
+					No project has a database that the activity queries fit. Connect a
+					project's database reader on the{' '}
+					<Link to="/projects" className="text-primary-700 underline">
+						Projects page
+					</Link>
+					.
+				</p>
+			</div>
+		)
+	}
+	return <Dashboard project={project} able={activityProjects(readers)} />
+}
+
+function Dashboard({
+	project,
+	able,
+}: {
+	project: string
+	able: Array<string>
+}) {
 	const { days = defaultDays } = Route.useSearch()
-	const { data: overview } = useSuspenseQuery(activityOverviewQuery(days))
-	const { data: users } = useSuspenseQuery(userActivityQuery(days))
+	const { data: overview } = useSuspenseQuery(
+		activityOverviewQuery(project, days)
+	)
+	const { data: users } = useSuspenseQuery(userActivityQuery(project, days))
+	const { data: projects } = useSuspenseQuery(projectsQuery())
+	const nameOf = (key: string) =>
+		projects.find((item) => item.key === key)?.name ?? key
 	const { totals } = overview
 	const periodLabel = `${days} days`
 
@@ -65,12 +129,22 @@ function Dashboard() {
 			<div className="flex flex-wrap items-end justify-between gap-4">
 				<MobileSidebarButton />
 				<div className="me-auto">
-					<h1 className="text-2xl font-semibold">Activity</h1>
+					<h1 className="text-2xl font-semibold">
+						Activity: {nameOf(project)}
+					</h1>
 					<p className="text-muted-foreground text-sm">
 						Last {periodLabel}, in UTC calendar days
 					</p>
 				</div>
-				<RangePicker days={days} />
+				{able.length > 1 && (
+					<ProjectPicker
+						project={project}
+						able={able}
+						days={days}
+						nameOf={nameOf}
+					/>
+				)}
+				<RangePicker project={project} days={days} />
 			</div>
 
 			<div className="grid grid-cols-2 gap-4 md:grid-cols-4">
@@ -142,7 +216,45 @@ function Dashboard() {
 	)
 }
 
-function RangePicker({ days }: { days: RangeDays }) {
+function ProjectPicker({
+	project,
+	able,
+	days,
+	nameOf,
+}: {
+	project: string
+	able: Array<string>
+	days: RangeDays
+	nameOf: (key: string) => string
+}) {
+	return (
+		<nav
+			aria-label="Project"
+			className="bg-card flex flex-wrap gap-1 rounded-2xl border p-1"
+		>
+			{able.map((key) => (
+				<Link
+					key={key}
+					to="/activity"
+					search={{ project: key, days }}
+					data-testid="activity-project-option"
+					data-key={key}
+					aria-current={key === project ? 'page' : undefined}
+					className={cn(
+						'rounded-xl px-3 py-1 text-sm',
+						key === project
+							? 'bg-primary-700 text-paper'
+							: 'hover:bg-neutral-200'
+					)}
+				>
+					{nameOf(key)}
+				</Link>
+			))}
+		</nav>
+	)
+}
+
+function RangePicker({ project, days }: { project: string; days: RangeDays }) {
 	return (
 		<nav
 			aria-label="Date range"
@@ -152,7 +264,7 @@ function RangePicker({ days }: { days: RangeDays }) {
 				<Link
 					key={option}
 					to="/activity"
-					search={{ days: option }}
+					search={{ project, days: option }}
 					data-testid="admin-range-option"
 					data-key={option}
 					aria-current={option === days ? 'page' : undefined}

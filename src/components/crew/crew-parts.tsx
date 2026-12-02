@@ -338,6 +338,7 @@ const cardLabels: Partial<Record<CardType['kind'], string>> = {
 	confirm: 'Done in your stead · confirm',
 	escalate: 'Needs more than the crew has',
 	charter: 'For the charter',
+	standard: 'A fleet standard, proposed',
 	know: 'Worth knowing',
 	brief: 'Weekly brief',
 	report: 'Pre-meeting report',

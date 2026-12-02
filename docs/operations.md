@@ -105,8 +105,11 @@ None of them is secret. The AUD tag changes only if the Access application is ma
 | `AI`, `BROWSER`                       | The same; listed in both places                                                                                                           |
 | `BROWSER` checks                      | The checks of merged pull requests run on production only, since a preview gets no merged lines (README)                                  |
 | `HYPERDRIVE`                          | The same Hyperdrive config (`sunlo-prod-admin-reader`), so a preview reads the production database, read-only                             |
+| `HYPERDRIVE_<KEY>`                    | Another project's database reader, when it has one: listed in both places, like `HYPERDRIVE` (README, "A project's database")             |
 | `CREW_ROOM` and Flue's `FLUE_*_AGENT` | Each preview gets Durable Objects of its own, empty at first. `vite.config.ts` copies the `FLUE_*` bindings into `previews` at build time |
 | `ASSETS`                              | Top level only; previews get it from there                                                                                                |
+
+A project's database reader names one of these bindings, on the Projects page. Remove a binding only after the reader that names it is set to None or another binding: until then, the reader shows as missing and its project's database tools refuse.
 
 The database password for `admin_reader` lives in the Hyperdrive config, not in the Worker. To rotate it, change the role's password in Sunlo's database, then put the new one into the `sunlo-prod-admin-reader` config on the dashboard's Hyperdrive page (`wrangler hyperdrive update` takes the password as an argument, which stays in your shell history). Between the two steps, every route that reads the database, in production and in every preview, answers 500 after 15 seconds.
 

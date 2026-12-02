@@ -51,6 +51,16 @@ export function keepsakes(sql: Sql, at: string) {
 		focus: sql<Row>`select * from focus order by project`.map((row) =>
 			tidy(row)
 		),
+		standards: sql<Row>`
+			select * from standard where status != 'dropped' order by id`.map((row) =>
+			Object.assign(tidy(row, 'id'), {
+				adoption: sql<Row>`
+						select * from standard_adoption where standard = ${row.id}
+						order by project, repo`.map((adoption) =>
+					tidy(adoption, 'standard')
+				),
+			})
+		),
 		painter_styles: sql<Row>`select * from painter_style order by id`.map(
 			(row) => tidy(row, 'id', 'examples')
 		),

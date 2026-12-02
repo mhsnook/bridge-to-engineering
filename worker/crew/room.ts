@@ -95,6 +95,26 @@ import {
 } from './briefing'
 import { type BriefedFocusType, type FocusRow, toFocus } from './focus'
 import {
+	addStandard,
+	adoptionEdit,
+	assignSweep,
+	decideStandard,
+	editStandard,
+	findStandard,
+	noteStandard,
+	reposToSweep,
+	proposalBody,
+	pruneAdoption,
+	readStandards,
+	setAdoption,
+	standardById,
+	standardText,
+	sweepTodo,
+	type AdoptionChange,
+	type BriefedStandardsType,
+} from './standards'
+import { canSweep, type StandardInputType } from '../../shared/standards'
+import {
 	FocusInputSchema,
 	focusOf,
 	type FocusInputType,
@@ -163,7 +183,6 @@ import {
 import { imageInfo, signedImageUrl } from '../images'
 import { DEFAULT_PAINTER_STYLES } from '../painter'
 import { reservePaintings, svgsLeft, type PaintStyle } from './paintings'
-import { peopleIndex } from './queries'
 import { RunLog, type RunLogKey } from './run-log'
 import { mainRunPosted, settledStatus, type PostRow, type RunKey } from './runs'
 import type { StepChange } from './steps'
@@ -172,6 +191,22 @@ import { keepsakesYaml } from './export'
 import { deleteKept, moveKept, readKept, type KeptResult } from './kept'
 import type { KeptMoveType, KeptRefType } from '../../shared/kept'
 import type { FeedbackOutcome, FeedbackTriageType } from '../../shared/feedback'
+import { dataBindings, peopleOf } from '../data'
+import {
+	connectSeededProject,
+	databaseLine,
+	forgetProjectData,
+	readProjectData,
+	resolveDataTarget,
+	setProjectData,
+	type DataNeed,
+} from './project-data'
+import {
+	ProjectDataInputSchema,
+	type DataReadersType,
+	type ProjectDataInputType,
+	type ProjectDataType,
+} from '../../shared/project-data'
 import {
 	feedbackSources,
 	feedbackTriage,
@@ -185,7 +220,6 @@ import {
 	settleFeedback,
 	triageFeedback,
 } from './feedback-store'
-import { withSql } from '../db'
 import {
 	editParkedText,
 	parkBoxes,
@@ -781,6 +815,48 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				milestone text,
 				updated_at text not null
 			);
+			-- Fleet standards and each repository's adoption of them
+			-- (worker/crew/standards.ts).
+			create table if not exists standard (
+				id integer primary key autoincrement,
+				name text not null collate nocase,
+				rule text not null,
+				minimal text not null default '',
+				fuller text not null default '',
+				detect text not null default '',
+				notes text not null default '',
+				status text not null,
+				why text,
+				proposed_by text,
+				sweep_agent text,
+				sweep_at text,
+				at text not null,
+				updated_at text not null
+			);
+			create unique index if not exists standard_name on standard (name)
+			where status != 'dropped';
+			create table if not exists standard_adoption (
+				standard integer not null,
+				project text not null,
+				repo text not null collate nocase,
+				state text not null,
+				note text not null default '',
+				review_at text,
+				by text not null,
+				by_name text not null,
+				at text not null,
+				primary key (standard, repo)
+			);
+			-- Each project's database reader, which only the admin sets
+			-- (worker/crew/project-data.ts). A project with no row has none.
+			create table if not exists project_data (
+				project text primary key,
+				kind text not null,
+				binding text not null,
+				activity_queries integer not null default 0,
+				notes text not null default '',
+				updated_at text not null
+			);
 			-- Each webhook delivery's X-GitHub-Delivery, so a redelivery posts
 			-- nothing twice.
 			create table if not exists github_delivery (
@@ -926,6 +1002,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			() => this.addAnswerLinks(),
 			() => this.keyGithubLogByProject(),
 			() => this.scopeFeedbackByProject(),
+			() => this.connectSeededProject(),
 		]
 		if (version < migrations.length) {
 			for (const migrate of migrations.slice(version)) migrate()
@@ -950,6 +1027,11 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		this.ctx.storage.transactionSync(() =>
 			scopeFeedbackByProject(this.sql.bind(this), 'sunlo')
 		)
+	}
+
+	// The one HYPERDRIVE binding read the seeded project's database.
+	private connectSeededProject() {
+		connectSeededProject(this.sql.bind(this), now())
 	}
 
 	// The GitHub log held one repository, and a project one `repo`. One
@@ -1886,6 +1968,11 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			const room = roomOfPlace(message.place)
 			if (room) this.push({ type: 'charter', room })
 		}
+		if (message.card.kind === 'standard' && ref) {
+			if (decideStandard(this.sql.bind(this), ref, action.id === 'keep', at)) {
+				this.push({ type: 'standards' })
+			}
+		}
 		this.push({ type: 'message', message: { ...message, answer } })
 		this.push({ type: 'workspace', agent })
 		if (roomOfPlace(message.place)) this.openCardsChanged()
@@ -1989,6 +2076,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			commonKnowledge: this.commonKnowledge(),
 			projects: this.briefedProjects(),
 			focus: this.briefedFocus(),
+			standards: this.briefedStandards(),
 			wokenIn: this.wokenIn(messageId),
 			sitrep: this.sitrep(),
 			documents: this.documents(room),
@@ -3050,7 +3138,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				error: `This card files a ${drafted.type}`,
 			}
 		}
-		const people = await withSql(this.env.HYPERDRIVE, 10_000, peopleIndex)
+		const people = await peopleOf(this.env, this.peopleBindings())
 		const found = findPersonalData(draftText(input.draft), people)
 		if (found) {
 			return {
@@ -3310,6 +3398,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				url = excluded.url,
 				description = excluded.description`
 		setProjectRepos(sql, project.key, project.repos)
+		if (pruneAdoption(sql)) this.push({ type: 'standards' })
 		this.push({ type: 'github' })
 		return { ok: true }
 	}
@@ -3354,6 +3443,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// Each project with the rules the admin keeps for it, for a briefing.
 	private briefedProjects(): Array<BriefedProjectType> {
+		const readers = this.projectData()
 		const rules = this.sql<Pick<CharterRow, 'room' | 'text'>>`
 			select room, text from charter
 			where room like 'project:%' and status = 'kept'
@@ -3363,6 +3453,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				rules: rules
 					.filter((row) => row.room === projectPlace(project.key))
 					.map((row) => row.text),
+				database: databaseLine(
+					readers.find((reader) => reader.project === project.key)
+				),
 			})
 		)
 	}
@@ -3374,6 +3467,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			this.sql`delete from charter where room = ${projectPlace(key)}`
 			forgetProjectRepos(this.sql.bind(this), key)
 			forgetProjectFeedback(this.sql.bind(this), key)
+			if (pruneAdoption(this.sql.bind(this))) this.push({ type: 'standards' })
 			this.push({ type: 'charter', room: projectPlace(key) })
 			this.sql`delete from focus where project = ${key}`
 			this.push({ type: 'focus' })
@@ -3383,8 +3477,190 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			this.push({ type: 'verification' })
 			this.push({ type: 'parked' })
 			this.push({ type: 'github' })
+			if (forgetProjectData(this.sql.bind(this), key)) {
+				this.push({ type: 'project-data' })
+			}
 		}
 		return removed
+	}
+
+	// ---- Fleet standards (worker/crew/standards.ts) -------------------------
+
+	standards() {
+		return readStandards(this.sql.bind(this))
+	}
+
+	addStandard(input: Required<StandardInputType>) {
+		const added = addStandard(this.sql.bind(this), input, now())
+		if ('id' in added) this.push({ type: 'standards' })
+		return added
+	}
+
+	editStandard(id: number, edit: Parameters<typeof editStandard>[2]) {
+		const edited = editStandard(this.sql.bind(this), id, edit, now())
+		if ('ok' in edited) this.push({ type: 'standards' })
+		return edited
+	}
+
+	// The admin may set any state, `differs` included, which is their
+	// sign-off. `input` has passed AdoptionInputSchema.
+	setAdoptionByAdmin(
+		id: number,
+		input: AdoptionChange,
+		admin: { uid: string; name: string }
+	) {
+		const set = setAdoption(
+			this.sql.bind(this),
+			id,
+			input,
+			{ by: adminAuthor(admin.uid), byName: admin.name, admin: true },
+			now()
+		)
+		if (set.ok) this.push({ type: 'standards' })
+		return set
+	}
+
+	// A sweep is a to-do for the agent, which its briefing backs with the
+	// repositories still open.
+	sweepStandard(
+		id: number,
+		agent: CrewKey
+	):
+		| { ok: true; todo: number }
+		| { ok: false; status: 404 | 409; error: string } {
+		const standard = standardById(this.sql.bind(this), id)
+		if (standard?.status !== 'in-force') {
+			return { ok: false, status: 404, error: 'No standard in force there' }
+		}
+		if (!canSweep(agent)) {
+			return {
+				ok: false,
+				status: 409,
+				error: `${displayName(agent)} cannot draft GitHub issues, so cannot sweep`,
+			}
+		}
+		const repos = reposToSweep(
+			standard,
+			this.standards().adoption,
+			this.projects()
+		)
+		if (!repos.length) {
+			return {
+				ok: false,
+				status: 409,
+				error: 'Every repository is settled or started on already',
+			}
+		}
+		assignSweep(this.sql.bind(this), id, agent, now())
+		this.push({ type: 'standards' })
+		const open = this.sql<IdRow>`
+			select id from todo
+			where agent = ${agent} and done = 0
+				and text like ${`%(read_standard ${id})%`}`[0]
+		if (open) return { ok: true, todo: open.id }
+		return {
+			ok: true,
+			todo: this.addTodoForAgent(agent, sweepTodo(standard, repos), null),
+		}
+	}
+
+	// For read_standard: the standard in full, with every repository.
+	readStandard(ref: string | number) {
+		const sql = this.sql.bind(this)
+		const standard = findStandard(sql, ref)
+		if (!standard) return null
+		return standardText(
+			standard,
+			readStandards(sql).adoption,
+			this.projects(),
+			now().slice(0, 10)
+		)
+	}
+
+	proposeStandard(input: {
+		author: CrewKey
+		standard: Required<StandardInputType>
+		why: string
+	}): { ok: true; messageId: string } | { ok: false; error: string } {
+		// One transaction, so a proposal never waits without its card.
+		const proposed = this.ctx.storage.transactionSync(() => {
+			const added = addStandard(this.sql.bind(this), input.standard, now(), {
+				by: input.author,
+				why: input.why,
+			})
+			if ('error' in added) return { ok: false as const, error: added.error }
+			const messageId = this.bringToAdmin({
+				author: input.author,
+				kind: 'standard',
+				title: input.standard.name,
+				body: proposalBody(input.standard, input.why),
+				actions: CHARTER_ACTIONS,
+				ref: added.id,
+			})
+			return { ok: true as const, messageId }
+		})
+		if (proposed.ok) this.push({ type: 'standards' })
+		return proposed
+	}
+
+	// An agent's adoption change, which its run's receipt lists.
+	setAdoptionByAgent(
+		agent: CrewKey,
+		thread: RunKey,
+		ref: string | number,
+		change: AdoptionChange
+	) {
+		const sql = this.sql.bind(this)
+		const standard = findStandard(sql, ref)
+		if (!standard) return { ok: false as const, error: 'No such standard' }
+		const set = setAdoption(
+			sql,
+			standard.id,
+			change,
+			{ by: agent, byName: displayName(agent), admin: false },
+			now()
+		)
+		if (!set.ok) return set
+		this.workspaceEdited(
+			agent,
+			adoptionEdit(standard, { ...change, repo: set.repo }),
+			thread
+		)
+		this.push({ type: 'standards' })
+		return set
+	}
+
+	noteStandardByAgent(
+		agent: CrewKey,
+		thread: RunKey,
+		ref: string | number,
+		notes: string
+	) {
+		const standard = findStandard(this.sql.bind(this), ref)
+		if (
+			!standard ||
+			!noteStandard(this.sql.bind(this), standard.id, notes, now())
+		) {
+			return {
+				ok: false as const,
+				error: 'No standard in force by that name or id',
+			}
+		}
+		this.workspaceEdited(
+			agent,
+			`wrote the notes from adopting the standard "${standard.name}"`,
+			thread
+		)
+		this.push({ type: 'standards' })
+		return { ok: true as const }
+	}
+
+	private briefedStandards(): BriefedStandardsType {
+		return {
+			...this.standards(),
+			projects: this.projects(),
+			today: now().slice(0, 10),
+		}
 	}
 
 	// Every repository the projects list, oldest project first, each one's
@@ -3403,6 +3679,60 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		messageId: string | null
 	) {
 		return resolveGithubTarget(this.projects(), input, this.wokenIn(messageId))
+	}
+
+	// ---- Each project's database reader (worker/crew/project-data.ts) ------
+
+	projectData(): Array<ProjectDataType> {
+		return readProjectData(this.sql.bind(this), dataBindings(this.env))
+	}
+
+	dataReaders(): DataReadersType {
+		return { readers: this.projectData(), bindings: dataBindings(this.env) }
+	}
+
+	// Only the admin sets a project's reader, through the API.
+	setProjectData(project: string, input: ProjectDataInputType) {
+		const saved = setProjectData(
+			this.sql.bind(this),
+			project,
+			ProjectDataInputSchema.parse(input),
+			dataBindings(this.env),
+			now()
+		)
+		if (saved.ok) this.push({ type: 'project-data' })
+		return saved
+	}
+
+	removeProjectData(project: string) {
+		const removed = forgetProjectData(this.sql.bind(this), project)
+		if (removed) this.push({ type: 'project-data' })
+		return removed
+	}
+
+	// The project and binding a database tool call reads (resolveDataTarget).
+	// `messageId` is the message that woke the run, as its briefing had it;
+	// the Activity page passes null.
+	dataTarget(
+		input: { project?: string },
+		messageId: string | null,
+		need: DataNeed
+	) {
+		return resolveDataTarget(
+			this.projects(),
+			this.projectData(),
+			input,
+			this.wokenIn(messageId),
+			need
+		)
+	}
+
+	// Every connected reader's binding, for the check that keeps the apps'
+	// usernames and user ids off GitHub (peopleOf in worker/data.ts).
+	peopleBindings() {
+		return this.projectData()
+			.filter((reader) => reader.connected)
+			.map((reader) => reader.connection.binding)
 	}
 
 	// The key of the project whose room the message that woke a run was

@@ -2,7 +2,7 @@
 
 A personal engineering companion: a group chat with AI agents that plan work, design screens and keep track of what is unfinished, with memories you control. It runs as one Cloudflare Worker, which serves the app's static files and its `/api`, and keeps its own data in a Durable Object.
 
-It began as the admin app inside [Sunlo](https://github.com/mhsnook/sunlo), and this repository's history before the move is that app's. Some of it still assumes Sunlo: the activity queries and the database reader. Those are becoming settings of a project ("Projects", below).
+It began as the admin app inside [Sunlo](https://github.com/mhsnook/sunlo), and this repository's history before the move is that app's. Some of it still assumes Sunlo: the activity queries. A project's database reader and its feedback source are settings of the project ("Projects", below).
 
 ## Sign-in
 
@@ -30,12 +30,12 @@ python3 scripts/make-icons.py <the source icon>.png public
 
 ## How data flows
 
-The Activity page's numbers come from `worker/`, a [Hono](https://hono.dev) app that runs SQL against Sunlo's database as `admin_reader`, a read-only Postgres role that a Sunlo migration creates. A new chart is a new query in `worker/stats.ts` and a Zod schema in `src/lib/stats.ts`.
+The Activity page's numbers come from `worker/`, a [Hono](https://hono.dev) app that runs SQL against a project's database through the project's database reader ("A project's database", below). The activity queries were written for Sunlo's schema, where the reader is `admin_reader`, a read-only Postgres role that a Sunlo migration creates. A new chart is a new query in `worker/stats.ts` and a Zod schema in `src/lib/stats.ts`.
 
-1. The app calls `GET /api/activity-overview?days=7` or `GET /api/user-activity?days=7&limit=20` on its own origin.
+1. The app calls `GET /api/activity-overview?project=sunlo&days=7` or `GET /api/user-activity?project=sunlo&days=7&limit=20` on its own origin.
 2. The Worker checks the Access token ("Sign-in", above).
-3. It connects as `admin_reader` with [postgres.js](https://github.com/porsager/postgres) through Hyperdrive ("Deploying", below).
-4. It runs the query and returns one JSON object, which the app parses with the Zod schemas in `src/lib/stats.ts`.
+3. The room says which binding the project's reader names; the routes answer 404 when the project has no reader that the activity queries fit. Without `project`, they read the only project that has one.
+4. The Worker connects through that Hyperdrive binding with [postgres.js](https://github.com/porsager/postgres) ("Deploying", below), runs the query and returns one JSON object, which the app parses with the Zod schemas in `src/lib/stats.ts`.
 
 `admin_reader` has `bypassrls`, so it counts across every user's rows, and `default_transaction_read_only`, so it cannot write through any path. It reads every public table except these:
 
@@ -67,8 +67,27 @@ What reads a project's fields:
 - `look_at_screen` takes a path with a project's key and looks at that page where the project runs.
 - The GitHub log is kept per project and repository, and each project's room shows its own ("GitHub's running log", below). The agents' GitHub tools and a draft card name the project and repository they work on ("GitHub: milestones and epics").
 - The ticks on a merged pull request ask the project's app for its `version.json` at the project's URL, and a browser checks a merged change there ("Checking a merged pull request").
+- A project's database reader decides what `run_sql`, `describe_database`, `activity_between`, the Activity page and the charts in its room read ("A project's database", below).
 
-`run_sql` and the Activity page still read Sunlo's database, through the one Hyperdrive binding. Each project's feedback comes from an endpoint it serves ("Feedback", below).
+Each project's feedback comes from an endpoint it serves ("Feedback", below).
+
+### A project's database
+
+A project can have a **database reader**: a Hyperdrive binding to a read-only role in the app's database. Make sure the role has only the permissions you are comfortable with, since every agent with database tools can query what it reads. Connecting one is a deliberate step taken once per app:
+
+1. In the app's database, make a role that can only read, as Sunlo's `admin_reader` above: `default_transaction_read_only`, and grants on just the tables and columns the crew may see.
+2. Make a Hyperdrive config for it in the Cloudflare dashboard, under **Storage & Databases › Hyperdrive**, and bind it in `wrangler.jsonc` as `HYPERDRIVE_<KEY>`, such as `HYPERDRIVE_SCENETEST`, at the top level and under `previews`. Deploy.
+3. On the Projects page, pick that binding under the project's database reader, say whether the activity queries fit its schema, and write what the crew should know about the database that its catalog cannot say, such as what a null column means. Save.
+
+The Worker checks the name twice: when you save, and on every connection. It must be `HYPERDRIVE` or `HYPERDRIVE_` followed by capitals, digits and underscores, and it must be a Hyperdrive binding the Worker has (`hyperdriveOf` in `worker/data.ts`), so a stored name can reach no other binding or secret. A binding reads one project's database. A reader whose binding has left `wrangler.jsonc` stays on the Projects page, marked missing, and nothing reads through it. Only you set a reader; no agent tool writes one. The room keeps it in its `project_data` table, and removing a project removes it.
+
+Every briefing says, under each project, whether it has a reader and whether `activity_between` fits it, so every agent knows what it can ask Data. The database tools take `project`; without it, they read the project of the room that woke the run, else the only project with a reader, and otherwise refuse with a list of the projects that have one (`resolveDataTarget` in `worker/crew/project-data.ts`).
+
+The activity queries (`activity_between`, the Activity page and the Overview charts) were written for Sunlo's schema, and run only for a project whose reader says they fit. For any other project, Data learns the schema with `describe_database` and writes its own queries with `run_sql`, and keeps what it learns about the schema in its memory. The GitHub tools read `public.user_profile` in every connected reader's database to keep the apps' usernames and user ids off GitHub ("GitHub: milestones and epics", below); a database without that table adds nothing, and one that does not answer refuses the write.
+
+`run_sql` and `describe_database` run in a read-only transaction with an 8-second statement timeout, so a reader whose role could write still cannot write through them.
+
+The room started with one reader: the seeded Sunlo project, through `HYPERDRIVE`, with the activity queries and the schema notes the agents' instructions used to carry.
 
 ## The crew
 
@@ -77,7 +96,7 @@ The app is a set of group chats between you and AI agents named for their jobs. 
 - The **Ready Room**, where the app opens, is about every project at once: what to work on, and what holds everywhere.
 - Each project has **a room of its own**, at `/project/<key>`, for everything about that app. Adding a project on the Projects page adds its room. Sunlo's room holds what was said in a shared room, the one shared room there was before projects.
 
-The **details** beside a shared room (the Details button in the header) depend on the room. The Ready Room's hold the Situation Report, the focus and the crew's charter. A project's room's hold what the Projects page says about the project, with a link there to edit it, that project's focus, and the project's charter; Sunlo's room also holds Sunlo's activity charts (Overview), since they read Sunlo's database. The agents' profiles, to-dos and memory are in each agent's own room.
+The **details** beside a shared room (the Details button in the header) depend on the room. The Ready Room's hold the Situation Report, the focus, the crew's charter and the fleet standards. A project's room's hold what the Projects page says about the project, with a link there to edit it, that project's focus, the project's charter, and how its repositories stand on the fleet standards; the room of a project whose database the activity queries fit also holds its activity charts (Overview). The agents' profiles, to-dos and memory are in each agent's own room.
 
 In a shared room, CLEF decides who a message wakes ("How a message reaches an agent", below), and each agent answers in the room it was asked in. Each agent also has a room of its own ("Rooms", below).
 
@@ -137,11 +156,34 @@ Every card can also be dismissed, with or without a line of feedback. The agent 
 
 Each agent's room keeps a **charter**: the admin's principles (philosophy, strategy, taste) and lessons (how they decide), which the room's agent proposes with `propose_charter` and which count only once you keep them. It shows in the room's details, and every run of that agent reads its kept entries.
 
+### Fleet standards
+
+A fleet standard is a practice every repository of every project should adopt, such as "every repository has a /ship-pr skill" or "every repository gets a weekly scan for tech debt". Each project adopts it at its own pace, so the room tracks it per repository. You keep the standards in the Ready Room's details, under **Fleet standards**, and the same panel is the **Standards** tab on the Settings page.
+
+A standard has a short name, the rule in a sentence or two, how to detect the old pattern (a path, a grep, a thing to look for), a minimal and a fuller template in Markdown, and notes from adopting it. A standard you write is in force at once. An agent proposes one with `propose_standard`, which arrives as a card in its room and counts only once you keep it, as a charter entry does. Retiring a standard takes it off the grid and out of the briefings and keeps where each repository stood, as history; you can put it back in force.
+
+Each repository stands on each standard in one of four ways:
+
+- **Meets** it.
+- **Delegated**: something else covers it, named in a line, such as the org-wide workflow in `mhsnook/.github`.
+- **Differs**, with your sign-off: why, and a day to review it. Only you set it, and no agent can change a repository you signed off. Once the day has passed, the cell is outlined in red with a clock, and the briefing says the review is overdue.
+- **Not yet**, which is also where a repository with no record stands.
+
+The panel is a grid of every project's repositories against each standard in force, with a line per project ("2 standards not yet met, 1 review overdue"); click a cell to change it. A project's room's details show its own repositories in the same grid, after the project's charter, and list where the project differs with your reason and review day. The reason is kept with the repository's adoption, not as a rule in the project's charter: a rule can be edited, deleted or moved to another charter from three places, and none of them could keep a review day in step. Taking a repository off a project, or removing the project, removes its adoption rows.
+
+What the agents read and do:
+
+- Every briefing has a "Fleet standards" section with a line per project, the standards of the project whose room woke the run with where each of its repositories stands, and the agent's own sweeps. A standard's templates are not in it: an agent reads one in full with `read_standard`.
+- `set_adoption` records that a repository meets a standard, delegates it, or has not got to it yet, with a note. `note_standard` rewrites a standard's notes from adopting it. Both appear in the run's receipt.
+- **Sweeping.** "Ask Miles to sweep it" on a standard gives Miles a to-do to bring it to every repository, and his briefing lists the repositories still open. No agent can read a repository's code yet; the agents have issue and pull request tools only. So a sweep drafts, for each open repository, an issue with the rule, how to detect the old pattern and a template, on a card you file, for a Claude Code session to do the work. Miles marks the repository not yet with a note that it is drafted, and after the first one writes what he learned into the standard's notes, so the next goes faster. Only an agent that can draft on GitHub can sweep (`canSweep` in `shared/standards.ts`), which is Miles today. The sweep starts on his next run; write to him in his room to start it now.
+
+The room keeps standards in its `standard` table and each repository's adoption in `standard_adoption`, keyed by standard and repository (`worker/crew/standards.ts`). `GET /api/standards` returns both; `POST /api/standards` adds one, `PUT /api/standards/:id` edits or retires one, `PUT /api/standards/:id/adoption` sets a repository's adoption, and `POST /api/standards/:id/sweep` asks an agent to sweep it. The schemas are in `shared/standards.ts`.
+
 ### Settings
 
 The gear in the sidebar opens **Settings** (`/settings`), which shows everything the crew keeps, for every agent and every room, so you can tidy it in one place instead of room by room. The details panels stay as they are.
 
-- **What it shows**, one kind at a time: memories (with the writing-style notes and Data's playbook, which are memories of their own kinds), to-dos (done ones too, however old), open items, charter entries (the crew's charter, each project's rules and each agent's charter), documents, characters, rituals, and parked items ("Rituals", below). Each row says whose it is and when it was saved. It links to the Projects page, and to `GET /api/crew/export` to download everything as YAML ("Deploying", below).
+- **What it shows**, one kind at a time: memories (with the writing-style notes and Data's playbook, which are memories of their own kinds), to-dos (done ones too, however old), open items, charter entries (the crew's charter, each project's rules and each agent's charter), documents, characters, rituals, parked items ("Rituals", below), and the fleet standards ("Fleet standards", above). Each row says whose it is and when it was saved. It links to the Projects page, and to `GET /api/crew/export` to download everything as YAML ("Deploying", below).
 - **Filters**: whose (an agent, a charter or a room), a search over the text, and, for memories, facts, writing style or the playbook. They live in the URL, so the back button and a shared link keep them.
 - **Edit in place**: each row has the same edit and delete buttons as the details panels, through the same routes, a to-do can be ticked done, and a character opens in the same editor. A document opens in the details beside its room, where its revisions are.
 - **In bulk**: select rows, or every row shown, and move or delete them. A move goes between owners of the same kind: a memory, a to-do or an open item to another agent, and a charter entry to another charter. A project keeps rules and an agent's room principles and lessons, so a rule or a crew entry moving to an agent's charter becomes the kind you pick. Delete does what the details panels do for one row: a memory or to-do is deleted, an open item closed, a charter entry dropped. Documents and characters are not moved or deleted in bulk.
@@ -320,10 +362,11 @@ Anything written about a document links to it. The link is ordinary Markdown who
 
 ### What an agent can do
 
-Every run starts with a briefing that `worker/crew/briefing.ts` writes: the time, Common Knowledge, the focus, the projects, the Situation Report, the list of the room's documents, the cards in the agent's room, its workspace, and what is new in a shared room and in its room since its last run. Riker's room's members also get the charter and the weekly cycle, and the agents with GitHub tools get what is open on GitHub ("GitHub's running log"). The tools:
+Every run starts with a briefing that `worker/crew/briefing.ts` writes: the time, Common Knowledge, the focus, the projects, the fleet standards, the Situation Report, the list of the room's documents, the cards in the agent's room, its workspace, and what is new in a shared room and in its room since its last run. Riker's room's members also get the charter and the weekly cycle, and the agents with GitHub tools get what is open on GitHub ("GitHub's running log"). The tools:
 
-- `activity_between`: signups, reviews and each reviewer, new decks, and library and chat counts for a window
-- `run_sql`: one SELECT, run as `admin_reader` with an 8-second timeout and at most 200 rows
+- `activity_between`: signups, reviews and each reviewer, new decks, and library and chat counts for a window, for a project whose database the activity queries fit
+- `run_sql`: one SELECT against a project's database, through its reader, in a read-only transaction with an 8-second timeout and at most 200 rows
+- `describe_database`: the admin's notes on a project's database, then each table and view its reader can read, with the readable columns and their types; with `table`, one table in full
 - `post_to_shared_room`: a message in the Ready Room or a project's room, optionally with 2 or 3 buttons
 - `post_to_room`: a message in the agent's own room
 - `bring_to_admin`: a card in the agent's own room
@@ -333,6 +376,7 @@ Every run starts with a briefing that `worker/crew/briefing.ts` writes: the time
 - `add_todo`, `update_todo`, `remember`, `forget`, `add_open_item`, `close_open_item`, `read_room`: the workspace
 - `look_at_image`, for an agent whose model takes images: one of the images the admin pasted into a message, with a question about it ("Images", above)
 - `propose_charter`: an entry for the agent's room's charter, as a card
+- `read_standard`, `set_adoption`, `note_standard` and `propose_standard`: the fleet standards ("Fleet standards", above)
 - `parked_items` and `mark_parked`: the list of parked items ("Rituals", above)
 - Riker has `write_brief`, `start_meeting` (for a meeting the admin asks for outside his own room) and `close_meeting`, Data has `note_playbook` and `file_report`, Miles has `plan_verification` and `skip_verification` ("Checking a merged pull request", below), and Keiko has `look_at_screen`, `sketch_screens` and `read_sketch` ("Keiko's sketches", above), and `painter_styles`, `paint` and `draw_svg` ("Keiko's painter").
 
@@ -489,7 +533,7 @@ pnpm build         # production build: dist/client (the app) and dist/ready_room
 
 The Worker reads `.dev.vars`, copied from `.dev.vars.example`. The dev server has no Cloudflare Access in front of it, so `DEV_ADMIN_EMAIL` says who you are; the Worker honours it only for a request to `localhost`. `IMAGE_URL_SECRET` and `GITHUB_WEBHOOK_SECRET` are any string.
 
-The database connection is the Hyperdrive binding's `localConnectionString` in `wrangler.jsonc`, which points at a local Sunlo Supabase as `admin_reader`. Without that database the crew room and the workspaces work, and the Activity page and `run_sql` fail.
+The database connection is the Hyperdrive binding's `localConnectionString` in `wrangler.jsonc`, which points at a local Sunlo Supabase as `admin_reader`. To point it elsewhere without editing the file, set `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` when you start `pnpm dev`. Without that database the crew room and the workspaces work, and the Activity page and `run_sql` fail.
 
 The `AI` binding always runs remotely, so the dev server needs `wrangler login` (or `CLOUDFLARE_API_TOKEN`), and agent runs and CLEF bill to that account. Without a login, start it with `ADMIN_REMOTE_BINDINGS=false pnpm dev`. The room and the workspaces work. CLEF leaves every message in the room, and agent runs fail at the model call. Agent behaviour is tested on a branch's preview instead ("Deploying", below).
 
@@ -513,10 +557,10 @@ A preview is where agent behaviour is tested, since it cannot run locally withou
 
 A preview takes its vars and bindings from the `previews` block, and its secrets from the previews' base configuration, which each new preview copies once when it is created. Every secret and var, where each is set and how to rotate it, and the dashboard settings to check, are in [`docs/operations.md`](docs/operations.md).
 
-`GET /api/crew/export` downloads what the room keeps apart from its conversation, as one YAML file grouped by agent: each agent's memory, to-dos, open items and edited character, Common Knowledge, the charters, the projects, the painter's styles, and each document's current text. Messages, runs and pictures are left out. Open it in a signed-in browser, or use the link on the Settings page, to save a copy before anything that could start the room afresh.
+`GET /api/crew/export` downloads what the room keeps apart from its conversation, as one YAML file grouped by agent: each agent's memory, to-dos, open items and edited character, Common Knowledge, the charters, the projects, the fleet standards with each repository's adoption, the painter's styles, and each document's current text. Messages, runs and pictures are left out. Open it in a signed-in browser, or use the link on the Settings page, to save a copy before anything that could start the room afresh.
 
 `wrangler.jsonc` serves `dist/client` as static assets with an SPA fallback and runs the Worker for `/api/*`. It has no `main`: `@flue/vite` generates the Worker entry, which serves `.flue/app.ts` and exports the room and agent Durable Objects. `vite build` also writes a redirect that points `wrangler deploy` at the built config, so the deploy command needs no flags. A new agent needs a new migration entry in `wrangler.jsonc`; never edit a deployed one. The `previews` block inherits nothing from the top level, so a new var or binding goes in both places.
 
-The Worker reaches Sunlo's database through [Hyperdrive](https://developers.cloudflare.com/hyperdrive/), bound as `HYPERDRIVE` in `wrangler.jsonc`. The Hyperdrive config holds the production connection string for `admin_reader`, so the Worker has no database secret of its own. Hyperdrive is required, not an optimisation: Supabase signs its database certificates with its own CA, which a Worker's TLS socket cannot verify, and from Cloudflare's network that handshake hangs rather than failing. If the database stops answering, every route that reads it returns a 500 after 15 seconds instead of hanging, and the Worker logs the reason.
+The Worker reaches each project's database through [Hyperdrive](https://developers.cloudflare.com/hyperdrive/): Sunlo's as `HYPERDRIVE` in `wrangler.jsonc`, and another project's as the `HYPERDRIVE_<KEY>` binding its reader names ("A project's database", above). Each Hyperdrive config holds the production connection string for its read-only role, so the Worker has no database secret of its own. Hyperdrive is required, not an optimisation: Supabase signs its database certificates with its own CA, which a Worker's TLS socket cannot verify, and from Cloudflare's network that handshake hangs rather than failing. If the database stops answering, every route that reads it returns a 500 after 15 seconds instead of hanging, and the Worker logs the reason.
 
 GitHub issue filing needs three optional secrets, set with `wrangler secret put` or in the dashboard: `GITHUB_APP_ID`, `GITHUB_APP_INSTALLATION_ID` and `GITHUB_APP_PRIVATE_KEY` ("GitHub: milestones and epics", above). GitHub's webhook needs `GITHUB_WEBHOOK_SECRET` ("GitHub's running log", above). Signed image links need `IMAGE_URL_SECRET` ("Images", above). Each project's feedback endpoint needs its token as `FEEDBACK_TOKEN_<KEY>` ("Feedback", above). [`docs/operations.md`](docs/operations.md) lists which of them a preview needs.

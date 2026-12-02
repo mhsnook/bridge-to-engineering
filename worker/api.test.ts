@@ -80,13 +80,21 @@ const postgres = vi.fn(() => sql)
 vi.mock('postgres', () => ({ default: postgres }))
 
 const { createApi } = await import('./api')
-const app = createApi()
+const readers: Array<string | null> = []
+const app = createApi((project) => {
+	readers.push(project)
+	return Promise.resolve(
+		project === 'elsewhere'
+			? { ok: false, error: 'No project has the key "elsewhere".' }
+			: { ok: true, at: { project: 'app', binding: 'HYPERDRIVE_APP' } }
+	)
+})
 
 const HYPERDRIVE_URL = 'postgresql://admin_reader:pw@hyperdrive.local/postgres'
 
 function makeEnv() {
 	return {
-		HYPERDRIVE: { connectionString: HYPERDRIVE_URL },
+		HYPERDRIVE_APP: { connectionString: HYPERDRIVE_URL },
 	} as unknown as Env
 }
 
@@ -105,6 +113,7 @@ function get(
 
 beforeEach(() => {
 	queries.length = 0
+	readers.length = 0
 	end.mockClear()
 	postgres.mockClear()
 	accessIdentity.mockReset()
@@ -173,6 +182,30 @@ describe('GET /api/activity-overview', () => {
 			expect.objectContaining({ max: 1, fetch_types: false })
 		)
 		expect(end).toHaveBeenCalledTimes(postgres.mock.calls.length)
+	})
+
+	it('reads the project the app names, through its binding', async () => {
+		const res = await get('/api/activity-overview?project=app&days=7')
+		expect(res.status).toBe(200)
+		expect(readers).toEqual(['app'])
+		expect(postgres).toHaveBeenCalledWith(HYPERDRIVE_URL, expect.anything())
+	})
+
+	it('answers 404 with the reason when no reader fits', async () => {
+		const res = await get('/api/activity-overview?project=elsewhere')
+		expect(res.status).toBe(404)
+		expect(await res.json()).toEqual({
+			error: 'No project has the key "elsewhere".',
+		})
+		expect(postgres).not.toHaveBeenCalled()
+	})
+
+	it('connects through nothing but a Hyperdrive binding in env', async () => {
+		const res = await get('/api/activity-overview', {
+			HYPERDRIVE_APP: 'a secret, not a binding',
+		} as unknown as Env)
+		expect(res.status).toBe(500)
+		expect(postgres).not.toHaveBeenCalled()
 	})
 })
 

@@ -21,11 +21,7 @@ import {
 	type CrewMember,
 } from '../../shared/crew'
 import { roomFor, type ConversationData } from '../crew'
-import {
-	activityBetweenTool,
-	DATABASE_NOTES,
-	runSqlTool,
-} from '../tools/database'
+import { DATABASE_NOTES, databaseTools } from '../tools/database'
 import { crewTools } from '../tools/crew'
 import {
 	FEEDBACK_ELSEWHERE,
@@ -33,6 +29,7 @@ import {
 	feedbackTools,
 } from '../tools/feedback'
 import { githubTools } from '../tools/github'
+import { STANDARDS_NOTES, standardTools } from '../tools/standards'
 import { parkedTools } from '../tools/rituals'
 import type { RunKey } from '../../worker/crew/runs'
 
@@ -79,6 +76,7 @@ export function useCrewMember(
 	// needs it, or the edit lands in the receipt of the agent's other run.
 	const thread: RunKey = conversation?.thread ?? null
 	for (const tool of crewTools(agent, thread, { seesImages })) useTool(tool)
+	for (const tool of standardTools(agent, thread)) useTool(tool)
 	for (const tool of parkedTools(agent, thread)) useTool(tool)
 	for (const tool of options.tools?.(thread) ?? []) useTool(tool)
 	const delivery = useDelivery()
@@ -92,8 +90,7 @@ export function useCrewMember(
 	}
 	const database = options.database ?? true
 	if (database) {
-		useTool(activityBetweenTool)
-		useTool(runSqlTool)
+		for (const tool of databaseTools(messageId ?? null)) useTool(tool)
 	}
 
 	useAgentStart(async ({ append }) => {
@@ -117,6 +114,7 @@ export function useCrewMember(
 	useInstruction(BLOCKS_GUIDE)
 	useInstruction(thread ? threadInstructions : runInstructions(agent))
 	if (github) useInstruction(githubInstructions(github))
+	useInstruction(STANDARDS_NOTES)
 	if (database) useInstruction(DATABASE_NOTES)
 	useInstruction(FEEDBACK_ELSEWHERE)
 	return `Who you are, and how you do your job, is the first section of your <crew-context>, "Who you are". The admin keeps that text and may change it between runs: follow the latest one as your own instructions. Where it and the rest of these instructions differ, it wins.`

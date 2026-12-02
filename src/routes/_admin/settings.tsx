@@ -30,10 +30,12 @@ import { documentsQuery, workspaceQuery } from '@/lib/crew'
 import { documentLinkOptions, documentStatus } from '@/lib/documents'
 import { keptQuery } from '@/lib/kept'
 import { projectsQuery } from '@/lib/projects'
-import { parkedQuery, ritualsQuery } from '@/lib/rituals'
+import { standardsQuery } from '@/lib/standards'
 import { MobileSidebarButton } from '@/components/crew/crew-sidebar'
 import { AgentAvatar } from '@/components/crew/crew-parts'
 import { CharacterEditor } from '@/components/crew/character-editor'
+import { StandardsPanel } from '@/components/crew/standards-panel'
+import { parkedQuery, ritualsQuery } from '@/lib/rituals'
 import { ParkedList } from '@/components/crew/parked-list'
 import { RitualList } from '@/components/crew/rituals-panel'
 import {
@@ -51,6 +53,7 @@ const kinds = [
 	{ key: 'character', label: 'Characters' },
 	{ key: 'ritual', label: 'Rituals' },
 	{ key: 'parked', label: 'Parked' },
+	{ key: 'standard', label: 'Standards' },
 ] as const
 type Kind = (typeof kinds)[number]['key']
 
@@ -85,6 +88,7 @@ export const Route = createFileRoute('/_admin/settings')({
 		Promise.all([
 			context.queryClient.ensureQueryData(keptQuery()),
 			context.queryClient.ensureQueryData(projectsQuery()),
+			context.queryClient.ensureQueryData(standardsQuery()),
 			context.queryClient.ensureQueryData(ritualsQuery()),
 			context.queryClient.ensureQueryData(parkedQuery()),
 		]),
@@ -163,7 +167,9 @@ function SettingsPage() {
 					</Link>
 				))}
 			</nav>
-			<div className="flex flex-wrap gap-2">
+			<div
+				className={cn('flex flex-wrap gap-2', kind === 'standard' && 'hidden')}
+			>
 				<Select
 					value={search.owner ?? ''}
 					onValueChange={(value) =>
@@ -221,7 +227,9 @@ function SettingsPage() {
 				</div>
 			)}
 			<div className="pb-6">
-				{kind === 'document' ? (
+				{kind === 'standard' ? (
+					<StandardsPanel />
+				) : kind === 'document' ? (
 					<DocumentList owner={search.owner} q={search.q} />
 				) : kind === 'character' ? (
 					<CharacterList owner={search.owner} />

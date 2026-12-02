@@ -164,11 +164,6 @@ export type ProjectType = z.infer<typeof ProjectSchema>
 export const mainRepo = (project: Pick<ProjectType, 'repos'>) =>
 	project.repos[0] ?? null
 
-// The project whose database the one Hyperdrive binding reads: the Activity
-// page, run_sql and the activity charts in its room's details. The room
-// seeds it under this key.
-export const SUNLO = 'sunlo'
-
 export const crewList = crewKeys.map((key) => crew[key])
 
 export const displayName = (agent: CrewKey) => {
@@ -731,7 +726,8 @@ export type PaintingType = z.infer<typeof PaintingSchema>
 // - In any subject's room: decide (on hold until the admin answers), confirm
 //   (acted in their stead; was that right?), know (nothing to answer) and
 //   escalate (needs more than the crew has), and charter (a proposed entry
-//   for the room's charter, `ref`)
+//   for the room's charter, `ref`), and standard (a proposed fleet standard,
+//   `ref`)
 // - In the first officer's room only: brief (the weekly brief) and report
 //   (command-2's pre-meeting report)
 // - github: a draft for GitHub (`draft`), which "File it" publishes
@@ -750,6 +746,7 @@ export const CardSchema = z.object({
 		'know',
 		'escalate',
 		'charter',
+		'standard',
 		'brief',
 		'report',
 		'github',
@@ -761,7 +758,8 @@ export const CardSchema = z.object({
 	title: z.string().nullable(),
 	// Empty for a card with nothing to answer.
 	actions: z.array(ActionSchema),
-	// The charter entry a "charter" card proposes.
+	// The charter entry a "charter" card proposes, or the standard a
+	// "standard" card proposes (shared/standards.ts).
 	ref: z.number().nullable(),
 	draft: GithubDraftSchema.optional(),
 	// Where a "github" card files. Cards from before projects kept several
@@ -1135,6 +1133,10 @@ export type RoomEvent =
 	| { type: 'charter'; room: CharterKeyType }
 	// A project's focus changed.
 	| { type: 'focus' }
+	// A fleet standard, or a repository's adoption of one, changed.
+	| { type: 'standards' }
+	// A project's database reader changed (shared/project-data.ts).
+	| { type: 'project-data' }
 	| { type: 'common-knowledge' }
 	| { type: 'document'; id: number }
 	| { type: 'painter-styles' }

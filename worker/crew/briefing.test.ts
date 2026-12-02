@@ -52,6 +52,7 @@ const input = (
 	commonKnowledge: [{ id: 1, text: 'Call the admin Sam.', at: '' }],
 	projects: [],
 	focus: [],
+	standards: { standards: [], adoption: [], projects: [], today: '2026-10-28' },
 	wokenIn: null,
 	sitrep: null,
 	documents: [],
@@ -555,6 +556,22 @@ describe('projectsText', () => {
 			"Runs at: nowhere yet.\n\nThe admin's rules for this project, which hold over Common Knowledge where they differ:\n- Ship behind a flag until March, to test with learners.\n\n### Bridge"
 		)
 		expect(text.match(/The admin's rules/g)).toHaveLength(1)
+	})
+	it('says under each project what its database reader lets the crew ask', () => {
+		const text = projectsText([
+			{
+				key: 'sunlo',
+				name: 'Sunlo',
+				repos: [],
+				url: null,
+				description: '',
+				rules: [],
+				database: 'Database reader: yes, read-only.',
+			},
+		])
+		expect(text).toContain(
+			'Runs at: nowhere yet.\n\nDatabase reader: yes, read-only.'
+		)
 	})
 })
 

@@ -19,6 +19,13 @@ function room() {
 			project text primary key, state text, stance text, milestone text,
 			updated_at text
 		);
+		create table standard (
+			id integer primary key, name text, rule text, notes text, status text
+		);
+		create table standard_adoption (
+			standard integer, project text, repo text, state text, note text,
+			review_at text
+		);
 		create table painter_style (id integer primary key, name text);
 		create table document (
 			id integer primary key, room text, name text, revision integer
@@ -100,6 +107,33 @@ describe('the keepsakes export', () => {
 				state: 'parked',
 				stance: 'Security fixes only.',
 				updated_at: '2026-12-01',
+			},
+		])
+	})
+
+	it("keeps each standard with every repository's adoption, but not a dropped proposal", () => {
+		const { db, sql } = room()
+		db.exec(`
+			insert into standard values
+				(1, 'ship-pr', 'Every repository has a /ship-pr skill.', '', 'retired'),
+				(2, 'old idea', 'x', '', 'dropped');
+			insert into standard_adoption values
+				(1, 'sunlo', 'mhsnook/sunlo', 'differs', 'Ships by hand', '2027-03-01');
+		`)
+		expect(keepsakes(sql, '2026-12-02').standards).toEqual([
+			{
+				name: 'ship-pr',
+				rule: 'Every repository has a /ship-pr skill.',
+				status: 'retired',
+				adoption: [
+					{
+						project: 'sunlo',
+						repo: 'mhsnook/sunlo',
+						state: 'differs',
+						note: 'Ships by hand',
+						review_at: '2027-03-01',
+					},
+				],
 			},
 		])
 	})

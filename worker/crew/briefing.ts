@@ -28,6 +28,7 @@ import {
 	type ProjectType,
 } from '../../shared/crew'
 import { focusText, type BriefedFocusType } from './focus'
+import { standardsText, type BriefedStandardsType } from './standards'
 import { clip } from './steps'
 import { repoList } from './github-repos'
 
@@ -84,7 +85,11 @@ export type UnreadTimeline = {
 }
 
 // A project, with the text of each rule the admin keeps for it.
-export type BriefedProjectType = ProjectType & { rules: Array<string> }
+export type BriefedProjectType = ProjectType & {
+	rules: Array<string>
+	// What the project's database reader lets the crew ask, in a line.
+	database?: string
+}
 
 export type BriefingInput = {
 	now: string
@@ -94,6 +99,8 @@ export type BriefingInput = {
 	projects: Array<BriefedProjectType>
 	// Every project's focus, in the projects' order.
 	focus: Array<BriefedFocusType>
+	// The fleet standards, for a line per project and the woken-in project's.
+	standards: BriefedStandardsType
 	// The project whose room the run was woken in, if any.
 	wokenIn: string | null
 	sitrep: Sitrep | null
@@ -152,6 +159,7 @@ export function briefingText(input: BriefingInput) {
 		commonKnowledgeText(input.commonKnowledge),
 		focusText(input.focus, input.wokenIn),
 		projectsText(input.projects),
+		standardsText(input.standards, input.agent, input.wokenIn),
 		sitrepText(input.sitrep),
 		charterText(room, input.charter),
 	]
@@ -239,6 +247,7 @@ export function projectsText(projects: Array<BriefedProjectType>) {
 					`### ${project.name} (\`${project.key}\`)`,
 					project.description,
 					`${project.repos.length > 1 ? 'Repositories' : 'Repository'}: ${project.repos.join(', ') || 'none yet'}. Runs at: ${project.url ?? 'nowhere yet'}.`,
+					project.database ?? '',
 					rulesText(project.rules),
 				]
 					.filter(Boolean)
