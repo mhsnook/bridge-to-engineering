@@ -273,6 +273,44 @@ api.post(
 	}
 )
 
+// `:id` is the admin's message that the agents answered side by side.
+api.put(
+	'/crew/messages/:id/pick',
+	json(
+		z.object({
+			answer: z.string().min(1),
+			why: z.string().trim().max(1000).optional(),
+		}),
+		'Send { answer, why? }'
+	),
+	async (c) => {
+		const { answer, why } = c.req.valid('json')
+		const result = await (
+			await roomFor()
+		).pickAnswer({
+			messageId: c.req.param('id'),
+			answer,
+			why: why || null,
+			name: c.get('admin').name,
+		})
+		if (!result.ok) return c.json({ error: result.error }, result.status)
+		return c.json(result.message)
+	}
+)
+
+api.delete('/crew/messages/:id/pick', async (c) => {
+	const result = await (
+		await roomFor()
+	).pickAnswer({
+		messageId: c.req.param('id'),
+		answer: null,
+		why: null,
+		name: c.get('admin').name,
+	})
+	if (!result.ok) return c.json({ error: result.error }, result.status)
+	return c.json(result.message)
+})
+
 api.get('/crew/agents/:agent', async (c) => {
 	const agent = c.req.param('agent')
 	if (!isCrewKey(agent)) {

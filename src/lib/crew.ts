@@ -652,6 +652,8 @@ const pendingMessage = (
 	parent: null,
 	thread: null,
 	github: null,
+	wokenBy: null,
+	pick: null,
 })
 
 // A message someone else wrote after the admin last opened its timeline.
@@ -764,6 +766,28 @@ export function useCorrectRouting() {
 					method: 'POST',
 					json: { routing: input.routing },
 				})
+			),
+		onSuccess: (message) => upsertMessage(queryClient, message),
+	})
+}
+
+// The admin likes one of the answers agents posted side by side to
+// `messageId`, their own message, or takes the pick back (`answer` null).
+export function usePickAnswer() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: {
+			messageId: string
+			answer: string | null
+			why?: string
+		}) =>
+			CrewMessageSchema.parse(
+				await adminFetch(
+					`crew/messages/${input.messageId}/pick`,
+					input.answer
+						? { method: 'PUT', json: { answer: input.answer, why: input.why } }
+						: { method: 'DELETE' }
+				)
 			),
 		onSuccess: (message) => upsertMessage(queryClient, message),
 	})

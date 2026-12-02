@@ -1,6 +1,7 @@
 import { Agent } from 'agents'
 import {
 	adminAuthor,
+	AnswerPickSchema,
 	isRoomKey,
 	isSharedPlace,
 	projectPlace,
@@ -101,6 +102,8 @@ import {
 	personalDataRefusal,
 } from './github'
 import { optionLabel, paintingPickReports, sketchPickReports } from './picks'
+import { pickNotes } from './answers'
+import { sideBySideAnswers } from '../../shared/answers'
 import {
 	daysBefore,
 	githubDeploys,
@@ -170,9 +173,8 @@ export type Wake = {
 	alsoTo?: Array<CrewKey>
 }
 
-// The message table also has other_view_of and pick, from a removed
-// feature. Nothing reads or writes them; dropping a column is not worth a
-// migration.
+// The message table also has other_view_of, from a removed feature.
+// Nothing reads or writes it; dropping a column is not worth a migration.
 type MessageRow = {
 	id: string
 	at: string
@@ -193,6 +195,10 @@ type MessageRow = {
 	images: string | null
 	// JSON: GithubEventType.
 	github: string | null
+	woken_by: string | null
+	// JSON: AnswerPickType. Older rows hold { chosen, by, at }, from the
+	// removed other-view feature, which reads as no pick.
+	pick: string | null
 }
 
 type CharterRow = {
@@ -316,6 +322,10 @@ const toMessage = (row: MessageRow): CrewMessageType => ({
 			? { with: row.thread_with, closedAt: row.thread_closed_at }
 			: null,
 	github: row.github ? (JSON.parse(row.github) as GithubEventType) : null,
+	wokenBy: row.woken_by,
+	pick: row.pick
+		? (AnswerPickSchema.safeParse(JSON.parse(row.pick)).data ?? null)
+		: null,
 })
 
 const toDocumentSummary = (row: DocumentRow): DocumentSummaryType => ({
@@ -715,6 +725,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			() => this.seedSunloProject(),
 			() => this.moveCommonRoomToSunlo(),
 			() => this.giveEachAgentItsRoom(),
+			() => this.addAnswerLinks(),
 		]
 		if (version < migrations.length) {
 			for (const migrate of migrations.slice(version)) migrate()
@@ -944,6 +955,17 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		if (!this.tableColumns('run').has('error')) {
 			this.sql`alter table run add column error text`
 		}
+	}
+
+	// An agent's message in a shared room names the admin's message whose run
+	// posted it, so the answers to one message can be found.
+	private addAnswerLinks() {
+		if (!this.tableColumns('message').has('woken_by')) {
+			this.sql`alter table message add column woken_by text`
+		}
+		this.sql`
+			create index if not exists message_woken_by on message (woken_by)
+			where woken_by is not null`
 	}
 
 	private addGithubLines() {
@@ -1257,6 +1279,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			routing: null,
 			card: input.card,
 			place: input.place,
+			wokenBy: isSharedPlace(input.place)
+				? this.wokenBy(input.agent, input.place)
+				: null,
 		})
 		const placeRoom = roomOfPlace(input.place)
 		if (input.card) {
@@ -1278,6 +1303,88 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			})
 		}
 		return { message, wake }
+	}
+
+	// The admin's message in `place` that woke the agent's current main run,
+	// the latest if several joined it.
+	private wokenBy(agent: CrewKey, place: SharedPlaceType) {
+		return (
+			this.sql<{ id: string }>`
+				select message.id from run_message
+				join message on message.id = run_message.message_id
+				where run_message.agent = ${agent} and message.place = ${place}
+					and message.author like 'admin:%'
+				order by message.at desc
+				limit 1`[0]?.id ?? null
+		)
+	}
+
+	// The admin liked one of the answers two or more agents posted to their
+	// message, changed which, or took it back (`answer` null). Every agent
+	// that answered hears it on its next run, without waking.
+	pickAnswer(input: {
+		messageId: string
+		answer: string | null
+		why: string | null
+		name: string
+	}):
+		| { ok: true; message: CrewMessageType }
+		| { ok: false; status: 404 | 409; error: string } {
+		const question = this.messageById(input.messageId)
+		if (!question || !isSharedPlace(question.place)) {
+			return { ok: false, status: 404, error: 'No such message' }
+		}
+		const answers = sideBySideAnswers(
+			question,
+			this.sql<MessageRow>`
+				select * from message where woken_by = ${question.id}
+				order by at`.map(toMessage)
+		)
+		if (!answers) {
+			return {
+				ok: false,
+				status: 409,
+				error: 'Fewer than two agents answered this message',
+			}
+		}
+		if (input.answer && !answers.some((a) => a.id === input.answer)) {
+			return {
+				ok: false,
+				status: 404,
+				error: 'That is not one of the answers to this message',
+			}
+		}
+		const previous = question.pick
+		const unchanged = input.answer
+			? previous?.answer === input.answer && previous.why === input.why
+			: !previous
+		if (unchanged) return { ok: true, message: question }
+		const next = input.answer
+			? { answer: input.answer, by: input.name, at: now(), why: input.why }
+			: null
+		this.sql`
+			update message set pick = ${next ? JSON.stringify(next) : null}
+			where id = ${question.id}`
+		const room =
+			this.sharedRooms().find((shared) => shared.place === question.place)
+				?.name ?? 'a shared room'
+		const notes = pickNotes(
+			{
+				question,
+				answers,
+				room: room.replace(/^The /, 'the '),
+				previous,
+				next,
+			},
+			(agent, note) =>
+				this.sql`
+					delete from admin_change where agent = ${agent} and what = ${note}
+					returning id`.length > 0
+		)
+		for (const { agent, note } of notes) this.adminChanged(agent, note)
+		const message = { ...question, pick: next }
+		this.push({ type: 'message', message })
+		return { ok: true, message }
 	}
 
 	// ---- Side-threads ------------------------------------------------------
@@ -3331,6 +3438,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		parent?: string | null
 		threadWith?: CrewKey
 		github?: GithubEventType
+		wokenBy?: string | null
 	}): CrewMessageType {
 		const row: MessageRow = {
 			id: `${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}`,
@@ -3350,10 +3458,12 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			thread_run_at: null,
 			images: input.images?.length ? JSON.stringify(input.images) : null,
 			github: input.github ? JSON.stringify(input.github) : null,
+			woken_by: input.wokenBy ?? null,
+			pick: null,
 		}
 		this.sql`
-			insert into message (id, at, author, author_name, body, routing, card, answer, place, parent, receipt, thread_with, images, github)
-			values (${row.id}, ${row.at}, ${row.author}, ${row.author_name}, ${row.body}, ${row.routing}, ${row.card}, ${row.answer}, ${row.place}, ${row.parent}, ${row.receipt}, ${row.thread_with}, ${row.images}, ${row.github})`
+			insert into message (id, at, author, author_name, body, routing, card, answer, place, parent, receipt, thread_with, images, github, woken_by)
+			values (${row.id}, ${row.at}, ${row.author}, ${row.author_name}, ${row.body}, ${row.routing}, ${row.card}, ${row.answer}, ${row.place}, ${row.parent}, ${row.receipt}, ${row.thread_with}, ${row.images}, ${row.github}, ${row.woken_by})`
 		const message = toMessage(row)
 		const threadIn = row.parent ? this.messageById(row.parent)?.place : null
 		this.push(
