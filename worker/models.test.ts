@@ -168,7 +168,7 @@ function fakeBinding(runs: Array<Run>) {
 describe('crewProvider', () => {
 	it('asks Anthropic to drop thinking blocks bound to another prefix', async () => {
 		const runs: Array<Run> = []
-		const provider = crewProvider(fakeBinding(runs), 'sunlo-admin')
+		const provider = crewProvider(fakeBinding(runs), 'ready-room')
 		const model = provider
 			.getModels()
 			.find((entry) => entry.id === 'anthropic/claude-opus-5-5')
@@ -243,12 +243,12 @@ describe('crewProvider', () => {
 		expect(headers['anthropic-beta'].split(',')).toContain(
 			'thinking-binding-controls-2026-08-01'
 		)
-		expect(run.options?.gateway).toEqual({ id: 'sunlo-admin' })
+		expect(run.options?.gateway).toEqual({ id: 'ready-room' })
 	})
 
 	it('keeps thinking on, with block_binding, for a call with no reasoning level', async () => {
 		const runs: Array<Run> = []
-		const provider = crewProvider(fakeBinding(runs), 'sunlo-admin')
+		const provider = crewProvider(fakeBinding(runs), 'ready-room')
 		const model = provider
 			.getModels()
 			.find((entry) => entry.id === 'anthropic/claude-opus-5-5')
@@ -272,7 +272,7 @@ describe('crewProvider', () => {
 	})
 
 	it("keeps Flue's fallback for model ids outside the catalogs", () => {
-		const provider = crewProvider(fakeBinding([]), 'sunlo-admin')
+		const provider = crewProvider(fakeBinding([]), 'ready-room')
 		expect(
 			Object.getOwnPropertySymbols(provider).map((key) => key.description)
 		).toContain('flue.dynamicModelTemplate')
