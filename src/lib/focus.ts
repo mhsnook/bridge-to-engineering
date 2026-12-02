@@ -21,7 +21,10 @@ export const useSetFocus = (project: string) => {
 	return useMutation({
 		mutationFn: (focus: FocusInputType) =>
 			adminFetch(`projects/${project}/focus`, { method: 'PUT', json: focus }),
-		onSuccess: () =>
-			queryClient.invalidateQueries({ queryKey: focusQuery().queryKey }),
+		// Not awaited, so the form that saved closes before the refetch lands;
+		// an open form that sees a newer focus says it was saved elsewhere.
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: focusQuery().queryKey })
+		},
 	})
 }

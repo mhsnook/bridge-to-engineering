@@ -80,7 +80,8 @@ function FocusCard({
 	focus: FocusType
 	titled?: boolean
 }) {
-	const [editing, setEditing] = useState(false)
+	// The focus as it was when the form opened, or false while it is shut.
+	const [editing, setEditing] = useState<string | null | false>(false)
 	return (
 		<div
 			className={cn(
@@ -91,10 +92,12 @@ function FocusCard({
 			data-key={project.key}
 			data-state={focus.state}
 		>
-			{editing ? (
+			{editing !== false ? (
 				<FocusForm
+					key={focus.updatedAt}
 					project={project}
 					focus={focus}
+					changed={editing !== focus.updatedAt}
 					onDone={() => setEditing(false)}
 				/>
 			) : (
@@ -107,7 +110,7 @@ function FocusCard({
 							size="sm"
 							className="-my-1 ms-auto"
 							data-testid="focus-edit"
-							onClick={() => setEditing(true)}
+							onClick={() => setEditing(focus.updatedAt)}
 						>
 							Edit
 						</Button>
@@ -156,10 +159,13 @@ function StateLabel({ state }: { state: FocusStateType }) {
 function FocusForm({
 	project,
 	focus,
+	changed,
 	onDone,
 }: {
 	project: ProjectType
 	focus: FocusType
+	// Saved elsewhere since the form opened, so it shows the newer focus.
+	changed: boolean
 	onDone: () => void
 }) {
 	const save = useSetFocus(project.key)
@@ -176,6 +182,15 @@ function FocusForm({
 	}
 	return (
 		<form onSubmit={submit} className="space-y-3" data-testid="focus-form">
+			{changed && (
+				<p
+					className="text-muted-foreground text-sm"
+					data-testid="focus-changed"
+				>
+					This focus was saved somewhere else while you edited it, so the form
+					now shows that version.
+				</p>
+			)}
 			<fieldset className="flex gap-1">
 				<legend className="sr-only">{project.name} is</legend>
 				{(['active', 'parked'] as const).map((option) => (

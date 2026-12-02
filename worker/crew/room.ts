@@ -3072,7 +3072,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return true
 	}
 
-	// Every project's focus, in the projects' order.
+	// Every project's focus, in the projects' order, with the default for a
+	// project the admin has not set one for.
 	focus(): Array<FocusType> {
 		return focusOf(
 			this.projects(),
