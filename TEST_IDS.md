@@ -21,6 +21,34 @@ here.
 | `project-remove`                  | Removes the project                                 |
 | `projects-github-note`            | Says which repository the GitHub log follows        |
 
+## Settings at `/settings`
+
+| ID                                                     | What it marks                                                                    |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| `settings-link`                                        | The gear in the sidebar footer                                                   |
+| `settings-projects-link`                               | Link to the Projects page                                                        |
+| `settings-export-link`                                 | Downloads everything as YAML                                                     |
+| `settings-kind` + `data-key=<kind>`                    | What to show: `memory`, `todo`, `open-item`, `charter`, `document`, `character`  |
+| `settings-owner`                                       | Whose: an agent, a charter or a room                                             |
+| `settings-search`                                      | Search box                                                                       |
+| `settings-memory-kind` + `data-key`                    | Memory filter: `all`, `fact`, `style` or `playbook`                              |
+| `settings-list`                                        | The rows shown                                                                   |
+| `settings-entry` + `data-key=<id>`                     | One row: a memory, to-do, open item or charter entry                             |
+| `settings-select`                                      | A row's selection box                                                            |
+| `settings-select-all`                                  | Selects every row shown, or none                                                 |
+| `settings-todo-done`                                   | Marks a to-do done, or not done                                                  |
+| `settings-bulk-bar`                                    | The bar of bulk actions, while rows are selected                                 |
+| `settings-move-to`                                     | Where to move the selected rows                                                  |
+| `settings-move-target` + `data-key=<agent or charter>` | One place to move them to                                                        |
+| `settings-move-kind`                                   | What a rule or crew entry becomes in an agent's charter: a principle or a lesson |
+| `settings-move`                                        | Moves the selected rows                                                          |
+| `settings-delete`                                      | Deletes, closes or drops the selected rows, after a confirmation                 |
+| `settings-delete-dialog`                               | The confirmation                                                                 |
+| `settings-delete-confirm`                              | Confirms it                                                                      |
+| `settings-documents`                                   | The documents shown                                                              |
+| `settings-document` + `data-key=<id>`                  | One document, which opens in its room's details                                  |
+| `settings-character` + `data-key=<agent>`              | One agent's character                                                            |
+
 ## The activity dashboard at `/activity`
 
 | Selector                                   | Purpose                                                 |

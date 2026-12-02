@@ -860,6 +860,7 @@ export function useCrewLive() {
 					['crew', 'workspace'],
 					['crew', 'documents'],
 					['crew', 'document'],
+					['crew', 'kept'],
 					painterStylesQuery().queryKey,
 					githubLogQuery().queryKey,
 					runsQuery().queryKey,
@@ -924,6 +925,13 @@ export function useCrewLive() {
 				void queryClient.invalidateQueries({
 					queryKey: workspaceQuery(event.agent).queryKey,
 				})
+			}
+			if (
+				event.type === 'workspace' ||
+				event.type === 'charter' ||
+				event.type === 'common-knowledge'
+			) {
+				void queryClient.invalidateQueries({ queryKey: ['crew', 'kept'] })
 			}
 		},
 	})
