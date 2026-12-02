@@ -124,7 +124,7 @@ The admin prefers to trust the agents over rules in code, and less structure whe
 - Keeping what strangers write on GitHub off the posted brief: the numbers the room posts under a brief are counts and references, and only Riker's copy names titles, quoted as data.
 - Keeping what strangers write on GitHub away from the parked list: only boxes written by a repository's owner, members and collaborators are parked, as one line of plain text each, and a `<ritual-run>` quotes them as data. They reach only the ritual's agent, which can already read the same text with `read_issue`.
 - Keeping the browser on the admin's own site: a check's plan is written after reading a pull request anyone can open, so the room refuses a visit off the project's https origin and the executor aborts any navigation off it (`worker/verify/plan.ts`), with time limits, a cap on steps and a cap on runs an hour.
-- Keeping personal data out of the public GitHub repository: every GitHub write is refused if it holds an email address, a user's id or a username.
+- Keeping personal data out of the public GitHub repository: every GitHub write is refused if it holds an email address, a user's id, a username written as `@name`, or a username that is not an ordinary English word. A username that is an ordinary word passes as a plain word, and the admin sees it named on the card, or in the receipt for an edit.
 
 Everything else, such as the weekly meeting's ledger of directives or a document's layout, is in the agent's prompt or memory.
 

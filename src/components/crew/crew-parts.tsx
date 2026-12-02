@@ -455,11 +455,13 @@ export function CardFrame({
 	kind,
 	label,
 	brief,
+	session,
 	children,
 }: {
 	kind: CardType['kind']
 	label: string | undefined
 	brief: Array<string | null | undefined>
+	session?: ReactNode
 	children: ReactNode
 }) {
 	return (
@@ -472,6 +474,7 @@ export function CardFrame({
 				<p className="text-muted-foreground me-auto text-xs font-medium">
 					{label}
 				</p>
+				{session}
 				<CopyBrief text={brief.filter(Boolean).join('\n\n')} />
 			</div>
 			{children}
