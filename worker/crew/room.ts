@@ -2985,10 +2985,13 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	private briefedFocus(): Array<BriefedFocusType> {
-		const names = new Map(this.projects().map((p) => [p.key, p.name]))
-		return this.focus().map((focus) =>
-			Object.assign(focus, { name: names.get(focus.project) ?? focus.project })
-		)
+		const projects = this.projects()
+		const names = new Map(projects.map((p) => [p.key, p.name]))
+		const rows = this.sql<FocusRow>`select * from focus`.map(toFocus)
+		return focusOf(projects, rows).map((focus) => ({
+			...focus,
+			name: names.get(focus.project) ?? focus.project,
+		}))
 	}
 
 	// Each project with the rules the admin keeps for it, for a briefing.

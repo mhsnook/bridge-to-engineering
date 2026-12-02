@@ -220,7 +220,7 @@ function FocusForm({
 					data-testid="focus-stance"
 				/>
 				<p className="text-muted-foreground text-end text-xs">
-					{stance.length} / {FOCUS_STANCE_MAX}
+					{stance.trim().length} / {FOCUS_STANCE_MAX}
 				</p>
 			</div>
 			<div className="flex justify-end gap-2">
