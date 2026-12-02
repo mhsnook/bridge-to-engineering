@@ -1,5 +1,12 @@
 import { z } from 'zod'
-import { crewKeys, RepoSchema, sameRepo } from './crew'
+import {
+	activeCrew,
+	crewKeys,
+	githubAccess,
+	RepoSchema,
+	sameRepo,
+	type CrewKey,
+} from './crew'
 
 // A fleet standard: a practice every repository of every project should
 // adopt, such as "every repository has a /ship-pr skill". The admin keeps
@@ -208,3 +215,8 @@ export function standingLine(standing: { notYet: number; overdue: number }) {
 	].filter(Boolean)
 	return parts.join(', ') || 'every standard settled'
 }
+
+// A sweep drafts an issue for each open repository, so it goes to a started
+// agent that can draft on GitHub.
+export const canSweep = (agent: CrewKey) =>
+	githubAccess[agent] === 'write' && activeCrew.includes(agent)

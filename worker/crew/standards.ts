@@ -1,7 +1,5 @@
 import {
-	activeCrew,
 	displayName,
-	githubAccess,
 	isCrewKey,
 	type CrewKey,
 	type ProjectType,
@@ -192,6 +190,24 @@ export function decideStandard(
 	return true
 }
 
+const bold = (title: string, body: string) =>
+	body ? `**${title}**\n\n${body}` : ''
+
+// The card that carries an agent's proposal to the admin.
+export const proposalBody = (
+	standard: Required<StandardInputType>,
+	why: string
+) =>
+	[
+		standard.rule,
+		why,
+		bold('How to detect the old pattern', standard.detect),
+		bold('Minimal template', standard.minimal),
+		bold('Fuller template', standard.fuller),
+	]
+		.filter(Boolean)
+		.join('\n\n')
+
 // An agent's notes from adopting a standard replace the ones before, so it
 // rewrites them whole.
 export function noteStandard(sql: Sql, id: number, notes: string, at: string) {
@@ -286,13 +302,6 @@ export function pruneAdoption(sql: Sql) {
 			where r.repo = standard_adoption.repo and r.project = standard_adoption.project)
 		returning standard`.length
 }
-
-// A sweep drafts an issue for each repository, so it goes to a started
-// agent that can draft on GitHub.
-export const canSweep = (agent: CrewKey) =>
-	githubAccess[agent] === 'write' && activeCrew.some((key) => key === agent)
-
-export const sweepers = () => activeCrew.filter(canSweep)
 
 // The repositories of every project that have not got to a standard yet,
 // oldest project first.

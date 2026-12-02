@@ -50,6 +50,7 @@ import {
 import { CrewCharterSection } from './common-knowledge-panel'
 import { DocumentView } from './document-view'
 import { FocusPanel, ProjectFocusPanel } from './focus-panel'
+import { ProjectStandardsPanel, StandardsPanel } from './standards-panel'
 import { AgentAvatar, ChangeCard, RoomCard } from './crew-parts'
 import { EditableEntry } from './editable-entry'
 import { GithubLogSection, GithubLogsByProject } from './github-log'
@@ -147,6 +148,15 @@ export function DetailsPanel({
 						</Suspense>
 					),
 				},
+				{
+					key: 'standards',
+					title: 'Fleet standards',
+					content: (
+						<Suspense fallback={loading}>
+							<ProjectStandardsPanel project={project} />
+						</Suspense>
+					),
+				},
 				...(project.repos.length
 					? [
 							{
@@ -186,6 +196,15 @@ export function DetailsPanel({
 						key: 'charter',
 						title: 'Charter',
 						content: <CrewCharterSection />,
+					},
+					{
+						key: 'standards',
+						title: 'Fleet standards',
+						content: (
+							<Suspense fallback={loading}>
+								<StandardsPanel />
+							</Suspense>
+						),
 					},
 				]
 			: [

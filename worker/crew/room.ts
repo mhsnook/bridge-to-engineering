@@ -95,12 +95,12 @@ import {
 	addStandard,
 	adoptionEdit,
 	assignSweep,
-	canSweep,
 	decideStandard,
 	editStandard,
 	findStandard,
 	noteStandard,
 	openRepos,
+	proposalBody,
 	pruneAdoption,
 	readStandards,
 	setAdoption,
@@ -110,9 +110,10 @@ import {
 	type AdoptionChange,
 	type BriefedStandardsType,
 } from './standards'
-import type {
-	StandardEditType,
-	StandardInputType,
+import {
+	canSweep,
+	type StandardEditType,
+	type StandardInputType,
 } from '../../shared/standards'
 import {
 	FocusInputSchema,
@@ -3358,22 +3359,11 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		})
 		if ('error' in added) return { ok: false, error: added.error }
 		this.push({ type: 'standards' })
-		const { name, rule, detect, minimal, fuller } = input.standard
-		const section = (title: string, body: string) =>
-			body ? `**${title}**\n\n${body}` : ''
 		const messageId = this.bringToAdmin({
 			author: input.author,
 			kind: 'standard',
-			title: name,
-			body: [
-				rule,
-				input.why,
-				section('How to detect the old pattern', detect),
-				section('Minimal template', minimal),
-				section('Fuller template', fuller),
-			]
-				.filter(Boolean)
-				.join('\n\n'),
+			title: input.standard.name,
+			body: proposalBody(input.standard, input.why),
 			actions: CHARTER_ACTIONS,
 			ref: added.id,
 		})

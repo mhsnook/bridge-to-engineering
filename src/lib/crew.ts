@@ -57,6 +57,7 @@ import {
 } from '../../shared/crew'
 import { adminFetch, adminRequest } from './api'
 import { focusQuery } from './focus'
+import { standardsQuery } from './standards'
 import { uploadOnce } from './images'
 
 export const crewIcons: Record<CrewKey, LucideIcon> = {
@@ -877,6 +878,7 @@ export function useCrewLive() {
 					commandQuery().queryKey,
 					['crew', 'charter'],
 					focusQuery().queryKey,
+					standardsQuery().queryKey,
 					['crew', 'workspace'],
 					['crew', 'documents'],
 					['crew', 'document'],
@@ -916,6 +918,11 @@ export function useCrewLive() {
 			if (event.type === 'focus') {
 				void queryClient.invalidateQueries({
 					queryKey: focusQuery().queryKey,
+				})
+			}
+			if (event.type === 'standards') {
+				void queryClient.invalidateQueries({
+					queryKey: standardsQuery().queryKey,
 				})
 			}
 			if (event.type === 'painter-styles') {

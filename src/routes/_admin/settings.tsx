@@ -30,9 +30,11 @@ import { documentsQuery, workspaceQuery } from '@/lib/crew'
 import { documentLinkOptions, documentStatus } from '@/lib/documents'
 import { keptQuery } from '@/lib/kept'
 import { projectsQuery } from '@/lib/projects'
+import { standardsQuery } from '@/lib/standards'
 import { MobileSidebarButton } from '@/components/crew/crew-sidebar'
 import { AgentAvatar } from '@/components/crew/crew-parts'
 import { CharacterEditor } from '@/components/crew/character-editor'
+import { StandardsPanel } from '@/components/crew/standards-panel'
 import {
 	KeptList,
 	type KeptRow,
@@ -46,6 +48,7 @@ const kinds = [
 	{ key: 'charter', label: 'Charters' },
 	{ key: 'document', label: 'Documents' },
 	{ key: 'character', label: 'Characters' },
+	{ key: 'standard', label: 'Standards' },
 ] as const
 type Kind = (typeof kinds)[number]['key']
 
@@ -80,6 +83,7 @@ export const Route = createFileRoute('/_admin/settings')({
 		Promise.all([
 			context.queryClient.ensureQueryData(keptQuery()),
 			context.queryClient.ensureQueryData(projectsQuery()),
+			context.queryClient.ensureQueryData(standardsQuery()),
 		]),
 	component: SettingsPage,
 })
@@ -152,7 +156,9 @@ function SettingsPage() {
 					</Link>
 				))}
 			</nav>
-			<div className="flex flex-wrap gap-2">
+			<div
+				className={cn('flex flex-wrap gap-2', kind === 'standard' && 'hidden')}
+			>
 				<Select
 					value={search.owner ?? ''}
 					onValueChange={(value) =>
@@ -210,7 +216,9 @@ function SettingsPage() {
 				</div>
 			)}
 			<div className="pb-6">
-				{kind === 'document' ? (
+				{kind === 'standard' ? (
+					<StandardsPanel />
+				) : kind === 'document' ? (
 					<DocumentList owner={search.owner} q={search.q} />
 				) : kind === 'character' ? (
 					<CharacterList owner={search.owner} />

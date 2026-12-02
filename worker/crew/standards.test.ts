@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
 import {
 	AdoptionInputSchema,
+	canSweep,
 	projectStanding,
 	standingLine,
 	type AdoptionType,
@@ -11,12 +12,12 @@ import type { Sql } from './paintings'
 import {
 	addStandard,
 	adoptionEdit,
-	canSweep,
 	decideStandard,
 	editStandard,
 	findStandard,
 	noteStandard,
 	openRepos,
+	proposalBody,
 	pruneAdoption,
 	readStandards,
 	setAdoption,
@@ -562,6 +563,19 @@ describe('read_standard', () => {
 		)
 		expect(text).toContain(
 			'- Scenetest (`scene`), mhsnook/scenetest-cli: not yet'
+		)
+	})
+})
+
+describe("a proposal's card", () => {
+	it('carries the rule, why, and whatever else the agent wrote', () => {
+		expect(
+			proposalBody(
+				{ ...shipPr, minimal: '', fuller: '' },
+				'Three repositories ship by hand'
+			)
+		).toBe(
+			'Every repository has a /ship-pr skill.\n\nThree repositories ship by hand\n\n**How to detect the old pattern**\n\nNo .claude/skills/ship-pr/SKILL.md'
 		)
 	})
 })
