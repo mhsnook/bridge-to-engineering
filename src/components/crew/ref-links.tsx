@@ -5,6 +5,8 @@ import {
 	documentRoomName,
 	githubIssueUrl,
 	isRoomKey,
+	projectOfPlace,
+	type SharedPlaceType,
 } from '../../../shared/crew'
 import { documentQuery, documentsQuery } from '@/lib/crew'
 import { CREW, documentLinkOptions, documentStatus } from '@/lib/documents'
@@ -27,6 +29,8 @@ export function RefLink({
 			return <DocumentLink id={target.id}>{children}</DocumentLink>
 		case 'github':
 			return <GithubLink target={target}>{children}</GithubLink>
+		case 'room':
+			return <RoomLink place={target.place}>{children}</RoomLink>
 		default:
 			return target satisfies never
 	}
@@ -68,6 +72,36 @@ function DocumentLink({ id, children }: { id: number; children: ReactNode }) {
 				{documentRoomName(document.room)} · {documentStatus(document)}
 			</p>
 		</RefCard>
+	)
+}
+
+function RoomLink({
+	place,
+	children,
+}: {
+	place: SharedPlaceType
+	children: ReactNode
+}) {
+	const project = projectOfPlace(place)
+	return project ? (
+		<Link
+			to="/project/$key"
+			params={{ key: project }}
+			className={refLinkClass}
+			data-testid="crew-room-link"
+			data-key={place}
+		>
+			{children}
+		</Link>
+	) : (
+		<Link
+			to="/"
+			className={refLinkClass}
+			data-testid="crew-room-link"
+			data-key={place}
+		>
+			{children}
+		</Link>
 	)
 }
 

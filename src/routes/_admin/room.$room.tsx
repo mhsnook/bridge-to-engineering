@@ -132,11 +132,7 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 					<LiveRuns runs={runs.live} />
 					<StreamingReply agent={room} />
 				</MessageScroller>
-				<RoomThreadCompose
-					room={room}
-					weekly={crewRoom.weekly}
-					myAuthor={myAuthor}
-				/>
+				<RoomThreadCompose room={room} myAuthor={myAuthor} />
 			</section>
 			{details.open && (
 				<SidePanelSlot>

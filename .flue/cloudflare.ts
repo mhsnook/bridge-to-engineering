@@ -1,5 +1,6 @@
 import { briefDue } from '../worker/crew/weekly'
 import { deliver, roomFor } from './crew'
+import { requestBrief } from './weekly'
 
 export { CrewRoom } from '../worker/crew/room'
 
@@ -20,14 +21,7 @@ export default {
 				attributes
 			)
 		}
-		if (briefDue(now, await room.weekly())) {
-			await deliver(
-				'command-1',
-				'weekly.brief',
-				"Write this week's brief with write_brief. The weekly meeting with the admin is due once the brief is in your own room.",
-				attributes
-			)
-		}
+		if (briefDue(now, await room.weekly())) await requestBrief(attributes)
 		await room
 			.tendGithubLog()
 			.catch((error: unknown) =>

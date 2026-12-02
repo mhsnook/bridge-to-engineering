@@ -242,7 +242,27 @@ import {
 	type DataReadersType,
 	type ProjectDataInputType,
 	type ProjectDataType,
+	readable,
 } from '../../shared/project-data'
+import { isWeeklyCard, RETIRED } from '../../shared/weekly'
+import {
+	answerOlderBriefs,
+	readStatusLines,
+	recordProjectReport,
+	reportedProjects,
+	waitingBriefs,
+	writeStatusLine,
+} from './weekly'
+import {
+	briefFactsText,
+	projectFactsPost,
+	readyFactsPost,
+	reportRefusal,
+	reportRequest,
+	reportWakeText,
+	weeklyFacts,
+	type ReportRequestType,
+} from './weekly-facts'
 import {
 	feedbackSources,
 	feedbackTriage,
@@ -703,10 +723,26 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				at text not null,
 				decided_at text
 			);
-			-- command-2's pre-meeting report for each week's brief.
+			-- command-2's pre-meeting report for each week's brief, from before
+			-- reports were per project.
 			create table if not exists meeting_report (
 				brief_at text primary key,
 				message_id text not null
+			);
+			-- command-2's pre-meeting report on each project, for each week's
+			-- brief.
+			create table if not exists meeting_project_report (
+				brief_at text not null,
+				project text not null,
+				message_id text not null,
+				primary key (brief_at, project)
+			);
+			-- Each agent's one line on where its work stands this week, which
+			-- the weekly brief quotes.
+			create table if not exists status_line (
+				agent text primary key,
+				text text not null,
+				at text not null
 			);
 			-- The messages delivered to an agent's current run in each Flue
 			-- conversation (keyRunsByConversation adds the conversation). A
@@ -1509,6 +1545,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	command(): CommandType {
 		return {
 			meetingStartedAt: this.meetingStartedAt(),
+			waitingBriefs: waitingBriefs(this.sql.bind(this)),
 		}
 	}
 
@@ -2019,6 +2056,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		actionId: string
 		feedback: string | null
 		name: string
+		// On a dismissal of a brief or a report: dismiss the older ones too.
+		older?: boolean
 	}):
 		| { ok: true; reports: Array<CardReport> }
 		| { ok: false; status: 404 | 409; error: string } {
@@ -2107,6 +2146,12 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		this.push({ type: 'message', message: { ...message, answer } })
 		this.push({ type: 'workspace', agent })
 		if (roomOfPlace(message.place)) this.openCardsChanged()
+		const weekly = isWeeklyCard(message.card.kind)
+		const cleared =
+			weekly && dismissed && input.older
+				? this.answerOlderBriefs(message.at, answer)
+				: 0
+		if (weekly) this.push({ type: 'command' })
 		const sketch = message.card.sketches?.find(
 			(s) => `sketch-${s.id}` === action.id
 		)
@@ -2167,7 +2212,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		if (dismissed) {
 			this.adminChanged(
 				agent,
-				`dismissed your ${what}: ${subject}${input.feedback ? `. Their feedback: ${input.feedback}` : ''}`,
+				`dismissed your ${what}: ${subject}${cleared ? `, and ${cleared} older briefs and reports with it` : ''}${input.feedback ? `. Their feedback: ${input.feedback}` : ''}`,
 				this.postedIn(message)
 			)
 			return { ok: true, reports: [] }
@@ -2623,6 +2668,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			memory,
 			openItems,
 			cards,
+			statusLine: readStatusLines(this.sql.bind(this)).get(agent) ?? null,
 		}
 	}
 
@@ -3662,75 +3708,159 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		this.setWeekly({ timezone })
 	}
 
-	recordBrief(input: { author: CrewKey; title: string; body: string }) {
-		const id = this.bringToAdmin({
-			author: input.author,
+	// What command-1 is handed with the <weekly-brief> signal: the room's
+	// numbers for the week.
+	briefFacts() {
+		return briefFactsText(this.weeklyFacts())
+	}
+
+	// command-1's brief: its part for each project in that project's room,
+	// then the brief in the Ready Room, each followed by the room's numbers.
+	// Every older brief and report stops waiting on the admin.
+	recordBrief(input: {
+		title: string
+		body: string
+		projects: Array<{ project: string; body: string }>
+	}): { ok: true; messageId: string } | { ok: false; error: string } {
+		const facts = this.weeklyFacts()
+		const keys = input.projects.map((part) => part.project)
+		const unknown = keys.filter(
+			(key) => !facts.projects.some((project) => project.key === key)
+		)
+		if (unknown.length) {
+			return {
+				ok: false,
+				error: `No project has the key ${unknown.join(', ')}. The projects are ${facts.projects.map((project) => project.key).join(', ') || 'none yet'}.`,
+			}
+		}
+		if (new Set(keys).size < keys.length) {
+			return { ok: false, error: 'Give each project one part.' }
+		}
+		const at = now()
+		this.answerOlderBriefs(at, {
+			actionId: RETIRED.id,
+			label: RETIRED.label,
+			by: displayName('command-1'),
+			at,
+		})
+		for (const part of input.projects) {
+			const project = facts.projects.find((one) => one.key === part.project)
+			if (!project) continue
+			this.bringToAdmin({
+				author: 'command-1',
+				place: projectPlace(project.key),
+				kind: 'brief',
+				title: `${project.name}: ${input.title}`,
+				body: `${part.body}\n\n${projectFactsPost(facts, project)}`,
+				actions: [],
+			})
+		}
+		const messageId = this.bringToAdmin({
+			author: 'command-1',
+			place: READY_ROOM,
 			kind: 'brief',
 			title: input.title,
-			body: input.body,
+			body: `${input.body}\n\n${readyFactsPost(facts, new Set(keys))}`,
 			actions: [],
 		})
 		this.setWeekly({ briefAt: now() })
-		return id
+		this.push({ type: 'command' })
+		return { ok: true, messageId }
 	}
 
-	// The admin starting the weekly meeting: command-1 takes it from here, and
-	// the meeting counts as started until it closes it.
-	startMeeting(input: { uid: string; name: string }) {
+	// The admin starting the weekly meeting: their message in the Ready Room
+	// wakes command-1 there, and the meeting counts as started until it
+	// closes it.
+	async startMeeting(input: { uid: string; name: string }) {
 		const start = this.recordMeetingStart()
 		if (!start.started) return null
-		return {
-			...this.postToRoom({
-				...input,
-				room: 'command-1',
-				body: "Let's have our weekly meeting.",
-				images: [],
-			}),
-			needsReport: start.needsReport,
-		}
+		const posted = await this.postFromAdmin({
+			place: READY_ROOM,
+			uid: input.uid,
+			name: input.name,
+			body: `@${handleOf('command-1')} let's have our weekly meeting.`,
+			images: [],
+			routing: null,
+		})
+		return { ...posted, report: start.report }
 	}
 
 	// command-1 calls this too, when the admin asks for the meeting somewhere
-	// other than the start button. `needsReport` is true only for the call
-	// that starts the meeting, and only when command-2 has not filed a report for
-	// this week's brief, so a second start never asks for a second report.
-	recordMeetingStart(): { started: boolean; needsReport: boolean } {
+	// other than the start button. `report` is set only for the call that
+	// starts the meeting, and only when command-2 has projects left to report
+	// on for this week's brief, so a second start never asks again.
+	recordMeetingStart(): { started: boolean; report: ReportRequestType | null } {
 		const { briefAt } = this.weekly()
 		if (!briefAt || !meetingDue(this.weekly())) {
-			return { started: false, needsReport: false }
+			return { started: false, report: null }
 		}
 		const inserted = this.sql`
 			insert or ignore into meeting (brief_at, started_at)
 			values (${briefAt}, ${now()})
 			returning brief_at`
 		this.push({ type: 'command' })
-		const filed = this.sql`
-			select 1 from meeting_report where brief_at = ${briefAt}`
+		if (!inserted.length) return { started: true, report: null }
+		const reported = reportedProjects(this.sql.bind(this), briefAt)
 		return {
 			started: true,
-			needsReport: inserted.length > 0 && filed.length === 0,
+			report: reported.whole
+				? null
+				: reportRequest(this.weeklyFacts(), reported.projects),
 		}
 	}
 
-	// command-2's pre-meeting report: a folded card in the first officer's room, and the
-	// one report for this week's meeting.
-	fileReport(input: { title: string; body: string }) {
-		const messageId = this.bringToAdmin({
-			author: 'command-2',
-			// Where the meeting is.
-			place: placeOf('command-1'),
-			kind: 'report',
-			title: input.title,
-			body: input.body,
-			actions: [],
-		})
-		const { briefAt } = this.weekly()
-		if (briefAt) {
-			this.sql`
-				insert or replace into meeting_report (brief_at, message_id)
-				values (${briefAt}, ${messageId})`
+	// command-2's pre-meeting reports: a folded card in each project's room,
+	// and a wake for command-1 in the Ready Room with all of them.
+	fileReport(
+		reports: Array<{ project: string; title: string; body: string }>
+	): { ok: true; wake: Wake } | { ok: false; error: string } {
+		const readers = this.projectData()
+		const can = this.projects().filter((project) =>
+			readable(readers.find((reader) => reader.project === project.key))
+		)
+		const refused = reports.filter(
+			(report) => !can.some((project) => project.key === report.project)
+		)
+		if (refused.length || !reports.length) {
+			return { ok: false, error: reportRefusal(refused, can) }
 		}
-		return messageId
+		const { briefAt } = this.weekly()
+		const filed = reports.map((report) => {
+			const project = can.find((one) => one.key === report.project)
+			const messageId = this.bringToAdmin({
+				author: 'command-2',
+				place: projectPlace(report.project),
+				kind: 'report',
+				title: report.title,
+				body: report.body,
+				actions: [],
+			})
+			if (briefAt) {
+				recordProjectReport(
+					this.sql.bind(this),
+					briefAt,
+					report.project,
+					messageId
+				)
+			}
+			return { ...report, name: project?.name ?? report.project, messageId }
+		})
+		this.push({ type: 'command' })
+		return {
+			ok: true,
+			wake: {
+				agent: 'command-1',
+				body: reportWakeText(filed),
+				messageId: filed[0].messageId,
+				place: READY_ROOM,
+			},
+		}
+	}
+
+	// The agent's one line on where its work stands, for the weekly brief.
+	setStatusLine(agent: CrewKey, text: string, run: RunKey) {
+		writeStatusLine(this.sql.bind(this), agent, text, now())
+		this.workspaceEdited(agent, `set its status line: "${text}"`, run)
 	}
 
 	// Closes the meeting, then posts the minutes and each principal's directive in
@@ -4420,6 +4550,55 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		this.sql`update document set revision = ${check.revision} where id = ${id}`
 		this.push({ type: 'document', id })
 		return { ...check, id }
+	}
+
+	// Every project's numbers for the week, and each started agent's open
+	// work, from the room's own tables (worker/crew/weekly-facts.ts).
+	private weeklyFacts() {
+		const sql = this.sql.bind(this)
+		const lines = readStatusLines(sql)
+		const log = this.githubLog()
+		return weeklyFacts({
+			now: now(),
+			projects: this.projects(),
+			focus: this.focus(),
+			github: log.items,
+			filled: log.repos.flatMap((at) => (at.checkedAt ? [at.repo] : [])),
+			verifications: this.verifications(),
+			parked: this.parked(),
+			standards: this.standards(),
+			readers: this.projectData(),
+			crew: activeCrew.map((agent) => ({
+				agent,
+				todos: this.sql<CountRow>`
+					select count(*) as count from todo
+					where agent = ${agent} and done = 0`[0].count,
+				openItems: this.sql<CountRow>`
+					select count(*) as count from open_item
+					where agent = ${agent} and closed_at is null`[0].count,
+				cards: this.openCards(placeOf(roomOf(agent))).length,
+				status: lines.get(agent) ?? null,
+			})),
+		})
+	}
+
+	// Answers every brief and report older than `before` still waiting on
+	// the admin, and returns how many.
+	private answerOlderBriefs(
+		before: string,
+		answer: { actionId: string; label: string; by: string; at: string }
+	) {
+		const ids = answerOlderBriefs(this.sql.bind(this), before, answer)
+		for (const id of ids) {
+			const message = this.messageById(id)
+			if (message) this.push({ type: 'message', message })
+		}
+		if (ids.length) {
+			this.push({ type: 'workspace', agent: 'command-1' })
+			this.push({ type: 'workspace', agent: 'command-2' })
+			this.push({ type: 'command' })
+		}
+		return ids.length
 	}
 
 	private meetingStartedAt() {
