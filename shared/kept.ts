@@ -36,6 +36,7 @@ export type CharterOwnerType = z.infer<typeof CharterOwnerSchema>
 
 const agent = z.enum(crewKeys)
 
+// What GET /api/crew/kept answers: every row the settings page lists.
 export const KeptSchema = z.object({
 	memory: z.array(MemorySchema.extend({ agent })),
 	// Every to-do, done or not, however old.
@@ -62,6 +63,8 @@ export const KeptSchema = z.object({
 })
 export type KeptType = z.infer<typeof KeptSchema>
 
+// One row, by its table and id. `knowledge` is a row of the crew's charter
+// (common_knowledge), whose ids can repeat a `charter` row's.
 export const KeptRefSchema = z.object({
 	type: z.enum(['memory', 'todo', 'open-item', 'charter', 'knowledge']),
 	id: z.number().int(),
@@ -74,6 +77,9 @@ export type KeptKind = KeptRefType['type']
 export const KEPT_BATCH_MAX = 5000
 const items = z.array(KeptRefSchema).min(1).max(KEPT_BATCH_MAX)
 
+// POST /api/crew/kept/delete. Each row goes the way the details panels
+// remove one: a memory, to-do or crew entry is deleted, an open item
+// closed, a charter entry dropped.
 export const KeptDeleteSchema = z.object({ items })
 
 // `to` is an agent for memories, to-dos and open items, and a charter's
