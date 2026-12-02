@@ -82,6 +82,20 @@ This is the model behind the admin crew: what a room, an agent and a run are, wh
 - **Every save keeps a revision** and names the revision it started from. The room refuses a save from anything but the current revision, so nobody overwrites a change they have not seen (`worker/crew/documents.ts`).
 - **The Roadmap is the plan, and GitHub is a projection of it.** `product-1` keeps the part that is ready to build as milestones and epics on GitHub, with tools; no code parses the Roadmap. Anything new on GitHub goes to the admin as a card first, which the admin can edit, then file. After that, the agent edits directly, and each change appears in its run's receipt.
 
+## What Flue does that its docs leave out
+
+These hold for Flue 2.3 (`@flue/runtime`), whose docs ship in `node_modules/@flue/runtime/docs/`. Each one cost a bug or a spike to find.
+
+- **One conversation is one Durable Object.** `dispatch(Agent, { id })` addresses an instance by `id`, which is the conversation. An agent's conversations are instances of one class, so they can run at once, and several of them can share an isolate.
+- **A Durable Object cannot use another's stub.** Two conversations of one agent in one isolate cannot share a room stub made in one of them ("Cannot perform I/O on behalf of a different Durable Object"). The run-event recorder in `.flue/crew.ts` keeps one stub and one ordered queue for each conversation, and drops them once the conversation is quiet. Anything cached at module level in agent code needs the same care.
+- **A delivery to a busy conversation joins the live response at the next turn boundary.** It does not wait its turn, and nothing in Flue can make it wait. Each joined delivery gets its own `useAgentStart` run, but one `useAgentFinish`, and it settles with the host response. A joined submission emits `submission_queued` and `submission_settled`, never `submission_running`. This is why a dismissal is a note, not a wake: as a wake it would cut into whatever the agent was writing.
+- **`read()` returns the whole response's text.** `init(Agent, { id }).read(receipt, { onEvent })` resolves with every text part of the response that carried the submission, joined, including text written for other deliveries that joined it. A reply to one input has to be cut from the chunk stream, which `dmSegmenter` does. In the stream, every step of a response keeps the first assistant message id, and a joined input arrives as a `message-appended` between steps. So in Flue's own transcript, a joined input sits below the reply to it.
+- **The run's own `useAgentStart` append carries the run's submission id.** The `<crew-context>` arrives as a `message-appended` right after the input that woke the run, with the same `submissionId`. Only an input with another submission id is a joined delivery.
+- **`read()` works from inside `CrewRoom`.** The Worker bundle calls `configureFlueRuntime` at module level, so any Durable Object in it can `dispatch` and `read`. A long read needs the Agents SDK's `keepAlive()`. A read by bare submission id starts at the conversation's beginning; there is no offset.
+- **`initialData` is recorded only when a send creates the conversation**, and every later send ignores it. It is how a conversation knows where it is (`ConversationData` in `worker/crew/runs.ts`). There is no hook for the instance id, and no way to fork a conversation: a new one is seeded through `initialData` and its first briefing.
+- **A user turn is for one person talking to the agent.** Flue's channel docs use `kind: 'user'` for a 1:1 exchange, and a signal for anything with several participants. That is why an agent's own room streams as user turns, and a shared room stays signals.
+- **`observe()` is live and per isolate.** It sees only the events of the conversations running in that isolate, at most once, with no replay. The room's run log is built from it, so a lost event is a lost step, not a lost reply.
+
 ## Trusting the agents
 
 The admin prefers to trust the agents over rules in code, and less structure where the agents do not need it. A rule that refuses an agent's choice needs a reason from this list. What stays in code:
@@ -111,6 +125,14 @@ Everything else, such as the weekly meeting's ledger of directives or a document
 - **Agent behaviour cannot be tested locally,** because the dev server has no Workers AI without a Cloudflare login (`ADMIN_REMOTE_BINDINGS=false`). Unit-test what the room builds and decides, test the UI with Playwright, and test the agents on the branch's preview, which has a `CrewRoom` and agents of its own and starts empty (README, "Deploying").
 
 ## Open questions
+
+- **Threads in an agent's own room (#6).** The owner wants to keep several threads going with one agent at once, such as three with Miles. Each would start from the same base as any run, the crew's briefing and the agent's own memory, and then follow only its own recent messages. The plan settled so far:
+  - Each thread is a Flue conversation of its own, a user-turn conversation like `memory`, with its root message in its `initialData` and a short "where you were" summary for its first briefing.
+  - It runs and streams like `memory`.
+  - Its key needs a prefix that is not `thread:`, which favours keep.
+  - Favours stay as they are; a favour asked from a thread already returns to it (`message.run`).
+  - The first issue's idea, an @mention in a project's room becoming a thread in the agent's room, folds into this.
+  - Not built.
 
 - **The charter, Common Knowledge and the handbook** are three things for now: Common Knowledge and the charters are short entries every run reads, and the handbook is longer text read when the work calls for it. Whether they become one is open (#41).
 
