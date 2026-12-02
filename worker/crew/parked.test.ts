@@ -294,7 +294,7 @@ describe('parked_item', () => {
 	it('lists waiting items first, oldest first, then the decided, latest first', () => {
 		const sql = ritualRoom()
 		const one = { ...pr, number: 1, body: '- [ ] a\n- [ ] b\n- [ ] c' }
-		const [a, b, c] = parkBoxes(sql, one, boxesOf(one, []), null, AT)
+		const [a, , c] = parkBoxes(sql, one, boxesOf(one, []), null, AT)
 		setParkedState(sql, [a.id], 'done', null, '2026-12-03T00:00:00Z')
 		setParkedState(sql, [c.id], 'dropped', null, '2026-12-04T00:00:00Z')
 		expect(parkedItems(sql).map((item) => item.text)).toEqual(['b', 'c', 'a'])
