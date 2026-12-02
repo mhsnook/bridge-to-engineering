@@ -60,14 +60,14 @@ const WHERE =
 export function githubTools(
 	agent: CrewKey,
 	access: 'read' | 'write',
-	thread: RunKey,
+	run: RunKey,
 	messageId: string | null
 ) {
 	if (!githubConfigured(env)) return []
 	const target = targetFor(messageId)
 	const read = readTools(target)
 	return access === 'write'
-		? [...read, ...writeTools(agent, thread, target)]
+		? [...read, ...writeTools(agent, run, target)]
 		: read
 }
 
@@ -153,7 +153,7 @@ function readTools(target: Target) {
 	return [readIssue, listMilestones, listEpics, githubChanges]
 }
 
-function writeTools(agent: CrewKey, thread: RunKey, target: Target) {
+function writeTools(agent: CrewKey, run: RunKey, target: Target) {
 	// Every username and user id, loaded once and only when needed.
 	let people: Promise<PeopleIndex> | null = null
 
@@ -175,9 +175,7 @@ function writeTools(agent: CrewKey, thread: RunKey, target: Target) {
 		step: ToolStep,
 		input: { draft: GithubDraftType; repo: GithubRepoType; why: string }
 	) {
-		const { drafts } = await (
-			await roomFor()
-		).githubWritesThisRun(agent, thread)
+		const { drafts } = await (await roomFor()).githubWritesThisRun(agent, run)
 		if (drafts >= DRAFTS_PER_RUN) {
 			throw new Error(
 				`You have drafted ${DRAFTS_PER_RUN} GitHub cards this run, the most one run may. Draft the rest on your next run.`
@@ -210,7 +208,7 @@ function writeTools(agent: CrewKey, thread: RunKey, target: Target) {
 			receipt: (result: T) => string
 		}
 	) {
-		const { edits } = await (await roomFor()).githubWritesThisRun(agent, thread)
+		const { edits } = await (await roomFor()).githubWritesThisRun(agent, run)
 		if (edits >= EDITS_PER_RUN) {
 			throw new Error(
 				`You have made ${EDITS_PER_RUN} GitHub edits this run, the most one run may. Make the rest on your next run.`
@@ -222,9 +220,7 @@ function writeTools(agent: CrewKey, thread: RunKey, target: Target) {
 		)
 		const result = await step.do('edit', input.edit)
 		await step.do('receipt', async () => {
-			await (
-				await roomFor()
-			).workspaceEdited(agent, input.receipt(result), thread)
+			await (await roomFor()).workspaceEdited(agent, input.receipt(result), run)
 			return true
 		})
 		return { output: result }
@@ -388,7 +384,7 @@ function writeTools(agent: CrewKey, thread: RunKey, target: Target) {
 		async run({ data }) {
 			const id = await (
 				await roomFor()
-			).remember(agent, data.text, { kind: 'style', domain: null }, thread)
+			).remember(agent, data.text, { kind: 'style', domain: null }, run)
 			return { output: { id } }
 		},
 	})

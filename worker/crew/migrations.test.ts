@@ -25,4 +25,8 @@ describe("CrewRoom's migrations", () => {
 	it("connects the seeded project's database reader 18th", () => {
 		expect(migrations().indexOf('connectSeededProject')).toBe(17)
 	})
+
+	it('keys runs by conversation 19th', () => {
+		expect(migrations().indexOf('keyRunsByConversation')).toBe(18)
+	})
 })

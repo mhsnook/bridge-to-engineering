@@ -42,6 +42,7 @@ import {
 	MAX_WEBHOOK_BYTES,
 	verifyGithubSignature,
 } from '../worker/crew/github-log'
+import { MAIN_RUN } from '../worker/crew/runs'
 import { closedPullRequestOf } from '../worker/crew/parked'
 import { createApi } from '../worker/api'
 import {
@@ -563,7 +564,7 @@ api.delete(
 		const agent = c.req.param('agent')
 		if (!isCrewKey(agent)) return c.json({ error: 'No memory there' }, 404)
 		const { id } = c.req.valid('param')
-		const ok = await (await roomFor()).forget(agent, id, 'admin', null)
+		const ok = await (await roomFor()).forget(agent, id, 'admin', MAIN_RUN)
 		return ok
 			? c.json({ ok })
 			: c.json({ error: 'No memory with that id' }, 404)

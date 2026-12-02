@@ -90,7 +90,7 @@ export function firstOfficerTools() {
 // The science officer's playbook: the metrics the admin likes in each
 // domain, and how they like charts drawn. It keeps the playbook itself; the
 // admin can delete entries.
-export function scienceOfficerTools(thread: RunKey) {
+export function scienceOfficerTools(run: RunKey) {
 	const notePlaybook = defineTool({
 		name: 'note_playbook',
 		description:
@@ -107,7 +107,7 @@ export function scienceOfficerTools(thread: RunKey) {
 				'command-2',
 				data.text,
 				{ kind: data.kind, domain: data.domain ?? null },
-				thread
+				run
 			)
 			return { output: { id } }
 		},

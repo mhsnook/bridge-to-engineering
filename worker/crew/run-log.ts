@@ -5,13 +5,13 @@ import {
 	type RunType,
 } from '../../shared/crew'
 import type { Sql } from './paintings'
+import { MAIN_RUN, threadOfRun, type RunKey } from './runs'
 import { applyStep, RUNS_KEPT, type StepChange } from './steps'
 
-// One Flue submission of one agent: a run in its main conversation, or in
-// the side-thread that starts with `thread`.
+// One Flue submission of one agent, in one of its conversations.
 export type RunLogKey = {
 	agent: CrewKey
-	thread: string | null
+	conversation: RunKey
 	submission: string
 }
 
@@ -19,6 +19,7 @@ type RunRow = {
 	id: number
 	agent: CrewKey
 	thread: string | null
+	conversation: RunKey | null
 	submission: string
 	started_at: string
 	ended_at: string | null
@@ -94,8 +95,8 @@ export class RunLog {
 		const row =
 			this.find(key) ??
 			this.sql<RunRow>`
-				insert into run (agent, thread, submission, started_at, outcome)
-				values (${key.agent}, ${key.thread}, ${key.submission}, ${this.now()}, 'working')
+				insert into run (agent, thread, conversation, submission, started_at, outcome)
+				values (${key.agent}, ${threadOfRun(key.conversation)}, ${key.conversation}, ${key.submission}, ${this.now()}, 'working')
 				returning *`[0]
 		if (row.ended_at) return
 		this.close(row, outcome, fallback, error)
@@ -107,7 +108,8 @@ export class RunLog {
 		if (!messageId) return
 		this.sql`
 			update run set message_id = ${messageId}
-			where agent = ${agent} and thread is null and ended_at is null`
+			where agent = ${agent} and conversation = ${MAIN_RUN}
+				and ended_at is null`
 	}
 
 	private find(key: RunLogKey) {
@@ -121,11 +123,12 @@ export class RunLog {
 	private open(key: RunLogKey, at: string) {
 		const stale = this.sql<RunRow>`
 			select * from run
-			where agent = ${key.agent} and thread is ${key.thread} and ended_at is null`
+			where agent = ${key.agent} and conversation = ${key.conversation}
+				and ended_at is null`
 		for (const row of stale) this.close(row, 'failed', row.thread)
 		const row = this.sql<RunRow>`
-			insert into run (agent, thread, submission, started_at, outcome)
-			values (${key.agent}, ${key.thread}, ${key.submission}, ${at}, 'working')
+			insert into run (agent, thread, conversation, submission, started_at, outcome)
+			values (${key.agent}, ${threadOfRun(key.conversation)}, ${key.conversation}, ${key.submission}, ${at}, 'working')
 			returning *`[0]
 		this.sql`
 			delete from run

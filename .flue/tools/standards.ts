@@ -23,7 +23,7 @@ const Body = (max: number) => v.pipe(v.string(), v.trim(), v.maxLength(max))
 // Reading the fleet standards, recording where a repository stands, and
 // proposing one. Every agent has them; none can sign off on a repository
 // that differs from a standard, which is the admin's alone.
-export function standardTools(agent: CrewKey, thread: RunKey) {
+export function standardTools(agent: CrewKey, run: RunKey) {
 	const readStandard = defineTool({
 		name: 'read_standard',
 		description:
@@ -51,7 +51,7 @@ export function standardTools(agent: CrewKey, thread: RunKey) {
 			}
 			const set = await (
 				await roomFor()
-			).setAdoptionByAgent(agent, thread, data.standard, {
+			).setAdoptionByAgent(agent, run, data.standard, {
 				repo: data.repo,
 				state: data.state,
 				note: data.note,
@@ -73,7 +73,7 @@ export function standardTools(agent: CrewKey, thread: RunKey) {
 		async run({ data }) {
 			const noted = await (
 				await roomFor()
-			).noteStandardByAgent(agent, thread, data.standard, data.notes)
+			).noteStandardByAgent(agent, run, data.standard, data.notes)
 			if (!noted.ok) throw new Error(noted.error)
 			return { output: { ok: true } }
 		},
