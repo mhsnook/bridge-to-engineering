@@ -9,7 +9,7 @@ This is the model behind the admin crew: what a room, an agent and a run are, wh
 - **A project is an app the admin builds**, a row of the room's `project` table, with a shared room of its own. The same crew works on every project, and each agent's character says nothing about any one app. What holds for one project alone is that project's charter, which the admin writes; what holds everywhere is the crew's charter.
 - **An agent's key is opaque** (`product-1`, `product-2`). It names the agent's Durable Object class and its rows, so it never changes. The keys come from the two rooms the crew once shared, each with a principal and an associate; nothing reads a room or a rank from a key now. The roster, with each agent's display name, rank and status, is `crew` in `shared/crew.ts`.
 - **The code names agents only by key.** A display name such as "Miles" is text that the app and the prompts read, so it can change without a migration. An agent answers to its name as a handle (`@miles`) and to its key (`@product-1`).
-- **Two agents answer side by side in a shared room.** When the admin wants a second view, CLEF or an @mention wakes both, and each posts its own answer.
+- **Two agents answer side by side in a shared room.** When the admin wants a second view, CLEF or an @mention wakes both, and each posts its own answer. The room groups the answers from what it records (each answer's `woken_by`, the admin's message that woke its run), never from what an agent says. The admin can like one; each agent that answered hears it on its next run, without waking, and may propose a charter entry from it.
 
 ## Where things are stored
 

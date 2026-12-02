@@ -37,6 +37,8 @@ const message = (
 	parent: null,
 	thread: null,
 	github: null,
+	wokenBy: null,
+	pick: null,
 	...over,
 })
 
