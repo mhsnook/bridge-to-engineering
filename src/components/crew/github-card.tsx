@@ -12,6 +12,7 @@ import {
 	type CrewMessageType,
 	type GithubDraftType,
 } from '../../../shared/crew'
+import { filedPrompt } from '@/lib/claude-session'
 import { useFileDraft } from '@/lib/crew'
 import { projectsQuery } from '@/lib/projects'
 import { ClaudeSessionLink } from './claude-session-link'
@@ -56,22 +57,19 @@ export function GithubCard({
 		enabled: !message.card?.repo,
 	})
 	const at = message.card?.repo ?? fallback ?? null
-	const brief = [
-		shown.type === 'comment' ? null : shown.title,
-		draftBody(shown),
-		message.answer?.url,
-	]
+	const title = shown.type === 'comment' ? null : shown.title
+	const filed = message.answer?.url
 
 	return (
 		<CardFrame
 			kind="github"
 			label={draftLabel(shown)}
-			brief={brief}
+			brief={[title, draftBody(shown), filed]}
 			session={
-				message.answer?.url &&
+				filed &&
 				shown.type !== 'milestone' && (
 					<ClaudeSessionLink
-						prompt={brief.filter(Boolean).join('\n\n')}
+						prompt={filedPrompt(filed, [title, draftBody(shown)])}
 						repo={at?.repo ?? null}
 					/>
 				)

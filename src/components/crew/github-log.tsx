@@ -18,7 +18,6 @@ import {
 import { cn } from '@/lib/utils'
 import {
 	GITHUB_CLOSED_DAYS,
-	githubIssueUrl,
 	githubRef,
 	mainRepo,
 	mergeTicksOf,
@@ -72,7 +71,7 @@ const itemPrompt = (item: GithubItemType) =>
 		repo: item.repo,
 		number: item.number,
 		title: item.title,
-		url: safeUrl(item.url) ?? githubIssueUrl(item.repo, item.number),
+		url: item.url,
 	})
 
 // The room's lines for GitHub events, in a timeline: one quiet line each.

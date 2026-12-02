@@ -8,17 +8,29 @@ const CLAUDE_CODE = 'https://claude.ai/code'
 export const TITLE_MAX = 120
 export const PROMPT_MAX = 2000
 
-// toWellFormed: encodeURIComponent throws on a lone surrogate, which a cut
-// through an emoji, or a title from GitHub, can leave.
-const clip = (text: string, max: number) =>
-	(text.length > max
-		? `${text.slice(0, max - 1).trimEnd()}…`
-		: text
-	).toWellFormed()
+// encodeURIComponent throws on a lone surrogate, which a title from GitHub
+// can hold and a cut through an emoji can leave. Not toWellFormed: Safari
+// before 16.4 lacks it.
+const LONE_SURROGATE =
+	/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g
 
-// GitHub titles and parked items are anyone's text: one line, clipped.
+const clip = (text: string, max: number) =>
+	(text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text).replace(
+		LONE_SURROGATE,
+		''
+	)
+
+// GitHub titles and parked items are anyone's text: one line, clipped, with
+// no bidi overrides or zero-width characters to make the prompt read other
+// than it is.
 export const oneLine = (text: string, max: number) =>
-	clip(text.replace(/[\s\p{Cc}]+/gu, ' ').trim(), max)
+	clip(
+		text
+			.replace(/\p{Cf}/gu, '')
+			.replace(/[\s\p{Cc}]+/gu, ' ')
+			.trim(),
+		max
+	)
 
 export function claudeSessionUrl({
 	prompt,
@@ -34,6 +46,9 @@ export function claudeSessionUrl({
 	return `${CLAUDE_CODE}?${params.join('&')}`
 }
 
+const githubUrl = (url: string) =>
+	url.startsWith('https://github.com/') ? url : null
+
 export const issuePrompt = ({
 	repo,
 	number,
@@ -44,7 +59,8 @@ export const issuePrompt = ({
 	number: number
 	title: string
 	url: string
-}) => `Please address ${repo}#${number}: ${oneLine(title, TITLE_MAX)} (${url})`
+}) =>
+	`Please address ${repo}#${number}: ${oneLine(title, TITLE_MAX)} (${githubUrl(url) ?? `https://github.com/${repo}/issues/${number}`})`
 
 export const parkedPrompt = ({
 	repo,
@@ -57,4 +73,8 @@ export const parkedPrompt = ({
 	prUrl: string
 	text: string
 }) =>
-	`Please address an item left unchecked on ${repo}#${number} (${prUrl}): ${oneLine(text, 500)}`
+	`Please address an item left unchecked on ${repo}#${number} (${githubUrl(prUrl) ?? `https://github.com/${repo}/pull/${number}`}): ${oneLine(text, 500)}`
+
+// A filed card's brief, with the issue's link first so a clip keeps it.
+export const filedPrompt = (url: string, brief: Array<string | null>) =>
+	[`Please address ${url}`, ...brief].filter(Boolean).join('\n\n')

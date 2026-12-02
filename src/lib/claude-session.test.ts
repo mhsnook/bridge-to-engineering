@@ -3,6 +3,7 @@ import {
 	PROMPT_MAX,
 	TITLE_MAX,
 	claudeSessionUrl,
+	filedPrompt,
 	issuePrompt,
 	oneLine,
 	parkedPrompt,
@@ -42,10 +43,14 @@ describe('claudeSessionUrl', () => {
 		const text = promptOf(claudeSessionUrl({ prompt }))
 		expect(text.length).toBeLessThanOrEqual(PROMPT_MAX)
 		expect(text.endsWith('…')).toBe(true)
+		expect(text).not.toContain('\ufffd')
+		expect(text).not.toMatch(/[\ud800-\udbff]…$/)
 	})
 
 	it('survives a lone surrogate from GitHub', () => {
-		expect(() => claudeSessionUrl({ prompt: 'bad \ud800 title' })).not.toThrow()
+		expect(promptOf(claudeSessionUrl({ prompt: 'bad \ud800 title 😀' }))).toBe(
+			'bad  title 😀'
+		)
 	})
 })
 
@@ -54,6 +59,10 @@ describe('oneLine', () => {
 		expect(oneLine(' Fix\r\nthe\tbug\u0000\u001b[31m now ', 100)).toBe(
 			'Fix the bug [31m now'
 		)
+	})
+
+	it('drops bidi overrides and zero-width characters', () => {
+		expect(oneLine('safe\u202e txet\u200b\u2066', 100)).toBe('safe txet')
 	})
 })
 
@@ -79,6 +88,31 @@ describe('issuePrompt', () => {
 			url: 'https://github.com/o/n/issues/1',
 		})
 		expect(prompt).toContain(`${'x'.repeat(TITLE_MAX - 1)}… (`)
+	})
+})
+
+describe('the prompts', () => {
+	it('link to GitHub only, else build the link from the repository', () => {
+		expect(
+			issuePrompt({
+				repo: 'o/n',
+				number: 3,
+				title: 't',
+				url: 'https://evil.example/x',
+			})
+		).toBe('Please address o/n#3: t (https://github.com/o/n/issues/3)')
+		expect(
+			parkedPrompt({ repo: 'o/n', number: 4, prUrl: 'javascript:x', text: 'a' })
+		).toBe(
+			'Please address an item left unchecked on o/n#4 (https://github.com/o/n/pull/4): a'
+		)
+	})
+
+	it("put a filed card's link first, so a clip of a long brief keeps it", () => {
+		const url = 'https://github.com/o/n/issues/5'
+		const prompt = filedPrompt(url, ['Title', 'x'.repeat(5000)])
+		expect(prompt.startsWith(`Please address ${url}\n\nTitle\n\n`)).toBe(true)
+		expect(promptOf(claudeSessionUrl({ prompt }))).toContain(url)
 	})
 })
 
