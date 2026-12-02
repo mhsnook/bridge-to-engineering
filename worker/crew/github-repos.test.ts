@@ -88,6 +88,35 @@ describe('keyGithubLogByProject', () => {
 		expect(githubDeploys(sql)).toHaveLength(1)
 	})
 
+	it('finishes after an attempt that dropped the old tables', () => {
+		// The create block made github_item and github_deploy again, empty and
+		// in their first shape; the half-built tables hold the rows.
+		const sql = room((sql) => {
+			seedOldRoom(sql)
+			sql`delete from github_item`
+			sql`delete from github_deploy`
+			sql`
+				create table github_item_by_project (
+					project text not null, repo text not null, number integer not null,
+					primary key (project, repo, number))`
+			sql`insert into github_item_by_project values ('sunlo', 'mhsnook/sunlo', 851)`
+			sql`create table github_deploy_by_project (project text)`
+		})
+		const columns = columnsOf(sql)
+		expect(columns('github_item').has('project')).toBe(true)
+		expect(columns('github_deploy').has('project')).toBe(true)
+		expect(columns('project').has('repo')).toBe(false)
+		expect(
+			sql`select name from sqlite_master where name like '%_by_project'`
+		).toEqual([])
+		// The log is a cache: the next backfill fills it again.
+		expect(githubItems(sql, NOW)).toEqual([])
+		expect(projectRepos(sql).map((at) => at.repo)).toEqual([
+			'mhsnook/sunlo',
+			'mhsnook/scenetest',
+		])
+	})
+
 	it('drops a log that no project had a repository for', () => {
 		const sql = room((sql) => {
 			sql`
