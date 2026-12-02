@@ -78,7 +78,7 @@ export const RitualInputSchema = z
 	.object({
 		prompt: z.string().trim().min(1).max(RITUAL_PROMPT_MAX),
 		enabled: z.boolean(),
-		project: z.string().max(40).nullable(),
+		project: z.string().min(1).max(40).nullable(),
 	})
 	.partial()
 export type RitualInputType = z.infer<typeof RitualInputSchema>

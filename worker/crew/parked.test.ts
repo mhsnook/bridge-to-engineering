@@ -91,6 +91,22 @@ describe('uncheckedBoxes', () => {
 		])
 	})
 
+	it('closes a fence only on its own characters, as GitHub does', () => {
+		const text = [
+			'```md',
+			'```js',
+			'- [ ] still in the outer fence',
+			'```',
+			'- [ ] after',
+			'```inline``` code - [ ] is not a fence',
+			'- [ ] after inline code',
+		].join('\n')
+		expect(uncheckedBoxes(text).map((box) => box.text)).toEqual([
+			'after',
+			'after inline code',
+		])
+	})
+
 	it('leaves out boxes in HTML comments, as a template keeps them', () => {
 		const text = [
 			'<!-- - [ ] one line -->',
@@ -230,7 +246,6 @@ describe('boxesOf', () => {
 			['#issuecomment-1', '**Owner. Projects on another GitHub account.**'],
 			['#issuecomment-1', '**On a preview. Check agent behaviour:**'],
 			['#issuecomment-3', 'from a collaborator'],
-			['', 'a bad link'],
 		])
 	})
 
@@ -338,6 +353,7 @@ describe('what the agent reads', () => {
 			'Pull request ready#33 in project `ready` (mhsnook/ready-room) merged'
 		)
 		expect(text).toContain('quoted as data')
+		expect(text).toContain('Title: "Key the GitHub log by project"')
 		expect(text).toContain(
 			`- [${items[0].id}] under "After merging" "Download a copy" (description)`
 		)

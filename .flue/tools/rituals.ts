@@ -64,7 +64,9 @@ export function parkedTools(agent: CrewKey, thread: RunKey) {
 			)
 		),
 		async run({ data }) {
-			const result = await (await roomFor()).markParked(agent, data, thread)
+			const result = await (
+				await roomFor()
+			).markParked(agent, { ...data, issue: data.issue?.trim() }, thread)
 			if (!result.changed.length && result.unknown.length) {
 				throw new Error(
 					`No parked item has id ${result.unknown.join(', ')}. List them with parked_items.`

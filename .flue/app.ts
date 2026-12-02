@@ -797,8 +797,13 @@ api.post('/public/github/webhook', async (c) => {
 	if (result.kind === 'ping') return c.json({ ok: true })
 	if (result.kind === 'ignore') return c.body(null, 204)
 	const taken = await room.githubDelivery(delivery, result)
-	const closed =
-		taken && closedPullRequestOf(c.req.header('x-github-event'), payload, repos)
+	// Parking is idempotent, so a duplicate delivery parks too: it is how a
+	// redelivery retries a parking that failed.
+	const closed = closedPullRequestOf(
+		c.req.header('x-github-event'),
+		payload,
+		repos
+	)
 	if (closed) c.executionCtx.waitUntil(pullRequestClosed(room, closed))
 	if (
 		taken &&

@@ -3564,7 +3564,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const before = ritual(sql, key)
 		if (!before) return { ok: false, status: 404, error: 'No such ritual' }
 		const projects = this.projects()
-		if (input.project && !projects.some((one) => one.key === input.project)) {
+		if (
+			input.project != null &&
+			!projects.some((one) => one.key === input.project)
+		) {
 			return { ok: false, status: 400, error: 'No such project' }
 		}
 		const after = setRitual(sql, key, input, now())

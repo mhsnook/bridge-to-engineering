@@ -8,7 +8,11 @@ import { dayLabel } from '@/lib/format'
 import { projectsQuery } from '@/lib/projects'
 import { parkedQuery, useEditParked, useSetParkedState } from '@/lib/rituals'
 import { githubPrefix } from '../../../shared/crew'
-import { parkedStateLabels, type ParkedItemType } from '../../../shared/rituals'
+import {
+	PARKED_BATCH_MAX,
+	parkedStateLabels,
+	type ParkedItemType,
+} from '../../../shared/rituals'
 import { EditableEntry } from './editable-entry'
 import { Empty } from './workspace-parts'
 
@@ -96,7 +100,9 @@ export function ParkedList({ project }: { project?: string }) {
 											onClick={() =>
 												setState.mutate(
 													{
-														ids: waiting.map((item) => item.id),
+														ids: waiting
+															.slice(0, PARKED_BATCH_MAX)
+															.map((item) => item.id),
 														state: 'dropped',
 													},
 													{ onError: fail }
@@ -104,7 +110,7 @@ export function ParkedList({ project }: { project?: string }) {
 											}
 											data-testid="parked-drop-all"
 										>
-											Drop all {waiting.length}
+											Drop all {Math.min(waiting.length, PARKED_BATCH_MAX)}
 										</Button>
 									)}
 								</div>
@@ -169,7 +175,7 @@ function ParkedEntry({
 					type="button"
 					aria-pressed={item.state === 'done'}
 					aria-label="Done"
-					disabled={busy}
+					disabled={busy || item.state === 'filed'}
 					onClick={() =>
 						void onState(item.state === 'done' ? 'waiting' : 'done').catch(fail)
 					}
