@@ -22,6 +22,7 @@ import {
 	RoutingSchema,
 } from '../shared/crew'
 import { FocusInputSchema } from '../shared/focus'
+import { VERIFY_AGENT, VerifyRequestSchema } from '../shared/verify'
 import { ProjectDataInputSchema } from '../shared/project-data'
 import {
 	AdoptionInputSchema,
@@ -1039,6 +1040,35 @@ async function seeDeployLive(room: Awaited<ReturnType<typeof roomFor>>) {
 		console.error('Could not check the live version', error)
 	}
 }
+
+// Browser checks of merged pull requests (README, "Checking a merged pull
+// request").
+api.get('/crew/verifications', async (c) => {
+	return c.json(await (await roomFor()).verifications())
+})
+
+// "Verify this" on a merged pull request's line. The agent wakes for it
+// within the hourly limit on wakes; past it, the request waits for its next
+// run.
+api.post(
+	'/crew/verifications',
+	json(VerifyRequestSchema, 'Send { project, repo, number }'),
+	async (c) => {
+		const admin = c.get('admin')
+		const result = await (
+			await roomFor()
+		).requestVerification({ ...c.req.valid('json'), by: admin.name })
+		if (!result.ok) return c.json({ error: result.error }, result.status)
+		if (result.wake && result.verification) {
+			await deliver(
+				VERIFY_AGENT,
+				'verify.request',
+				`${admin.name} asked for a browser check of verification ${result.verification.id}, under "Merged and live" in your <crew-context>. Decide it now: plan_verification, or skip_verification with the reason.`
+			).catch(logFailedDelivery)
+		}
+		return c.json({ verification: result.verification, woke: result.wake })
+	}
+)
 
 // The room's copy of what is open on GitHub, for each project's room.
 api.get('/crew/github', async (c) => {

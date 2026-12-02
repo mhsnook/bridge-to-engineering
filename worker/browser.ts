@@ -1,6 +1,7 @@
 import puppeteer, {
 	type Browser,
 	type BrowserWorker,
+	type Page as PuppeteerPage,
 } from '@cloudflare/puppeteer'
 
 export const frames = {
@@ -49,13 +50,19 @@ async function screenshot(
 		} as const
 		if ('url' in target) await page.goto(target.url, options)
 		else await page.setContent(target.html, options)
-		const png = await page.screenshot({ type: 'png' })
-		if (png.byteLength <= MAX_PNG_BYTES) {
-			return { image: png, mimeType: 'image/png' }
-		}
-		const jpeg = await page.screenshot({ type: 'jpeg', quality: 85 })
-		return { image: jpeg, mimeType: 'image/jpeg' }
+		return await capture(page)
 	} finally {
 		await page.close()
 	}
+}
+
+// One viewport of the page as it is now: a PNG, or a JPEG when the PNG is
+// over what one row holds.
+export async function capture(page: PuppeteerPage): Promise<Shot> {
+	const png = await page.screenshot({ type: 'png' })
+	if (png.byteLength <= MAX_PNG_BYTES) {
+		return { image: png, mimeType: 'image/png' }
+	}
+	const jpeg = await page.screenshot({ type: 'jpeg', quality: 85 })
+	return { image: jpeg, mimeType: 'image/jpeg' }
 }

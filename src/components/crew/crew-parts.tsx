@@ -4,6 +4,7 @@ import { isBlockKind, openingLines } from '../../../shared/blocks'
 import { Block } from './blocks'
 import { GithubCard } from './github-card'
 import { PaintingsCard, SvgsCard } from './paintings-card'
+import { CheckCard } from './verify-parts'
 import { FlowCard } from './flow-card'
 import { SketchesCard } from './sketches-card'
 import { MermaidBlock } from './mermaid-block'
@@ -371,6 +372,7 @@ export function RoomCard({ message }: { message: CrewMessageType }) {
 	if (card.kind === 'svgs' && card.svgs) {
 		return <SvgsCard message={message} svgs={card.svgs} />
 	}
+	if (card.kind === 'verification') return <CheckCard message={message} />
 	const fold = folds[card.kind]
 	if (fold && !unfolded) {
 		return (

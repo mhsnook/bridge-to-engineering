@@ -66,7 +66,7 @@ What reads a project's fields:
 
 - `look_at_screen` takes a path with a project's key and looks at that page where the project runs.
 - The GitHub log is kept per project and repository, and each project's room shows its own ("GitHub's running log", below). The agents' GitHub tools and a draft card name the project and repository they work on ("GitHub: milestones and epics").
-- The ticks on a merged pull request ask the project's app for its `version.json` at the project's URL.
+- The ticks on a merged pull request ask the project's app for its `version.json` at the project's URL, and a browser checks a merged change there ("Checking a merged pull request").
 - A project's database reader decides what `run_sql`, `describe_database`, `activity_between`, the Activity page and the charts in its room read ("A project's database", below).
 
 Each project's feedback comes from an endpoint it serves ("Feedback", below).
@@ -271,9 +271,9 @@ The room keeps SVGs in its `svg` table and each painting in its `painting` table
 
 ### Images
 
-The room keeps images in its `image` table (`worker/crew/image-store.ts`): an id, a kind (`upload` for the admin's, `painting`, `svg` for an SVG's rendering, `sketch` for a sketch's picture copied for the painter), the author, the type, the width and height, and the bytes. An upload is at most 1.8 MB (`MAX_UPLOAD_BYTES` in `shared/crew.ts`). A picture over what one row holds, such as a big painting, is split across `image_part` rows (`worker/crew/image-store.ts`), and the image row's own bytes are empty. The Worker reads the type and size from the image's own bytes (`imageInfo` in `worker/images.ts`) and keeps PNG, JPEG, WebP and GIF only. A sketch keeps its picture in its own `sketch` row.
+The room keeps images in its `image` table (`worker/crew/image-store.ts`): an id, a kind (`upload` for the admin's, `painting`, `svg` for an SVG's rendering, `sketch` for a sketch's picture copied for the painter, `verification` for a browser check's screenshot), the author, the type, the width and height, and the bytes. An upload is at most 1.8 MB (`MAX_UPLOAD_BYTES` in `shared/crew.ts`). A picture over what one row holds, such as a big painting, is split across `image_part` rows (`worker/crew/image-store.ts`), and the image row's own bytes are empty. The Worker reads the type and size from the image's own bytes (`imageInfo` in `worker/images.ts`) and keeps PNG, JPEG, WebP and GIF only. A sketch keeps its picture in its own `sketch` row.
 
-Everything lives in the one CrewRoom Durable Object, which holds 10 GB, and a full store fails every write in every room. So the room deletes paintings, the SVGs of vector paintings and SVG renderings (kinds `painting` and `svg`) older than 30 days (`pruneImages` in `worker/crew/image-store.ts`), unless you went with the painting, a message carries the image, or a style keeps it as an example. A card that showed one shows an empty frame. Uploads, sketches and the SVG text Keiko drew stay. The hourly cron (`.flue/cloudflare.ts`) runs it, so nothing waits on it while a painting is saved. A preview runs no crons and prunes nothing.
+Everything lives in the one CrewRoom Durable Object, which holds 10 GB, and a full store fails every write in every room. So the room deletes paintings, the SVGs of vector paintings, SVG renderings and browser checks' screenshots (kinds `painting`, `svg` and `verification`) older than 30 days (`pruneImages` in `worker/crew/image-store.ts`), unless you went with the painting, a message carries the image, or a style keeps it as an example. A card that showed one shows an empty frame. Uploads, sketches and the SVG text Keiko drew stay. The hourly cron (`.flue/cloudflare.ts`) runs it, so nothing waits on it while a painting is saved. A preview runs no crons and prunes nothing.
 
 - `POST /api/crew/images` stores one image; the body is the image, with its content type. It returns `{ id, width, height }`.
 - `POST /api/crew/messages` and `POST /api/crew/rooms/:room/messages` take `images`, a list of those ids, beside `body`. A message carries the ids and sizes in its `images` column.
@@ -378,7 +378,7 @@ Every run starts with a briefing that `worker/crew/briefing.ts` writes: the time
 - `propose_charter`: an entry for the agent's room's charter, as a card
 - `read_standard`, `set_adoption`, `note_standard` and `propose_standard`: the fleet standards ("Fleet standards", above)
 - `parked_items` and `mark_parked`: the list of parked items ("Rituals", above)
-- Riker has `write_brief`, `start_meeting` (for a meeting the admin asks for outside his own room) and `close_meeting`, Data has `note_playbook` and `file_report`, and Keiko has `look_at_screen`, `sketch_screens` and `read_sketch` ("Keiko's sketches", above), and `painter_styles`, `paint` and `draw_svg` ("Keiko's painter").
+- Riker has `write_brief`, `start_meeting` (for a meeting the admin asks for outside his own room) and `close_meeting`, Data has `note_playbook` and `file_report`, Miles has `plan_verification` and `skip_verification` ("Checking a merged pull request", below), and Keiko has `look_at_screen`, `sketch_screens` and `read_sketch` ("Keiko's sketches", above), and `painter_styles`, `paint` and `draw_svg` ("Keiko's painter").
 
 Every agent runs on the Workers AI model in `CREW_MODEL` (`@cf/zai-org/glm-5.3` today, which reads no images) unless its seat has a setting of its own: `MODEL_COMMAND_2` (the same GLM), `MODEL_PRODUCT_1` (`@cf/deepseek-ai/deepseek-v4.1-flash-1017`, which reads images, for Miles, the admin's main worker) and `MODEL_PRODUCT_2` (Claude Opus 5.5). They run through the Worker's `AI` binding, so no model API key is needed. Any Workers AI model that takes tools works, and changing the var is the only step. Flue retries a failed run at most 3 times, because every attempt is a paid model run.
 
@@ -489,6 +489,32 @@ The alternative is a webhook on each repository, with the same secret: open the 
 When you add a repository to a project, on the Projects page: if the app is installed on selected repositories only, add it there (**Settings › Applications › Installed GitHub Apps › (the app) › Configure**), and create its `from-crew` label. The next hourly cron fills its list.
 
 A preview runs no crons, and GitHub's webhook points at production only, so a preview's project rooms get no lines. Leave `GITHUB_WEBHOOK_SECRET` out of the previews' base configuration: without it a preview refuses every delivery. Locally, put `GITHUB_WEBHOOK_SECRET=<any string>` in `.dev.vars`, and post a delivery signed with it to `/api/public/github/webhook` on the dev server.
+
+### Checking a merged pull request
+
+When a merged pull request's ticks first turn blue, its commit is live, and the room offers a browser check of it to Miles (`product-1`, `VERIFY_AGENT` in `shared/verify.ts`), who keeps the plan and knows what the change was for. Nobody wakes for a merge. The offer waits in a "Merged and live" section of Miles's briefing, so it rides along with his next run, such as the daily one at 07:00 UTC; several merges arrive together. Only a merge from the last two days is offered, and only for a project with an https URL on the Projects page, since that is where the browser looks.
+
+For each offer, Miles decides:
+
+- `plan_verification` writes what the change should have made true as a short plan: visit a path on the project's site (from the root of its URL's origin, whatever path the URL has), expect some text (or its absence), click or type into an element found by its visible text, its `data-testid` or a CSS selector, and take a screenshot, in a phone or desktop frame. A plan has at most 12 steps (`VERIFY_STEPS_MAX`) and starts with a visit.
+- `skip_verification` records that the change is not worth checking, with a one-line reason, such as "Only tests changed". An offer no one decides on in 3 days is skipped (`VERIFY_OFFER_DAYS`).
+
+The room then runs the plan in a browser, in the background, and keeps the result of each step, with the screenshots in the image store. A failure posts a "Browser check failed" card in the project's room, which wakes nobody. A pass posts nothing. Either way, the pull request's line shows the outcome beside its ticks: a dashed circle while Miles decides, a spinner while the browser runs, a green check for a pass, a red cross for a failure, and a grey dash for a skip, with the reason on hover. Click it for the report: the plan, each step's outcome and the screenshots, and "Verify again". Miles hears each outcome on his next run, under "Checked since your last run".
+
+**Verify this.** A merged line with blue ticks and no check yet has a "Verify this" button beside them; until the ticks are blue, production still runs the build before the merge, so there is nothing to check yet. It records an offer marked as asked for by you, which Miles's briefing lists first, and wakes Miles for it, within the hourly limit on wakes (`AGENT_WAKES_PER_HOUR`); past the limit, it waits for his next run. Asking again while a check waits wakes nobody.
+
+**What keeps the browser on your site.** A plan is written by a model that has read a pull request's title and body, which anyone can write on a public repository, so the room treats it as untrusted input:
+
+- Every visit must resolve to the project's own origin, over https: a path, or a whole URL on it. The room refuses a plan that leaves it, and Miles hears why.
+- The browser aborts any navigation of the page to another origin, redirects included, and fails the step with the host it tried to reach. A page the site opens in a new tab is closed at once, and dialogs are dismissed.
+- Each step has 15 seconds (`VERIFY_STEP_MS`) and a run 120 (`VERIFY_RUN_MS`). The browser takes one check at a time, and at most 6 plans an hour run (`VERIFICATIONS_PER_HOUR`).
+- The browser is signed out, as Keiko's is. A step that lands on a sign-in page, or answers 401 or 403, fails with a reason that says so. A plan types only what a visitor would; there is no way to give the browser a password.
+
+A preview of the site is not checked: only the project's URL is.
+
+**How it runs.** `worker/verify/` holds it. The plan's shape (`VerifyPlanSchema`) says nothing about the browser. An executor walks a plan and answers one outcome per step (`VerifyExecutor` in `worker/verify/executor.ts`); the one there is on Browser Rendering, through `@cloudflare/puppeteer` (`worker/verify/browser-executor.ts`), the same `BROWSER` binding Keiko's screenshots use. The room keeps each check in its `verification` table, runs a plan with the Agents SDK's `schedule()`, so a check outlives the run that planned it, and fails a run it lost. The hourly cron skips stale offers and drops checks older than 90 days, the time a line shows its ticks. Removing a project removes its checks. Screenshots are kept 30 days, like paintings.
+
+Locally, Browser Rendering runs the checks in the Chrome miniflare downloads (`CI=1 pnpm dev`). A dev build also lets a project's URL be `http://localhost`, so a check can run against a page on your machine; a production build allows https only. The dev server never serves `version.json`, so for blue ticks, point the project at a local server that answers `/version.json` with the merged commit, and post the merge and its Workers Builds check run to the webhook.
 
 ## Commands
 

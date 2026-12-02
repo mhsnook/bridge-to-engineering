@@ -103,6 +103,7 @@ None of them is secret. The AUD tag changes only if the Access application is ma
 | Binding                               | Production and previews                                                                                                                   |
 | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | `AI`, `BROWSER`                       | The same; listed in both places                                                                                                           |
+| `BROWSER` checks                      | The checks of merged pull requests run on production only, since a preview gets no merged lines (README)                                  |
 | `HYPERDRIVE`                          | The same Hyperdrive config (`sunlo-prod-admin-reader`), so a preview reads the production database, read-only                             |
 | `HYPERDRIVE_<KEY>`                    | Another project's database reader, when it has one: listed in both places, like `HYPERDRIVE` (README, "A project's database")             |
 | `CREW_ROOM` and Flue's `FLUE_*_AGENT` | Each preview gets Durable Objects of its own, empty at first. `vite.config.ts` copies the `FLUE_*` bindings into `previews` at build time |

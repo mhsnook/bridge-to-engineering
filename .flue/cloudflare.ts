@@ -33,6 +33,11 @@ export default {
 			.catch((error: unknown) =>
 				console.error('Could not fill the GitHub list', error)
 			)
+		await room
+			.tendVerifications()
+			.catch((error: unknown) =>
+				console.error('Could not tend the browser checks', error)
+			)
 		await room.pruneImages()
 	},
 } satisfies ExportedHandler<Env>

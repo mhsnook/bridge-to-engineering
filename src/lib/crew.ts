@@ -61,6 +61,7 @@ import { standardsQuery } from './standards'
 import { dataReadersQuery } from './project-data'
 import { parkedQuery, ritualsQuery } from './rituals'
 import { uploadOnce } from './images'
+import { verificationsQuery } from './verify'
 
 export const crewIcons: Record<CrewKey, LucideIcon> = {
 	'command-1': Star,
@@ -888,6 +889,7 @@ export function useCrewLive() {
 					['crew', 'kept'],
 					painterStylesQuery().queryKey,
 					githubLogQuery().queryKey,
+					verificationsQuery().queryKey,
 					runsQuery().queryKey,
 					ritualsQuery().queryKey,
 					parkedQuery().queryKey,
@@ -943,6 +945,11 @@ export function useCrewLive() {
 			if (event.type === 'github') {
 				void queryClient.invalidateQueries({
 					queryKey: githubLogQuery().queryKey,
+				})
+			}
+			if (event.type === 'verification') {
+				void queryClient.invalidateQueries({
+					queryKey: verificationsQuery().queryKey,
 				})
 			}
 			if (event.type === 'rituals') {

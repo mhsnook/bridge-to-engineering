@@ -753,6 +753,7 @@ export const CardSchema = z.object({
 		'sketches',
 		'paintings',
 		'svgs',
+		'verification',
 	]),
 	title: z.string().nullable(),
 	// Empty for a card with nothing to answer.
@@ -771,6 +772,8 @@ export const CardSchema = z.object({
 	from: SketchOriginSchema.optional(),
 	paintings: z.array(PaintingSchema).optional(),
 	svgs: z.array(SvgRefSchema).optional(),
+	// The check a "verification" card reports (shared/verify.ts).
+	verification: z.number().optional(),
 })
 export type CardType = z.infer<typeof CardSchema>
 
@@ -1139,6 +1142,8 @@ export type RoomEvent =
 	| { type: 'painter-styles' }
 	// The room's copy of what is open on GitHub changed.
 	| { type: 'github' }
+	// A check of a merged pull request changed (shared/verify.ts).
+	| { type: 'verification' }
 	// A ritual, or the list of parked items, changed (shared/rituals.ts).
 	| { type: 'rituals' }
 	| { type: 'parked' }
