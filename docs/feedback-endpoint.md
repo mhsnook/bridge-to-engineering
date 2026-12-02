@@ -40,16 +40,16 @@ Answer `200` with a JSON body:
 }
 ```
 
-| Field        | Required | What it is                                                                                                                                                           |
-| ------------ | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`         | yes      | The item's id in your app. Unique and stable: 1 to 128 printable ASCII characters, no spaces. A UUID or a number as a string is fine.                                |
-| `created_at` | yes      | When it was sent, as an ISO 8601 date and time with a time zone, such as `2026-11-23T05:00:00Z`.                                                                     |
-| `kind`       | yes      | A lowercase word of up to 32 letters, digits, `_` or `-`. Ready Room has names for `bug`, `feature` and `library`, and shows any other kind as you wrote it.         |
-| `message`    | yes      | What the person wrote. Ready Room shows the first 4,000 characters.                                                                                                  |
-| `page`       | no       | The page or URL it was sent from, as text. Ready Room shows the first 500 characters and never links it.                                                             |
-| `lang`       | no       | A language tag, such as `hi` or `pt-BR`.                                                                                                                             |
-| `user`       | no       | An opaque reference to the sender that means something in your app, such as an id or a username, or `null` for someone signed out. Never an email address or a name. |
-| `link`       | no       | An `https` link to the item in your own admin, where you can read it in full and reply. Ready Room shows it as "Open in the project, to reply".                      |
+| Field        | Required | What it is                                                                                                                                                                                                          |
+| ------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`         | yes      | The item's id in your app. Unique and stable: 1 to 128 printable ASCII characters, no spaces. A UUID or a number as a string is fine.                                                                               |
+| `created_at` | yes      | When it was sent, as an ISO 8601 date and time with a time zone, such as `2026-11-23T05:00:00Z`. Ready Room refuses an answer with an item whose `id`, `created_at` or `kind` it cannot read, and says which field. |
+| `kind`       | yes      | A lowercase word of up to 32 letters, digits, `_` or `-`. Ready Room has names for `bug`, `feature` and `library`, and shows any other kind as you wrote it.                                                        |
+| `message`    | yes      | What the person wrote. Ready Room shows the first 4,000 characters.                                                                                                                                                 |
+| `page`       | no       | The page or URL it was sent from, as text. Ready Room shows the first 500 characters and never links it.                                                                                                            |
+| `lang`       | no       | A language tag, such as `hi` or `pt-BR`.                                                                                                                                                                            |
+| `user`       | no       | An opaque reference to the sender that means something in your app, such as an id or a username, or `null` for someone signed out. Ready Room shows the first 128 characters. Never an email address or a name.     |
+| `link`       | no       | An `https` link to the item in your own admin, where you can read it in full and reply. Ready Room shows it as "Open in the project, to reply".                                                                     |
 
 `next` is the cursor that comes after the last item of this answer. Ready Room sends it back as `since` to ask for what follows. When the answer has no items, `next` is `null`.
 
@@ -68,7 +68,7 @@ Leave out reply email addresses and anything else Ready Room does not need. Fiel
 - Do not redirect. Ready Room does not follow redirects; give it the final URL.
 - Answer within a few seconds. Ready Room allows 15 seconds for all the pages of one read.
 - Keep an answer under 1 MB. Ready Room refuses a larger one.
-- Ready Room reads at most 5 pages each time its Feedback page loads.
+- Ready Room reads up to 20 pages each time its Feedback page loads, and stops after 5 that hold something the crew has not triaged.
 
 Ready Room treats every field as text that a stranger wrote. It shows it as text, never as HTML, and the crew's triage run reads it with no tool that can act on it.
 
