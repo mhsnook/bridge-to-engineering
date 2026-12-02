@@ -13,11 +13,16 @@ export type Exec = <T>(
 // bytes and every other column.
 const PART_BYTES = 1_800_000
 
-// Paintings and SVG renderings older than this go, unless something still
-// points at them (pruneImages).
+// Paintings, SVG renderings and a browser check's screenshots older than
+// this go, unless something still points at them (pruneImages).
 export const IMAGE_KEEP_DAYS = 30
 
-export type ImageKind = 'upload' | 'painting' | 'svg' | 'sketch'
+export type ImageKind =
+	| 'upload'
+	| 'painting'
+	| 'svg'
+	| 'sketch'
+	| 'verification'
 
 // SQLite binds a whole ArrayBuffer, so a view over part of one is copied.
 const exactBuffer = (bytes: Uint8Array): ArrayBuffer =>
@@ -118,7 +123,7 @@ export function pruneImages(exec: Exec, at = Date.now()) {
 	).map((row) => row.id)
 	const images = exec<{ id: number }>(
 		`select id from image
-		where kind in ('painting', 'svg') and at < ?
+		where kind in ('painting', 'svg', 'verification') and at < ?
 		and id not in (select image from (${PICKED}) where image is not null)
 		and id not in (
 			select png from svg

@@ -6,6 +6,7 @@ import {
 	isSharedPlace,
 	projectOfPlace,
 	projectPlace,
+	sameRepo,
 	READY_ROOM,
 	type SharedPlaceType,
 	crew,
@@ -170,6 +171,36 @@ import { deleteKept, moveKept, readKept, type KeptResult } from './kept'
 import type { KeptMoveType, KeptRefType } from '../../shared/kept'
 import type { FeedbackOutcome, FeedbackTriageType } from '../../shared/feedback'
 import { withSql } from '../db'
+import {
+	VERIFY_AGENT,
+	VERIFY_AUTHOR,
+	type VerifyPlanType,
+	type VerifyRequestType,
+} from '../../shared/verify'
+import { verifyBriefingText } from '../verify/briefing'
+import { browserExecutor } from '../verify/browser-executor'
+import { checkPlan } from '../verify/plan'
+import {
+	checkOrigins,
+	failureCard,
+	runCheck,
+	toMergedLines,
+} from '../verify/run'
+import {
+	finishCheck,
+	mergedLines,
+	offerLive,
+	OFFER_WINDOW_DAYS,
+	proposePlan,
+	requestCheck,
+	setReport,
+	skipCheck,
+	startCheck,
+	takeBriefing,
+	tendChecks,
+	verificationById,
+	verifications,
+} from '../verify/store'
 
 // The room's one instance. Renaming it starts a fresh room and leaves the
 // production data behind: change the schema with an in-place migration in
@@ -744,6 +775,34 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				feedback_id text primary key,
 				at text not null
 			);
+			-- Each browser check of a merged pull request (worker/verify/).
+			-- state is offered, proposed, running, passed, failed or skipped;
+			-- plan and results hold JSON (shared/verify.ts). reported_at is
+			-- when the deciding agent's briefing carried the outcome.
+			create table if not exists verification (
+				id integer primary key autoincrement,
+				project text not null,
+				repo text not null,
+				number integer not null,
+				sha text not null,
+				title text not null,
+				url text not null,
+				message_id text,
+				state text not null,
+				reason text,
+				plan text,
+				results text,
+				by text,
+				requested_by text,
+				offered_at text not null,
+				decided_at text,
+				started_at text,
+				finished_at text,
+				reported_at text,
+				report_id text
+			);
+			create index if not exists verification_pr
+				on verification (project, repo, number);
 			create table if not exists schema_version (version integer not null);
 		`
 		const version =
@@ -1814,7 +1873,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		}
 		const room = roomOf(agent)
 		const place = placeOf(room)
-		return briefingText({
+		const checks = agent === VERIFY_AGENT ? this.checksBriefing() : null
+		const briefing = briefingText({
 			now: now(),
 			agent,
 			adminChanges: this.takeAdminChanges(agent),
@@ -1852,6 +1912,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				own: this.unread(agent, place),
 			},
 		})
+		return checks ? `${briefing}\n\n${checks}` : briefing
 	}
 
 	finishRun(agent: CrewKey) {
@@ -3597,8 +3658,170 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				changed = true
 			}
 		}
-		if (changed) this.push({ type: 'github' })
+		if (changed) {
+			this.push({ type: 'github' })
+			this.offerLiveChecks()
+		}
 		return workersAwaitingLive(sql).length === 0
+	}
+
+	// ---- Browser checks of merged pull requests (worker/verify/) ----------
+
+	verifications() {
+		return verifications(this.sql.bind(this))
+	}
+
+	private mergedLines(since: string) {
+		return toMergedLines(
+			mergedLines(this.sql.bind(this), since),
+			this.projects()
+		)
+	}
+
+	// Offers each merged pull request whose commit just went live to
+	// VERIFY_AGENT. Nobody wakes: the offer rides along with its next run.
+	private offerLiveChecks() {
+		const sql = this.sql.bind(this)
+		const offered = offerLive(sql, {
+			lines: this.mergedLines(daysBefore(Date.now(), OFFER_WINDOW_DAYS)),
+			deploys: githubDeploys(sql),
+			origins: checkOrigins(this.projects(), import.meta.env.DEV),
+		})
+		if (offered.length) this.push({ type: 'verification' })
+	}
+
+	private checksBriefing() {
+		return verifyBriefingText({
+			...takeBriefing(this.sql.bind(this)),
+			projects: this.projects(),
+		})
+	}
+
+	// The admin's "Verify this" on a merged pull request's line. `wake` is
+	// false when the hourly limit on wakes is spent: the request then rides
+	// along with the agent's next run.
+	requestVerification(input: VerifyRequestType & { by: string }) {
+		const line = this.mergedLines(
+			daysBefore(Date.now(), GITHUB_DEPLOY_DAYS)
+		).findLast(
+			(item) =>
+				item.project === input.project &&
+				sameRepo(item.repo, input.repo) &&
+				item.event.number === input.number
+		)
+		if (!line) {
+			return {
+				ok: false as const,
+				status: 404 as const,
+				error: 'No merged pull request with that number in the room',
+			}
+		}
+		if (!checkOrigins(this.projects(), import.meta.env.DEV).has(line.project)) {
+			return {
+				ok: false as const,
+				status: 400 as const,
+				error:
+					'The project has no https URL on the Projects page, so there is nowhere to check it',
+			}
+		}
+		const { id } = requestCheck(this.sql.bind(this), line, input.by)
+		this.push({ type: 'verification' })
+		const check = verificationById(this.sql.bind(this), id)
+		return {
+			ok: true as const,
+			verification: check,
+			wake: check?.state === 'offered' && this.takeAgentWake(),
+		}
+	}
+
+	// VERIFY_AGENT's plan for an offer. The room checks it against the
+	// project's URL before keeping it, then runs it in the background.
+	async planVerification(agent: CrewKey, id: number, plan: VerifyPlanType) {
+		const sql = this.sql.bind(this)
+		const check = verificationById(sql, id)
+		if (!check) return { ok: false as const, error: `No verification ${id}.` }
+		const origin = checkOrigins(this.projects(), import.meta.env.DEV).get(
+			check.project
+		)
+		if (!origin) {
+			return {
+				ok: false as const,
+				error: `${check.project} has no https URL to check; skip this one.`,
+			}
+		}
+		const checked = checkPlan(plan, origin)
+		if (!checked.ok) return checked
+		const proposed = proposePlan(sql, { id, agent, plan: checked.plan })
+		if (!proposed.ok) return proposed
+		this.push({ type: 'verification' })
+		await this.schedule(0, 'runVerification', id)
+		return { ok: true as const, origin }
+	}
+
+	skipVerification(agent: CrewKey, id: number, reason: string) {
+		const skipped = skipCheck(this.sql.bind(this), { id, agent, reason })
+		if (skipped.ok) this.push({ type: 'verification' })
+		return skipped
+	}
+
+	// The scheduled run of a proposed check. The browser takes one check at
+	// a time, so a check that finds another running waits a minute.
+	async runVerification(id: number) {
+		const sql = this.sql.bind(this)
+		const started = startCheck(sql, id)
+		if (started === 'busy') {
+			await this.schedule(60, 'runVerification', id)
+			return
+		}
+		if (!started) return
+		this.push({ type: 'verification' })
+		const origin = checkOrigins(this.projects(), import.meta.env.DEV).get(
+			started.project
+		)
+		const results = await runCheck({
+			plan: started.plan,
+			origin: origin ?? '',
+			executor: origin
+				? browserExecutor(this.env.BROWSER)
+				: {
+						run: () => {
+							throw new Error("the project's URL is gone")
+						},
+					},
+			save: (shot) => {
+				const info = imageInfo(shot.image)
+				return info
+					? this.saveImage({
+							kind: 'verification',
+							author: VERIFY_AUTHOR,
+							mimeType: shot.mimeType,
+							width: info.width,
+							height: info.height,
+							bytes: shot.image,
+						})
+					: null
+			},
+		})
+		const state = finishCheck(sql, id, results)
+		const check = verificationById(sql, id)
+		if (state === 'failed' && check) {
+			const report = failureCard(check, this.projects())
+			const message = this.insert({
+				author: VERIFY_AUTHOR,
+				authorName: 'Browser check',
+				body: report.body,
+				routing: null,
+				card: report.card,
+				place: projectPlace(check.project),
+			})
+			setReport(sql, id, message.id)
+		}
+		this.push({ type: 'verification' })
+	}
+
+	// The hourly cron's upkeep of the checks.
+	tendVerifications() {
+		if (tendChecks(this.sql.bind(this))) this.push({ type: 'verification' })
 	}
 
 	githubLog(): GithubLogType {

@@ -33,6 +33,7 @@ import {
 import { githubLogQuery } from '@/lib/crew'
 import { projectsQuery } from '@/lib/projects'
 import { dayLabel, timeLabel } from '@/lib/format'
+import { CheckMark } from './verify-parts'
 import { Empty, Section } from './workspace-parts'
 
 // Titles and labels are anyone's text on a public repository. Everything
@@ -124,6 +125,15 @@ export function GithubLines({
 											deploy.project === projectKey &&
 											(!repo || sameRepo(deploy.repo, repo))
 									)}
+								/>
+							)}
+						{event.action === 'merged' &&
+							event.sha &&
+							repo &&
+							projectKey &&
+							project?.url && (
+								<CheckMark
+									at={{ project: projectKey, repo, number: event.number }}
 								/>
 							)}
 					</li>

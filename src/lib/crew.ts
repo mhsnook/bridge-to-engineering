@@ -58,6 +58,7 @@ import {
 import { adminFetch, adminRequest } from './api'
 import { focusQuery } from './focus'
 import { uploadOnce } from './images'
+import { verificationsQuery } from './verify'
 
 export const crewIcons: Record<CrewKey, LucideIcon> = {
 	'command-1': Star,
@@ -883,6 +884,7 @@ export function useCrewLive() {
 					['crew', 'kept'],
 					painterStylesQuery().queryKey,
 					githubLogQuery().queryKey,
+					verificationsQuery().queryKey,
 					runsQuery().queryKey,
 				]) {
 					void queryClient.invalidateQueries({ queryKey })
@@ -926,6 +928,11 @@ export function useCrewLive() {
 			if (event.type === 'github') {
 				void queryClient.invalidateQueries({
 					queryKey: githubLogQuery().queryKey,
+				})
+			}
+			if (event.type === 'verification') {
+				void queryClient.invalidateQueries({
+					queryKey: verificationsQuery().queryKey,
 				})
 			}
 			if (event.type === 'command') {
