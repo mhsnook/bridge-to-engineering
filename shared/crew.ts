@@ -28,8 +28,8 @@ export const roomNames: Record<RoomKey, string> = {
 	'command-2': 'Data, Data',
 	'product-1': 'Miles, Product',
 	'product-2': 'Keiko, Design',
-	'library-1': 'Hoshi, Library',
-	'learnership-1': 'Guinan, Learners',
+	'library-1': 'Hoshi, Content',
+	'learnership-1': 'Guinan, Growth',
 }
 
 export type CrewMember = {
@@ -107,14 +107,11 @@ export const crew: Record<CrewKey, CrewMember> = {
 		key: 'library-1',
 		name: 'Hoshi',
 		rank: null,
-		title: 'Learning content',
+		title: 'Content and docs',
 		looksAfter: [
-			'The phrase library: duplicates, near-duplicates and gaps',
-			'The phrase requests space, playlists and the template language',
-			'How learners and phrases spread across languages',
-			'When to hire a native-speaking translator',
-			'Comments, requests and phrases people write',
-			'Personal data that people post by mistake',
+			"Documentation: a project's README, guides, help pages and changelog",
+			'The content a project publishes: what is missing, duplicated or out of date',
+			'What people write and post in a project, and personal data they post by mistake',
 		],
 		schedule: null,
 		active: false,
@@ -123,8 +120,11 @@ export const crew: Record<CrewKey, CrewMember> = {
 		key: 'learnership-1',
 		name: 'Guinan',
 		rank: null,
-		title: 'Growth and retention',
-		looksAfter: ['Signups, invites and where new people come from'],
+		title: 'Growth and users',
+		looksAfter: [
+			'Signups, invites and where new people come from',
+			'Who uses each project, and what they ask for',
+		],
 		schedule: null,
 		active: false,
 	},
@@ -800,6 +800,18 @@ export const withImageLines = (
 	images: ReadonlyArray<MessageImageType>
 ) => [body, ...images.map(imageLine)].filter(Boolean).join('\n')
 
+// The admin's pick among answers agents gave side by side, kept on the
+// admin's message (`CrewMessageType.pick`, the message table's pick column).
+// Set and cleared with PUT and DELETE /api/crew/messages/:id/pick.
+export const AnswerPickSchema = z.object({
+	// The id of the agent's message the admin liked.
+	answer: z.string(),
+	by: z.string(),
+	at: z.string(),
+	why: z.string().nullable(),
+})
+export type AnswerPickType = z.infer<typeof AnswerPickSchema>
+
 export const CrewMessageSchema = z.object({
 	id: z.string(),
 	at: z.string(),
@@ -838,6 +850,12 @@ export const CrewMessageSchema = z.object({
 		.nullable(),
 	// Set on the room's line for a GitHub event, whose author is GITHUB_AUTHOR.
 	github: GithubEventSchema.nullable(),
+	// On an agent's message in a shared room: the admin's message that woke
+	// the run that posted it.
+	wokenBy: z.string().nullable(),
+	// On the admin's message: the answer they liked, of those two or more
+	// agents posted to it side by side.
+	pick: AnswerPickSchema.nullable(),
 })
 export type CrewMessageType = z.infer<typeof CrewMessageSchema>
 
@@ -1112,6 +1130,8 @@ export type RoomEvent =
 	// The weekly meeting changed.
 	| { type: 'command' }
 	| { type: 'charter'; room: CharterKeyType }
+	// A project's focus changed.
+	| { type: 'focus' }
 	| { type: 'common-knowledge' }
 	| { type: 'document'; id: number }
 	| { type: 'painter-styles' }

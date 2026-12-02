@@ -1,8 +1,10 @@
 import { Agent } from 'agents'
 import {
 	adminAuthor,
+	AnswerPickSchema,
 	isRoomKey,
 	isSharedPlace,
+	projectOfPlace,
 	projectPlace,
 	READY_ROOM,
 	type SharedPlaceType,
@@ -88,6 +90,13 @@ import {
 	type UnreadTimeline,
 	triageBriefingText,
 } from './briefing'
+import { type BriefedFocusType, type FocusRow, toFocus } from './focus'
+import {
+	FocusInputSchema,
+	focusOf,
+	type FocusInputType,
+	type FocusType,
+} from '../../shared/focus'
 import { clefRequest, readClefReply, type ClefExample } from './clef'
 import { answeredEntry, CHARTER_ACTIONS, editedEntry } from './charter'
 import { checkSave, startingDocuments, type SavedDocument } from './documents'
@@ -102,6 +111,8 @@ import {
 	personalDataRefusal,
 } from './github'
 import { optionLabel, paintingPickReports, sketchPickReports } from './picks'
+import { answering, pickNotes } from './answers'
+import { sideBySideAnswers } from '../../shared/answers'
 import {
 	daysBefore,
 	githubDeploys,
@@ -155,6 +166,8 @@ import { mainRunPosted, settledStatus, type PostRow, type RunKey } from './runs'
 import type { StepChange } from './steps'
 import { planReply } from './threads'
 import { keepsakesYaml } from './export'
+import { deleteKept, moveKept, readKept, type KeptResult } from './kept'
+import type { KeptMoveType, KeptRefType } from '../../shared/kept'
 import type { FeedbackOutcome, FeedbackTriageType } from '../../shared/feedback'
 import { withSql } from '../db'
 
@@ -180,9 +193,8 @@ export type Wake = {
 	alsoTo?: Array<CrewKey>
 }
 
-// The message table also has other_view_of and pick, from a removed
-// feature. Nothing reads or writes them; dropping a column is not worth a
-// migration.
+// The message table also has other_view_of, from a removed feature.
+// Nothing reads or writes it; dropping a column is not worth a migration.
 type MessageRow = {
 	id: string
 	at: string
@@ -203,6 +215,10 @@ type MessageRow = {
 	images: string | null
 	// JSON: GithubEventType.
 	github: string | null
+	woken_by: string | null
+	// JSON: AnswerPickType. Older rows hold { chosen, by, at }, from the
+	// removed other-view feature, which reads as no pick.
+	pick: string | null
 }
 
 type CharterRow = {
@@ -326,6 +342,10 @@ const toMessage = (row: MessageRow): CrewMessageType => ({
 			? { with: row.thread_with, closedAt: row.thread_closed_at }
 			: null,
 	github: row.github ? (JSON.parse(row.github) as GithubEventType) : null,
+	wokenBy: row.woken_by,
+	pick: row.pick
+		? (AnswerPickSchema.safeParse(JSON.parse(row.pick)).data ?? null)
+		: null,
 })
 
 const toDocumentSummary = (row: DocumentRow): DocumentSummaryType => ({
@@ -677,6 +697,15 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				position integer not null,
 				checked_at text
 			);
+			-- The admin's focus for each project, keyed by the project's key.
+			-- A project with no row is active with no stance.
+			create table if not exists focus (
+				project text primary key,
+				state text not null,
+				stance text not null default '',
+				milestone text,
+				updated_at text not null
+			);
 			-- Each webhook delivery's X-GitHub-Delivery, so a redelivery posts
 			-- nothing twice.
 			create table if not exists github_delivery (
@@ -737,6 +766,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			() => this.seedSunloProject(),
 			() => this.moveCommonRoomToSunlo(),
 			() => this.giveEachAgentItsRoom(),
+			() => this.addAnswerLinks(),
 			() => this.keyGithubLogByProject(),
 		]
 		if (version < migrations.length) {
@@ -977,6 +1007,17 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		if (!this.tableColumns('run').has('error')) {
 			this.sql`alter table run add column error text`
 		}
+	}
+
+	// An agent's message in a shared room names the admin's message whose run
+	// posted it, so the answers to one message can be found.
+	private addAnswerLinks() {
+		if (!this.tableColumns('message').has('woken_by')) {
+			this.sql`alter table message add column woken_by text`
+		}
+		this.sql`
+			create index if not exists message_woken_by on message (woken_by)
+			where woken_by is not null`
 	}
 
 	private addGithubLines() {
@@ -1282,6 +1323,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		body: string
 		card: CardType | null
 		place: PlaceType
+		// The run that posts: null for the main run, a side-thread's first
+		// message for a thread run. Only a main run's post can answer the
+		// admin, since run_message holds the main run's messages alone.
+		thread?: RunKey
 	}): { message: CrewMessageType; wake: Array<Wake> } {
 		const message = this.insert({
 			author: input.agent,
@@ -1290,6 +1335,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			routing: null,
 			card: input.card,
 			place: input.place,
+			wokenBy:
+				input.thread === null && isSharedPlace(input.place)
+					? this.wokenBy(input.agent, input.place)
+					: null,
 		})
 		const placeRoom = roomOfPlace(input.place)
 		if (input.card) {
@@ -1311,6 +1360,91 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			})
 		}
 		return { message, wake }
+	}
+
+	// The admin's message in `place` that the agent's current main run is
+	// answering: the earliest it received there that the agent has not
+	// answered yet, else the latest, when several joined one run.
+	private wokenBy(agent: CrewKey, place: SharedPlaceType) {
+		const asked = this.sql<{ id: string; answered: number }>`
+			select message.id, exists (
+				select 1 from message as answer
+				where answer.woken_by = message.id and answer.author = ${agent}
+			) as answered
+			from run_message
+			join message on message.id = run_message.message_id
+			where run_message.agent = ${agent} and message.place = ${place}
+				and message.author like 'admin:%'
+			order by message.at`
+		return answering(asked)
+	}
+
+	// The admin liked one of the answers two or more agents posted to their
+	// message, changed which, or took it back (`answer` null). Every agent
+	// that answered hears it on its next run, without waking.
+	pickAnswer(input: {
+		messageId: string
+		answer: string | null
+		why: string | null
+		name: string
+	}):
+		| { ok: true; message: CrewMessageType }
+		| { ok: false; status: 404 | 409; error: string } {
+		const question = this.messageById(input.messageId)
+		if (!question || !isSharedPlace(question.place)) {
+			return { ok: false, status: 404, error: 'No such message' }
+		}
+		const answers = sideBySideAnswers(
+			question,
+			this.sql<MessageRow>`
+				select * from message where woken_by = ${question.id}
+				order by at`.map(toMessage)
+		)
+		if (!answers) {
+			return {
+				ok: false,
+				status: 409,
+				error: 'Fewer than two agents answered this message',
+			}
+		}
+		if (input.answer && !answers.some((a) => a.id === input.answer)) {
+			return {
+				ok: false,
+				status: 404,
+				error: 'That is not one of the answers to this message',
+			}
+		}
+		const previous = question.pick
+		const unchanged = input.answer
+			? previous?.answer === input.answer && previous.why === input.why
+			: !previous
+		if (unchanged) return { ok: true, message: question }
+		const next = input.answer
+			? { answer: input.answer, by: input.name, at: now(), why: input.why }
+			: null
+		this.sql`
+			update message set pick = ${next ? JSON.stringify(next) : null}
+			where id = ${question.id}`
+		const room =
+			this.sharedRooms().find((shared) => shared.place === question.place)
+				?.name ?? 'a shared room'
+		const notes = pickNotes(
+			{
+				question,
+				answers,
+				room: room.replace(/^The /, 'the '),
+				previous,
+				next,
+			},
+			(agent, note) =>
+				this.sql`
+					delete from admin_change where agent = ${agent} and what = ${note}
+					returning id`.length > 0
+		)
+		for (const { agent, note } of notes) this.adminChanged(agent, note)
+		const message = { ...question, pick: next }
+		this.push({ type: 'message', message })
+		return { ok: true, message }
 	}
 
 	// ---- Side-threads ------------------------------------------------------
@@ -1460,6 +1594,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			adminChanges: this.takeAdminChanges(agent),
 			commonKnowledge: this.commonKnowledge(),
 			projects: this.briefedProjects(),
+			focus: this.briefedFocus(),
 			sitrep: this.sitrep(),
 			charter: this.charter(roomOf(agent)),
 			workspace: this.workspace(agent),
@@ -1681,6 +1816,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			adminChanges: this.takeAdminChanges(agent),
 			commonKnowledge: this.commonKnowledge(),
 			projects: this.briefedProjects(),
+			focus: this.briefedFocus(),
+			wokenIn: projectOfPlace(
+				(messageId && this.messageById(messageId)?.place) || ''
+			),
 			sitrep: this.sitrep(),
 			documents: this.documents(room),
 			github: githubAccess[agent]
@@ -3001,6 +3140,44 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return { ok: true }
 	}
 
+	// Every project's focus, in the projects' order, with the default for a
+	// project the admin has not set one for.
+	focus(): Array<FocusType> {
+		return focusOf(
+			this.projects(),
+			this.sql<FocusRow>`select * from focus`.map(toFocus)
+		)
+	}
+
+	// Only the admin writes a project's focus. False for a project the room
+	// does not have.
+	setFocus(project: string, input: FocusInputType) {
+		if (!this.sql`select 1 from project where key = ${project}`.length) {
+			return false
+		}
+		const { state, stance, milestone } = FocusInputSchema.parse(input)
+		this.sql`
+			insert into focus (project, state, stance, milestone, updated_at)
+			values (${project}, ${state}, ${stance}, ${milestone}, ${now()})
+			on conflict (project) do update set
+				state = excluded.state,
+				stance = excluded.stance,
+				milestone = excluded.milestone,
+				updated_at = excluded.updated_at`
+		this.push({ type: 'focus' })
+		return true
+	}
+
+	private briefedFocus(): Array<BriefedFocusType> {
+		const projects = this.projects()
+		const names = new Map(projects.map((p) => [p.key, p.name]))
+		const rows = this.sql<FocusRow>`select * from focus`.map(toFocus)
+		return focusOf(projects, rows).map((focus) => ({
+			...focus,
+			name: names.get(focus.project) ?? focus.project,
+		}))
+	}
+
 	// Each project with the rules the admin keeps for it, for a briefing.
 	private briefedProjects(): Array<BriefedProjectType> {
 		const rules = this.sql<Pick<CharterRow, 'room' | 'text'>>`
@@ -3023,6 +3200,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			this.sql`delete from charter where room = ${projectPlace(key)}`
 			forgetProjectRepos(this.sql.bind(this), key)
 			this.push({ type: 'charter', room: projectPlace(key) })
+			this.sql`delete from focus where project = ${key}`
+			this.push({ type: 'focus' })
 			this.push({ type: 'github' })
 		}
 		return removed
@@ -3048,6 +3227,37 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	keepsakes(at: string) {
 		return keepsakesYaml(this.sql.bind(this), at)
+	}
+
+	// ---- The settings page: everything kept, in bulk (worker/crew/kept.ts) ---
+
+	kept() {
+		return readKept(this.sql.bind(this))
+	}
+
+	deleteKept(items: Array<KeptRefType>) {
+		return this.keptBatch(() => deleteKept(this.sql.bind(this), items, now()))
+	}
+
+	moveKept(input: KeptMoveType) {
+		return this.keptBatch(() => moveKept(this.sql.bind(this), input, now()))
+	}
+
+	private keptBatch(
+		batch: () => KeptResult | { error: string }
+	): { count: number } | { error: string } {
+		return this.ctx.storage.transactionSync(() => {
+			const result = batch()
+			if ('error' in result) return result
+			for (const { agent, what } of result.notices) {
+				this.adminChanged(agent, what)
+			}
+			for (const room of result.charters) {
+				this.push({ type: 'charter', room: room as CharterKeyType })
+			}
+			if (result.knowledge) this.push({ type: 'common-knowledge' })
+			return { count: result.count }
+		})
 	}
 
 	commonKnowledge(): Array<CommonKnowledgeType> {
@@ -3437,6 +3647,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		parent?: string | null
 		threadWith?: CrewKey
 		github?: GithubEventType
+		wokenBy?: string | null
 	}): CrewMessageType {
 		const row: MessageRow = {
 			id: `${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}`,
@@ -3456,10 +3667,12 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			thread_run_at: null,
 			images: input.images?.length ? JSON.stringify(input.images) : null,
 			github: input.github ? JSON.stringify(input.github) : null,
+			woken_by: input.wokenBy ?? null,
+			pick: null,
 		}
 		this.sql`
-			insert into message (id, at, author, author_name, body, routing, card, answer, place, parent, receipt, thread_with, images, github)
-			values (${row.id}, ${row.at}, ${row.author}, ${row.author_name}, ${row.body}, ${row.routing}, ${row.card}, ${row.answer}, ${row.place}, ${row.parent}, ${row.receipt}, ${row.thread_with}, ${row.images}, ${row.github})`
+			insert into message (id, at, author, author_name, body, routing, card, answer, place, parent, receipt, thread_with, images, github, woken_by)
+			values (${row.id}, ${row.at}, ${row.author}, ${row.author_name}, ${row.body}, ${row.routing}, ${row.card}, ${row.answer}, ${row.place}, ${row.parent}, ${row.receipt}, ${row.thread_with}, ${row.images}, ${row.github}, ${row.woken_by})`
 		const message = toMessage(row)
 		const threadIn = row.parent ? this.messageById(row.parent)?.place : null
 		this.push(

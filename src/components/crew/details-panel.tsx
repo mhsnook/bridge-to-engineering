@@ -49,6 +49,7 @@ import {
 } from './charter-panel'
 import { CrewCharterSection } from './common-knowledge-panel'
 import { DocumentView } from './document-view'
+import { FocusPanel, ProjectFocusPanel } from './focus-panel'
 import { AgentAvatar, ChangeCard, RoomCard } from './crew-parts'
 import { EditableEntry } from './editable-entry'
 import { GithubLogSection, GithubLogsByProject } from './github-log'
@@ -129,6 +130,15 @@ export function DetailsPanel({
 					content: <ProjectFacts project={project} />,
 				},
 				{
+					key: 'focus',
+					title: 'Focus',
+					content: (
+						<Suspense fallback={loading}>
+							<ProjectFocusPanel project={project} />
+						</Suspense>
+					),
+				},
+				{
 					key: 'project-rules',
 					title: `${project.name}'s charter`,
 					content: (
@@ -163,6 +173,15 @@ export function DetailsPanel({
 		: room === CREW
 			? [
 					documentsSection,
+					{
+						key: 'focus',
+						title: 'Focus',
+						content: (
+							<Suspense fallback={loading}>
+								<FocusPanel />
+							</Suspense>
+						),
+					},
 					{
 						key: 'charter',
 						title: 'Charter',

@@ -114,7 +114,7 @@ export function crewTools(
 		const { message, wake: wakes } = await writeAndWake(
 			step,
 			input.body,
-			async () => (await roomFor()).postFromAgent({ agent, ...input })
+			async () => (await roomFor()).postFromAgent({ agent, thread, ...input })
 		)
 		return {
 			messageId: message.id,
@@ -125,7 +125,7 @@ export function crewTools(
 	const postToCrew = defineTool({
 		name: 'post_to_shared_room',
 		description:
-			'Post a message in a shared room, where the admin and the other agents read it: `room` is "ready" for the Ready Room, or a project\'s key for that project\'s room. Answer a <shared-room-message> with its own `room`. Write @Name to address a crew member. Add `options` (2 or 3 short button labels, such as "Hide it" and "Show me") only when you need the admin to choose; their answer comes back to you.',
+			'Post a message in a shared room, where the admin and the other agents read it: `room` is "ready" for the Ready Room, or a project\'s key for that project\'s room. Answer a <shared-room-message> with its own `room`; when it woke others too, answer only your own part. Write @Name to address a crew member. Add `options` (2 or 3 short button labels, such as "Hide it" and "Show me") only when you need the admin to choose; their answer comes back to you.',
 		input: v.object({
 			room: SharedRoom,
 			body: Text,
@@ -351,7 +351,7 @@ Their answer comes back to you.`,
 	const addTodo = defineTool({
 		name: 'add_todo',
 		description:
-			'Add a to-do to your own list, for work you will do. `note` is a short status line, such as "About half written" or "Waiting on Library".',
+			'Add a to-do to your own list, for work you will do. `note` is a short status line, such as "About half written" or "Waiting on Data".',
 		input: v.object({
 			text: v.pipe(Text, v.maxLength(200)),
 			note: v.optional(v.pipe(Text, v.maxLength(80))),
