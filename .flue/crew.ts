@@ -245,13 +245,13 @@ export async function deliverDm(
 ) {
 	const target = crewAgents()[agent]
 	if (!target) return
+	const room = await roomFor()
+	await room.queueDm({ agent, messageId })
 	const receipt = await dispatch(target, {
 		id: MAIN_RUN,
 		message: { kind: 'user', body },
 	})
-	await (
-		await roomFor()
-	).trackDm({ agent, messageId, submission: receipt.submissionId })
+	await room.trackDm({ agent, messageId, submission: receipt.submissionId })
 }
 
 // Follows one submission in an agent's `memory` until it settles. A failed

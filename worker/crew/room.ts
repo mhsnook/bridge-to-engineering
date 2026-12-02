@@ -1059,10 +1059,12 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			-- One row for each message the admin sent as a user turn. A run
 			-- claims the oldest unclaimed one as its trigger, and the room saves
 			-- the streamed reply as reply_id.
+			-- The row is written before the turn is sent, so the run can claim it
+			-- as soon as it starts; submission follows once Flue admits the turn.
 			create table if not exists dm_turn (
-				submission text primary key,
+				message_id text primary key,
 				agent text not null,
-				message_id text not null,
+				submission text,
 				at text not null,
 				claimed integer not null default 0,
 				reply_id text,
@@ -1217,7 +1219,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			submission: string
 			agent: CrewKey
 			message_id: string
-		}>`select submission, agent, message_id from dm_turn where done = 0`) {
+		}>`
+			select submission, agent, message_id from dm_turn
+			where done = 0 and submission is not null`) {
 			void this.relayDm({
 				agent: turn.agent,
 				messageId: turn.message_id,
@@ -2381,14 +2385,21 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	setStreamsReplies(agent: CrewKey, on: boolean) {
 		if (on) this.sql`insert or ignore into dm_stream (agent) values (${agent})`
 		else this.sql`delete from dm_stream where agent = ${agent}`
-		this.push({ type: 'workspace', agent })
+		this.push({ type: 'streaming', agent })
 	}
 
-	// The admin's message went to the agent as a user turn: follow the reply.
+	// The admin's message is about to go to the agent as a user turn.
+	queueDm(input: { agent: CrewKey; messageId: string }) {
+		this.sql`
+			insert or ignore into dm_turn (message_id, agent, at)
+			values (${input.messageId}, ${input.agent}, ${now()})`
+	}
+
+	// Flue admitted the turn: follow the reply.
 	trackDm(input: { agent: CrewKey; messageId: string; submission: string }) {
 		this.sql`
-			insert or ignore into dm_turn (submission, agent, message_id, at)
-			values (${input.submission}, ${input.agent}, ${input.messageId}, ${now()})`
+			update dm_turn set submission = ${input.submission}
+			where message_id = ${input.messageId}`
 		void this.relayDm(input)
 	}
 
@@ -2396,8 +2407,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return (
 			this.sql<{ message_id: string }>`
 				update dm_turn set claimed = 1
-				where submission = (
-					select submission from dm_turn
+				where message_id = (
+					select message_id from dm_turn
 					where agent = ${agent} and claimed = 0
 					order by at limit 1
 				)
@@ -2415,7 +2426,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const apply = (cuts: Array<DmCut>) => {
 			for (const piece of cuts) this.applyDmCut(turn, piece)
 		}
-		let unread = false
+		let read = false
 		try {
 			// A static import would load the agents into the room's module,
 			// and .flue/crew.ts imports this file.
@@ -2423,14 +2434,32 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			await readDm(turn.agent, turn.submission, (chunk) =>
 				apply(cut.feed(chunk as DmChunk))
 			)
+			read = cut.opened
 		} catch (error) {
-			unread = true
 			console.error('Could not read a streamed reply', error)
 		} finally {
-			apply(cut.finish())
+			// Half a reply read is not saved as the whole of it: the agent is
+			// asked to post it again instead.
+			if (read) apply(cut.finish())
+			else this.dropDm(turn)
 			dispose()
 		}
-		if (unread) await this.dmUnread(turn)
+		if (!read) await this.dmUnread(turn)
+	}
+
+	private dropDm(turn: { agent: CrewKey; messageId: string }) {
+		if (this.dmLive.get(turn.agent)?.messageId === turn.messageId) {
+			this.dmLive.delete(turn.agent)
+		}
+		this.sql`
+			update dm_turn set done = 1, claimed = 1
+			where message_id = ${turn.messageId}`
+		this.push({
+			type: 'dm-delta',
+			agent: turn.agent,
+			messageId: turn.messageId,
+			text: null,
+		})
 	}
 
 	private applyDmCut(
@@ -2461,7 +2490,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			: null
 		this.sql`
 			update dm_turn set done = 1, claimed = 1, reply_id = ${reply}
-			where submission = ${turn.submission}`
+			where message_id = ${turn.messageId}`
 		this.push({
 			type: 'dm-delta',
 			agent: turn.agent,
@@ -2486,10 +2515,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// The room could not read the reply from Flue, so the agent is asked to
 	// post it the old way.
-	private async dmUnread(turn: { agent: CrewKey; submission: string }) {
-		const row = this.sql<{ reply_id: string | null }>`
-			select reply_id from dm_turn where submission = ${turn.submission}`[0]
-		if (row?.reply_id) return
+	private async dmUnread(turn: { agent: CrewKey }) {
 		const { deliver } = await import('../../.flue/crew')
 		await deliver(
 			turn.agent,

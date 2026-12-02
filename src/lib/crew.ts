@@ -928,6 +928,7 @@ export function useCrewLive() {
 					githubLogQuery().queryKey,
 					verificationsQuery().queryKey,
 					runsQuery().queryKey,
+					['crew', 'streaming'],
 					ritualsQuery().queryKey,
 					parkedQuery().queryKey,
 				]) {
@@ -1024,12 +1025,21 @@ export function useCrewLive() {
 				}
 			}
 			if (event.type === 'dm-delta') {
-				queryClient.setQueryData<DmLive>(
+				const { messageId, text } = event
+				queryClient.setQueryData(
 					dmLiveKey(event.agent),
-					event.text === null
-						? null
-						: { messageId: event.messageId, text: event.text }
+					(live: DmLive | undefined): DmLive =>
+						text !== null
+							? { messageId, text }
+							: live?.messageId === messageId
+								? null
+								: (live ?? null)
 				)
+			}
+			if (event.type === 'streaming') {
+				void queryClient.invalidateQueries({
+					queryKey: streamingQuery(event.agent).queryKey,
+				})
 			}
 			if (event.type === 'workspace') {
 				void queryClient.invalidateQueries({

@@ -107,4 +107,57 @@ describe('dmSegmenter', () => {
 		expect(cut.finish()).toEqual([])
 		expect(cut.ended).toBe(true)
 	})
+
+	it('starts a new paragraph for each model step', () => {
+		expect(
+			run('dm', [
+				user('dm'),
+				text('Let me check.'),
+				{ type: 'message-completed' },
+				text('It merged.'),
+				settled('dm'),
+			]).at(-1)
+		).toEqual({ type: 'end', text: 'Let me check.\n\nIt merged.' })
+	})
+
+	it('does not end at an advisory that is not an input', () => {
+		const advisory: DmChunk = {
+			type: 'message-appended',
+			message: { purpose: 'advisory' },
+		}
+		expect(
+			run('dm', [user('dm'), text('A'), advisory, text('B'), settled('dm')]).at(
+				-1
+			)
+		).toEqual({ type: 'end', text: 'AB' })
+	})
+
+	it('picks the reply up from a reset snapshot that holds the DM', () => {
+		const reset: DmChunk = {
+			type: 'conversation-reset',
+			snapshot: {
+				messages: [
+					{ role: 'user', purpose: 'user', submissionId: 'dm' },
+					{
+						role: 'assistant',
+						purpose: 'assistant',
+						parts: [{ type: 'text', text: 'So far.' }],
+					},
+				],
+			},
+		}
+		const cut = dmSegmenter('dm')
+		const cuts = [reset, text(' More.'), settled('dm')].flatMap((c) =>
+			cut.feed(c)
+		)
+		expect(cut.opened).toBe(true)
+		expect(cuts.at(-1)).toEqual({ type: 'end', text: 'So far. More.' })
+	})
+
+	it('says when the stream never showed the DM', () => {
+		const cut = dmSegmenter('dm')
+		cut.feed(user('other'))
+		cut.feed(settled('dm'))
+		expect(cut.opened).toBe(false)
+	})
 })

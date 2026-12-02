@@ -1174,3 +1174,5 @@ export type RoomEvent =
 	// The agent's streamed reply to the admin's message `messageId` so far,
 	// whole each time, or null once the reply is saved or came to nothing.
 	| { type: 'dm-delta'; agent: CrewKey; messageId: string; text: string | null }
+	// The admin turned streamed replies on or off for this agent's room.
+	| { type: 'streaming'; agent: CrewKey }
