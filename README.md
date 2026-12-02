@@ -2,7 +2,7 @@
 
 A personal engineering companion: a group chat with AI agents that plan work, design screens and keep track of what is unfinished, with memories you control. It runs as one Cloudflare Worker, which serves the app's static files and its `/api`, and keeps its own data in a Durable Object.
 
-It began as the admin app inside [Sunlo](https://github.com/mhsnook/sunlo), and this repository's history before the move is that app's. Some of it still assumes Sunlo: the activity queries, the database reader and the feedback source. Those are becoming settings of a project ("Projects", below).
+It began as the admin app inside [Sunlo](https://github.com/mhsnook/sunlo), and this repository's history before the move is that app's. Some of it still assumes Sunlo: the activity queries and the database reader. Those are becoming settings of a project ("Projects", below).
 
 ## Sign-in
 
@@ -66,7 +66,7 @@ What reads a project's fields:
 - The GitHub log, the agents' GitHub tools and filing a draft follow one repository for now: the oldest project's that has one (`githubProject` in `worker/crew/room.ts`). The log's tables are keyed by issue number alone, so they hold one repository until they are keyed by project.
 - The ticks on a merged pull request ask the project's app for its `version.json` at the project's URL.
 
-`run_sql`, the Activity page and feedback still read Sunlo's database, through the one Hyperdrive binding.
+`run_sql` and the Activity page still read Sunlo's database, through the one Hyperdrive binding. Each project's feedback comes from an endpoint it serves ("Feedback", below).
 
 ## The crew
 
@@ -309,14 +309,14 @@ Every model call the admin Worker makes, for the agents, CLEF, the painter and v
 
 ### Feedback
 
-Not working at the moment. Sunlo's app has a `/feedback` page that writes to `public.feedback`, and the crew triaged those rows here. The text of a row was read through the admin's Sunlo session, which this app no longer has, so `GET /api/feedback` and `POST /api/feedback/triage` answer 501 until a project brings a feedback reader of its own.
+People send feedback from inside each project's own app, and the app keeps it. Ready Room reads it from an endpoint the project serves, shows it on the Feedback page and hands it to a triage run. It keeps none of the text: only which items the crew was given and how it triaged them. `docs/feedback-endpoint.md` says what a project's endpoint must do, for someone adding one to their app.
 
-What is still here, for that reader to use:
-
-- **`admin_reader` can't read the text.** It sees only `id`, `created_at`, `uid`, `kind` and `lang` of `feedback`, so `run_sql` can count feedback but never read a message, a page or an email. Feedback is the one place where a stranger writes straight to the crew, so its text must never reach a conversation that can act.
-- **Triage runs apart.** `startTriage` in `.flue/crew.ts` starts a run in a conversation of its own (`triage:<time>`), apart from Miles's `memory` conversation. `useTriageRun` in `.flue/agents/use-crew-member.ts` gives it only `triage_feedback` and the read-only GitHub tools, so it cannot post, remember, write a document or change GitHub.
-- **Triage.** `triage_feedback` records an outcome for one item: filed, planned, duplicate, for the admin, not planned, or spam, with the room it belongs to and a note. It refuses an id that no triage run was given (`feedback_offer`). The triage lives in the room's `feedback_triage` table, keyed by the row's id.
-- **The Feedback page** (`/feedback`, linked beside Activity) lists what waits for triage, or everything, with each item's triage.
+- **A project's source.** On the Feedback page, each project has a "Feedback source": the endpoint's URL. Its token is a Worker secret named after the project, `FEEDBACK_TOKEN_` and the key in capitals with dashes as underscores (`FEEDBACK_TOKEN_SUNLO`), set with `wrangler secret put`. The page names the secret and says whether it is set, and never sees the token. The Worker reads no other secret for a project, so a source cannot send another project's token, or any other secret, to its URL. The room keeps each source in `feedback_source`, keyed by project, and removing a project removes it.
+- **Reading.** The Worker reads every project's endpoint each time the Feedback page loads (`worker/feedback.ts`): HTTPS only (plain HTTP only to `localhost`, for local development), no credentials or query in the URL, the token in a bearer header, no redirects, 15 seconds and 5 pages of 100 at most, and 1 MB an answer. Every answer is checked against `EndpointPageSchema` in `shared/feedback.ts`; messages and pages are cut to a length, control characters are dropped, and fields the schema does not name are dropped unread. When a project has no source, or its endpoint fails, its section of the page says so and the other projects still show. The room keeps a cursor per source, before which every item is triaged and more than 30 days old, so a long history is not read on every load.
+- **The page** (`/feedback`, linked beside Activity) lists each project's feedback, what waits for triage or everything, with each item's triage. When the project gives a link for an item, the page links to it, for replying from the project; Ready Room never sees a reply address.
+- **Triage runs apart.** "Triage now" reads a project's 30 oldest untriaged items and starts a run on them (`startTriage` in `.flue/crew.ts`), in a conversation of its own (`triage:<time>`) that carries the project. `useTriageRun` in `.flue/agents/use-crew-member.ts` gives it only `triage_feedback` and the read-only GitHub tools, so it cannot post, remember, write a document or change GitHub. The text reaches that run's first message and nowhere else: not the room, a briefing, a socket event or a log. Triage is started by hand.
+- **Triage.** `triage_feedback` records an outcome for one item of the run's project: filed, planned, duplicate, for the admin, not planned, or spam, with the room it belongs to and a note. It refuses an id that no triage run was given (`feedback_offer`). The triage lives in the room's `feedback_triage` table, keyed by project and the item's id.
+- **`admin_reader` can't read Sunlo's feedback text.** It sees only `id`, `created_at`, `uid`, `kind` and `lang` of `feedback`, so `run_sql` can count Sunlo's feedback but never read a message, a page or an email. Feedback is the one place where a stranger writes straight to the crew, so its text must never reach a conversation that can act, and the token that reads it is not the credential the agents query with.
 
 ### GitHub: milestones and epics
 
@@ -433,4 +433,4 @@ The Worker is named `ready-room` and serves `ready.emju.in`. Workers Builds (Clo
 
 The Worker reaches Sunlo's database through [Hyperdrive](https://developers.cloudflare.com/hyperdrive/), bound as `HYPERDRIVE` in `wrangler.jsonc`. The Hyperdrive config holds the production connection string for `admin_reader`, so the Worker has no database secret of its own. Hyperdrive is required, not an optimisation: Supabase signs its database certificates with its own CA, which a Worker's TLS socket cannot verify, and from Cloudflare's network that handshake hangs rather than failing. If the database stops answering, every route that reads it returns a 500 after 15 seconds instead of hanging, and the Worker logs the reason.
 
-GitHub issue filing needs three optional secrets, set with `wrangler secret put` or in the dashboard: `GITHUB_APP_ID`, `GITHUB_APP_INSTALLATION_ID` and `GITHUB_APP_PRIVATE_KEY` ("GitHub: milestones and epics", above). GitHub's webhook needs `GITHUB_WEBHOOK_SECRET` ("GitHub's running log", above). Signed image links need `IMAGE_URL_SECRET` ("Images", above).
+GitHub issue filing needs three optional secrets, set with `wrangler secret put` or in the dashboard: `GITHUB_APP_ID`, `GITHUB_APP_INSTALLATION_ID` and `GITHUB_APP_PRIVATE_KEY` ("GitHub: milestones and epics", above). GitHub's webhook needs `GITHUB_WEBHOOK_SECRET` ("GitHub's running log", above). Signed image links need `IMAGE_URL_SECRET` ("Images", above). Each project's feedback endpoint needs its token as `FEEDBACK_TOKEN_<KEY>` ("Feedback", above).
