@@ -9,6 +9,7 @@ import {
 	draftBody,
 	isCrewKey,
 	mainRepo,
+	usernameWordsNote,
 	type CrewMessageType,
 	type GithubDraftType,
 } from '../../../shared/crew'
@@ -78,6 +79,14 @@ export function GithubCard({
 					data-key={at.repo}
 				>
 					{message.answer ? 'On' : 'For'} {at.repo}
+				</p>
+			)}
+			{!!message.card?.usernameWords?.length && (
+				<p
+					className="text-muted-foreground text-xs"
+					data-testid="github-draft-username-words"
+				>
+					{usernameWordsNote(message.card.usernameWords)}.
 				</p>
 			)}
 			{editing ? (
