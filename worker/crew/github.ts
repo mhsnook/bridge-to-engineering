@@ -271,6 +271,16 @@ export function githubClient(request: Request, repository: string) {
 			}
 			return { items, complete: false }
 		},
+
+		// The open Dependabot alerts, as GitHub returns them
+		// (worker/crew/security.ts). Needs the App's "Dependabot alerts: read".
+		async dependabotAlerts(): Promise<Array<unknown>> {
+			const { data } = await request(
+				'GET /repos/{owner}/{repo}/dependabot/alerts',
+				{ ...at, state: 'open', per_page: 100 }
+			)
+			return data
+		},
 	}
 }
 

@@ -32,6 +32,7 @@ import {
 	feedbackTools,
 } from '../tools/feedback'
 import { githubTools } from '../tools/github'
+import { securityTools } from '../tools/security'
 import { STANDARDS_NOTES, standardTools } from '../tools/standards'
 import { handbookTools } from '../tools/handbook'
 import { parkedTools } from '../tools/rituals'
@@ -108,6 +109,7 @@ export function useCrewMember(
 		for (const tool of githubTools(agent, github, run, messageId ?? null)) {
 			useTool(tool)
 		}
+		for (const tool of securityTools(run, messageId ?? null)) useTool(tool)
 	}
 	const database = options.database ?? true
 	if (database) {
