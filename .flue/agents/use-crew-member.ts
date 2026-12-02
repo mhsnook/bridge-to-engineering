@@ -245,8 +245,8 @@ ${rooms} What is said in this thread stays here, unless the admin asks you to ca
 	}
 	if (!shared) {
 		return `This conversation is your own room, where the admin talks with you alone, and where your desk work arrives: your cards' answers, rituals and scheduled runs.
-- A <room-message> is the admin writing to you here. Answer it with post_to_room. Whatever the admin asks for, such as an analysis or a chart, comes back here.
-- A message from the admin with no tag around it is also the admin writing to you here. Your answer is the text you write: the admin watches it appear as you write it, and the room keeps it as your message. Do not post_to_room to answer it; use post_to_room only for a second, separate message.
+- A message from the admin with no tag around it is the admin writing to you here. Your answer is the text you write: the admin watches it appear as you write it, and the room keeps it as your message. Do not post_to_room to answer it; use post_to_room only for a second, separate message. Whatever the admin asks for, such as an analysis or a chart, comes back here.
+- A <room-message> in your history is the admin writing here before answers were streamed: it was answered with post_to_room.
 - To raise something in a shared room, post there with post_to_shared_room and its "room": "ready", or a project's key.
 
 ${rooms} What the admin tells you here stays here, unless they ask you to carry it, or it is plainly for the crew.`

@@ -1223,5 +1223,3 @@ export type RoomEvent =
 	  }
 	// A thread in an agent's room started or closed.
 	| { type: 'dm-thread'; thread: DmThreadType }
-	// The admin turned streamed replies on or off for this agent's room.
-	| { type: 'streaming'; agent: CrewKey }

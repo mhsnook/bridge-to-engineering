@@ -1082,9 +1082,6 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			);
 			create index if not exists verification_pr
 				on verification (project, repo, number);
-			-- The agents whose own room takes the admin's message as a user turn,
-			-- with the reply streamed (README, "Streamed replies").
-			create table if not exists dm_stream (agent text primary key);
 			-- One row for each message the admin sent as a user turn. A run
 			-- claims the oldest unclaimed one as its trigger, and the room saves
 			-- the streamed reply as reply_id.
@@ -1704,14 +1701,13 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const body = [...stacked, withImageLines(input.body, input.images)].join(
 			'\n'
 		)
-		const streams = this.streamsReplies(input.room)
 		const wake = wakesFor(routing, routing.agents, {
 			body,
 			messageId: message.id,
 			place,
 		})
 		for (const one of wake) {
-			if (streams && one.agent === input.room) one.userTurn = true
+			if (one.agent === input.room) one.userTurn = true
 		}
 		return { message, wake }
 	}
@@ -2477,10 +2473,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	// The thread's agent hears the admin's message in the thread's
-	// conversation as a user turn, whatever the room's streaming switch says:
-	// as a signal, its answer had to be a post_to_room call, and a model that
-	// wrote it as text left the admin with nothing. A planned agent hears
-	// nothing until it starts.
+	// conversation as a user turn. A planned agent hears nothing until it
+	// starts.
 	private dmWake(
 		agent: CrewKey,
 		root: string,
@@ -2963,19 +2957,6 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		{ agent: CrewKey; run: RunKey; messageId: string; text: string }
 	>()
 	private dmPushTimer: ReturnType<typeof setTimeout> | null = null
-
-	streamsReplies(agent: CrewKey): boolean {
-		return (
-			this.sql<{ agent: string }>`
-				select agent from dm_stream where agent = ${agent}`.length > 0
-		)
-	}
-
-	setStreamsReplies(agent: CrewKey, on: boolean) {
-		if (on) this.sql`insert or ignore into dm_stream (agent) values (${agent})`
-		else this.sql`delete from dm_stream where agent = ${agent}`
-		this.push({ type: 'streaming', agent })
-	}
 
 	// The admin's message is about to go to the agent as a user turn, in its
 	// `memory` or in a thread's conversation.

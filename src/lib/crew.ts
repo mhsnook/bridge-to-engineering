@@ -99,31 +99,6 @@ export const workspaceQuery = (agent: CrewKey) =>
 		staleTime: Infinity,
 	})
 
-// Whether the agent's own room streams its replies ("Replies" in the room's
-// details).
-export const streamingQuery = (room: RoomKey) =>
-	queryOptions({
-		queryKey: ['crew', 'streaming', room],
-		queryFn: async () =>
-			z
-				.object({ on: z.boolean() })
-				.parse(await adminFetch(`crew/rooms/${room}/streaming`)).on,
-		staleTime: Infinity,
-	})
-
-export function useSetStreaming(room: RoomKey) {
-	const queryClient = useQueryClient()
-	return useMutation({
-		mutationFn: (on: boolean) =>
-			adminFetch(`crew/rooms/${room}/streaming`, {
-				method: 'PUT',
-				json: { on },
-			}),
-		onSuccess: (_, on) =>
-			queryClient.setQueryData(streamingQuery(room).queryKey, on),
-	})
-}
-
 // The agent's streamed reply in progress, in its room's timeline or in one
 // of its threads (`thread`, the thread's first message), which only the
 // live socket fills.
@@ -1060,7 +1035,6 @@ export function useCrewLive() {
 					githubLogQuery().queryKey,
 					verificationsQuery().queryKey,
 					runsQuery().queryKey,
-					['crew', 'streaming'],
 					ritualsQuery().queryKey,
 					parkedQuery().queryKey,
 				]) {
@@ -1168,11 +1142,6 @@ export function useCrewLive() {
 								? null
 								: (live ?? null)
 				)
-			}
-			if (event.type === 'streaming') {
-				void queryClient.invalidateQueries({
-					queryKey: streamingQuery(event.agent).queryKey,
-				})
 			}
 			if (event.type === 'workspace') {
 				void queryClient.invalidateQueries({

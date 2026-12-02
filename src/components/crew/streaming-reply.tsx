@@ -1,6 +1,4 @@
-import { useSuspenseQuery } from '@tanstack/react-query'
 import { Bubble } from '@/components/ui/bubble'
-import { toastError } from '@/components/ui/sonner'
 import {
 	Message,
 	MessageAvatar,
@@ -8,7 +6,7 @@ import {
 	MessageHeader,
 } from '@/components/ui/message'
 import { displayName, type CrewKey } from '../../../shared/crew'
-import { streamingQuery, useDmLive, useSetStreaming } from '@/lib/crew'
+import { useDmLive } from '@/lib/crew'
 import { AgentAvatar, CrewText } from './crew-parts'
 
 // The agent's reply as it streams, under the timeline. The saved message
@@ -53,32 +51,3 @@ export const useStreamingLength = (
 	agent: CrewKey,
 	thread: string | null = null
 ) => useDmLive(agent, thread)?.text.length ?? 0
-
-// The switch for streamed replies in an agent's own room. Off, a message
-// reaches the agent as before and the reply arrives whole.
-export function StreamingSetting({ agent }: { agent: CrewKey }) {
-	const { data: on } = useSuspenseQuery(streamingQuery(agent))
-	const setStreaming = useSetStreaming(agent)
-	return (
-		<div className="flex items-start gap-2 pt-2 text-sm">
-			<input
-				id={`streaming-${agent}`}
-				type="checkbox"
-				checked={on}
-				disabled={setStreaming.isPending}
-				aria-label="Stream replies in this room"
-				data-testid="streaming-switch"
-				className="mt-0.5"
-				onChange={(event) =>
-					setStreaming.mutate(event.target.checked, {
-						onError: (error) => toastError(error.message),
-					})
-				}
-			/>
-			<label htmlFor={`streaming-${agent}`}>
-				Stream replies in this room: your message joins {displayName(agent)}
-				&apos;s running conversation, and you watch the answer as it is written.
-			</label>
-		</div>
-	)
-}

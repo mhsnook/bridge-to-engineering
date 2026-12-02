@@ -1,6 +1,5 @@
 import { Suspense, type ReactNode } from 'react'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
-import { StreamingSetting } from './streaming-reply'
 import {
 	useQuery,
 	useQueryClient,
@@ -259,15 +258,6 @@ export function DetailsPanel({
 								},
 							]
 						: []),
-					{
-						key: 'replies',
-						title: 'Replies',
-						content: (
-							<Suspense fallback={loading}>
-								<StreamingSetting agent={room} />
-							</Suspense>
-						),
-					},
 					{
 						key: room,
 						title: displayName(room),
