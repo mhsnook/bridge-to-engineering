@@ -13,15 +13,15 @@ A preview inherits nothing from production:
 
 The commands, from this repository's root:
 
-| To                                   | Command                                                                                                                                                |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Set a production secret              | `pnpm exec wrangler secret put NAME`                                                                                                                   |
-| Set a secret in the base config      | `pnpm exec wrangler preview base-config secret put NAME`                                                                                               |
-| Set a secret on one existing preview | `pnpm exec wrangler preview secret put NAME --name <preview name>`                                                                                     |
-| See which secrets are set            | `pnpm exec wrangler secret list`, `pnpm exec wrangler preview base-config secret list`, `pnpm exec wrangler preview secret list --name <preview name>` |
-| Delete a preview                     | `pnpm exec wrangler preview delete --name <preview name>`                                                                                              |
+| To                                   | Command                                                                                                                                          |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Set a production secret              | `pnpm exec wrangler secret put NAME`                                                                                                             |
+| Set a secret in the base config      | `pnpm exec wrangler preview base-config secret put NAME`                                                                                         |
+| Set a secret on one existing preview | `pnpm exec wrangler preview secret put NAME --name <branch>`                                                                                     |
+| See which secrets are set            | `pnpm exec wrangler secret list`, `pnpm exec wrangler preview base-config secret list`, `pnpm exec wrangler preview secret list --name <branch>` |
+| Delete a preview                     | `pnpm exec wrangler preview delete --name <branch>`                                                                                              |
 
-Each `put` reads the value from the terminal or from a pipe, so it never lands in your shell history. `wrangler secret put` deploys a new version of production at once; `wrangler preview secret put` makes a new deployment of that preview. The dashboard does the same under the Worker's **Settings › Variables and secrets**, with a toggle between **Production** and **Previews Base**.
+`--name` takes the branch's name as Git has it (`fix/retired-models`), and defaults to the branch you have checked out. Each `put` reads the value from the terminal or from a pipe, so it never lands in your shell history. `wrangler secret put` deploys a new version of production at once; `wrangler preview secret put` makes a new deployment of that preview. The dashboard does the same under the Worker's **Settings › Variables and secrets**, with a toggle between **Production** and **Previews Base**.
 
 ## Secrets
 
@@ -55,11 +55,13 @@ GitHub's webhook points at production only. Without the secret, the route refuse
 To rotate it, generate a new value, set it on the Worker, then on GitHub:
 
 ```bash
-openssl rand -hex 32 > webhook-secret.txt
-pnpm exec wrangler secret put GITHUB_WEBHOOK_SECRET < webhook-secret.txt
+secret_file=$(mktemp)
+openssl rand -hex 32 > "$secret_file"
+pnpm exec wrangler secret put GITHUB_WEBHOOK_SECRET < "$secret_file"
+cat "$secret_file"
 ```
 
-Paste the file's contents into **Secret** on the repository's **Settings › Webhooks › (the webhook) › Edit**, save, and delete the file. While rotating: between the two saves, deliveries fail with a 401. Each failure stays under the webhook's **Recent Deliveries**; press **Redeliver** on each once both sides match. The room ignores a delivery it has already seen, so redelivering is safe.
+Paste what it prints into **Secret** on the repository's **Settings › Webhooks › (the webhook) › Edit**, save, then `rm "$secret_file"`. The file is outside the checkout, so it cannot be committed. While rotating: between the two saves, deliveries fail with a 401. Each failure stays under the webhook's **Recent Deliveries**; press **Redeliver** on each once both sides match. The room ignores a delivery it has already seen, so redelivering is safe.
 
 ### The GitHub App: `GITHUB_APP_ID`, `GITHUB_APP_INSTALLATION_ID`, `GITHUB_APP_PRIVATE_KEY`
 
@@ -112,13 +114,13 @@ Workers Builds sets `WORKERS_CI_COMMIT_SHA` at build time, for `version.json`. `
 
 In this order. Each step says how to tell it worked.
 
+- [ ] **The AI Gateway.** Under **AI › AI Gateway**, a gateway named `ready-room` exists. Make it before any deploy whose `wrangler.jsonc` sets `AI_GATEWAY_ID` to `ready-room`: until it exists, every model call fails. If `wrangler.jsonc` still says `sunlo-admin`, change both copies to `"AI_GATEWAY_ID": "ready-room"` in one commit once the gateway exists. How to tell: after a message to an agent, the gateway's **Logs** show the model calls.
 - [ ] **Workers Builds.** Under the Worker's **Settings › Builds**: the repository is `mhsnook/ready-room`, the production branch is `main`, its deploy command is `npx wrangler deploy`, **Enable Preview Builds** is ticked, and the Preview command is `npx wrangler preview`. No "Set up Worker Previews" banner is showing; if one is, select **Set up** and **Switch to Worker Previews** (it cannot be undone). How to tell: the Cloudflare bot's comment on a pull request links to `.../ready-room/production/previews/<preview name>`, and the `main` check run named `Workers Builds: ready-room` succeeds.
 - [ ] **The Access application for the app.** Under **Zero Trust › Access controls › Applications**, the application whose AUD tag equals `ACCESS_AUD` lists `ready.emju.in` and `*.ready.emju.in`. Remove `bridge.emju.in` and `*.bridge.emju.in` from it. How to tell: in a private window, `https://ready.emju.in/` and `https://anything.ready.emju.in/` both go to the `shy-snow-5265.cloudflareaccess.com` login.
 - [ ] **The bypass application for `/api/public/*`.** It lists `ready.emju.in/api/public/*` and `*.ready.emju.in/api/public/*`, with a Bypass policy for Everyone. Remove the `bridge.emju.in` paths. How to tell: `curl -sI https://ready.emju.in/api/public/github/webhook` answers 404 with no `location` header, and so does the same path on a live preview's hostname. A 302 to `cloudflareaccess.com` means the path is not covered. Without the preview path, the painter's reference images fail on a preview, because the image model cannot sign in.
 - [ ] **The custom domain.** After the change that adds `previews_enabled` to the route has deployed from `main`, the Worker's **Domains** tab shows `ready.emju.in` enabled for Production and Preview, no `bridge.emju.in`, and **workers.dev** and its **Preview** both off. Change these in `wrangler.jsonc`, not here: each deploy from `main` puts this tab back to what the file says. How to tell: the next push to a branch gets a bot comment with a Preview URL at `<preview name>.ready.emju.in`. The first preview's DNS record and certificate can take some minutes after its deploy.
 - [ ] **Production secrets.** `pnpm exec wrangler secret list` shows `IMAGE_URL_SECRET`, `GITHUB_WEBHOOK_SECRET` and, if the agents use GitHub, the three `GITHUB_APP_*`.
-- [ ] **The previews' base configuration.** `pnpm exec wrangler preview base-config secret list` shows `IMAGE_URL_SECRET` and, if previews should use GitHub, the three `GITHUB_APP_*`, and not `GITHUB_WEBHOOK_SECRET`. Previews created before this step lack them: set them by name, or delete the preview and push the branch again. How to tell: for a preview made after this step, `pnpm exec wrangler preview secret list --name <preview name>` shows the same names.
-- [ ] **The AI Gateway.** Under **AI › AI Gateway**, a gateway named `ready-room` exists, made before `AI_GATEWAY_ID` names it. If `wrangler.jsonc` still says `sunlo-admin`, change both copies to `"AI_GATEWAY_ID": "ready-room"` in one commit once the gateway exists. How to tell: after a message to an agent, the gateway's **Logs** show the model calls.
+- [ ] **The previews' base configuration.** `pnpm exec wrangler preview base-config secret list` shows `IMAGE_URL_SECRET` and, if previews should use GitHub, the three `GITHUB_APP_*`, and not `GITHUB_WEBHOOK_SECRET`. Previews created before this step lack them: set them by name, or delete the preview and push the branch again. How to tell: for a preview made after this step, `pnpm exec wrangler preview secret list --name <branch>` shows the same names.
 - [ ] **GitHub's webhook.** On the project's repository, **Settings › Webhooks** has one webhook with **Payload URL** `https://ready.emju.in/api/public/github/webhook`, not a `bridge.emju.in` address. How to tell: **Recent Deliveries › Redeliver** on the latest delivery answers 200 or 204.
 - [ ] **Workers Logs.** How to tell: the Worker's **Observability** tab shows the requests of the last few minutes, with their console output. Each preview keeps logs of its own, apart from production's; look for them from the preview's page in the Worker's **Previews** section.
 - [ ] **A preview end to end.** Push a branch, open its Preview URL from the bot's comment, sign in, and @mention an agent in the Ready Room. How to tell: the agent answers, its steps show under "is working…", and the run appears in the gateway's logs. The preview's room starts empty, with none of production's messages or memories.
