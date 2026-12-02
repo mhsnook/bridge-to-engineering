@@ -22,7 +22,6 @@ import {
 	type DocumentSummaryType,
 	type OpenItemType,
 	projectPlace,
-	SUNLO,
 	type ProjectType,
 } from '../../../shared/crew'
 import {
@@ -56,6 +55,8 @@ import { EditableEntry } from './editable-entry'
 import { GithubLogSection, GithubLogsByProject } from './github-log'
 import { MemoryList } from './memory-list'
 import { OverviewSection } from './overview-panel'
+import { dataReadersQuery } from '@/lib/project-data'
+import { hasActivity } from '../../../shared/project-data'
 import { PainterStyles } from './painter-styles'
 import { ParkedList } from './parked-list'
 import { AgentRituals } from './rituals-panel'
@@ -72,7 +73,7 @@ const roomTitle = (room: DetailsRoom, project: ProjectType | null) =>
 // charter, the agent's profile, to-dos, what is open with the admin and
 // memory, then the room's own settings. The Ready Room: the crew's charter
 // and the Situation Report. A project's room: the project, its charter, and
-// for Sunlo, whose database the Worker reads, its activity. On a phone the
+// its activity when the activity queries fit its database. On a phone the
 // sections fold, with the first open. A document opens in the panel itself.
 export function DetailsPanel({
 	room,
@@ -90,6 +91,7 @@ export function DetailsPanel({
 	const open = documents.find((item) => item.id === doc)
 	const closeDocument = useCloseDocument()
 	const testKey = project ? projectPlace(project.key) : room
+	const { data: readers } = useQuery(dataReadersQuery())
 
 	if (open) {
 		return (
@@ -183,12 +185,14 @@ export function DetailsPanel({
 							},
 						]
 					: []),
-				...(project.key === SUNLO
+				...(hasActivity(
+					readers?.readers.find((reader) => reader.project === project.key)
+				)
 					? [
 							{
 								key: 'overview',
 								title: 'Overview',
-								content: <OverviewSection />,
+								content: <OverviewSection project={project.key} />,
 							},
 						]
 					: []),

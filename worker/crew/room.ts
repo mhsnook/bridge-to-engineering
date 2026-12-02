@@ -181,7 +181,6 @@ import {
 import { imageInfo, signedImageUrl } from '../images'
 import { DEFAULT_PAINTER_STYLES } from '../painter'
 import { reservePaintings, svgsLeft, type PaintStyle } from './paintings'
-import { peopleIndex } from './queries'
 import { RunLog, type RunLogKey } from './run-log'
 import { mainRunPosted, settledStatus, type PostRow, type RunKey } from './runs'
 import type { StepChange } from './steps'
@@ -190,6 +189,22 @@ import { keepsakesYaml } from './export'
 import { deleteKept, moveKept, readKept, type KeptResult } from './kept'
 import type { KeptMoveType, KeptRefType } from '../../shared/kept'
 import type { FeedbackOutcome, FeedbackTriageType } from '../../shared/feedback'
+import { dataBindings, peopleOf } from '../data'
+import {
+	connectSeededProject,
+	databaseLine,
+	forgetProjectData,
+	readProjectData,
+	resolveDataTarget,
+	setProjectData,
+	type DataNeed,
+} from './project-data'
+import {
+	ProjectDataInputSchema,
+	type DataReadersType,
+	type ProjectDataInputType,
+	type ProjectDataType,
+} from '../../shared/project-data'
 import {
 	feedbackSources,
 	feedbackTriage,
@@ -203,7 +218,6 @@ import {
 	settleFeedback,
 	triageFeedback,
 } from './feedback-store'
-import { withSql } from '../db'
 import {
 	editParkedText,
 	parkBoxes,
@@ -800,6 +814,16 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				at text not null,
 				primary key (standard, repo)
 			);
+			-- Each project's database reader, which only the admin sets
+			-- (worker/crew/project-data.ts). A project with no row has none.
+			create table if not exists project_data (
+				project text primary key,
+				kind text not null,
+				binding text not null,
+				activity_queries integer not null default 0,
+				notes text not null default '',
+				updated_at text not null
+			);
 			-- Each webhook delivery's X-GitHub-Delivery, so a redelivery posts
 			-- nothing twice.
 			create table if not exists github_delivery (
@@ -917,6 +941,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			() => this.addAnswerLinks(),
 			() => this.keyGithubLogByProject(),
 			() => this.scopeFeedbackByProject(),
+			() => this.connectSeededProject(),
 		]
 		if (version < migrations.length) {
 			for (const migrate of migrations.slice(version)) migrate()
@@ -941,6 +966,11 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		this.ctx.storage.transactionSync(() =>
 			scopeFeedbackByProject(this.sql.bind(this), 'sunlo')
 		)
+	}
+
+	// The one HYPERDRIVE binding read the seeded project's database.
+	private connectSeededProject() {
+		connectSeededProject(this.sql.bind(this), now())
 	}
 
 	// The GitHub log held one repository, and a project one `repo`. One
@@ -3045,7 +3075,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				error: `This card files a ${drafted.type}`,
 			}
 		}
-		const people = await withSql(this.env.HYPERDRIVE, 10_000, peopleIndex)
+		const people = await peopleOf(this.env, this.peopleBindings())
 		const found = findPersonalData(draftText(input.draft), people)
 		if (found) {
 			return {
@@ -3350,6 +3380,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// Each project with the rules the admin keeps for it, for a briefing.
 	private briefedProjects(): Array<BriefedProjectType> {
+		const readers = this.projectData()
 		const rules = this.sql<Pick<CharterRow, 'room' | 'text'>>`
 			select room, text from charter
 			where room like 'project:%' and status = 'kept'
@@ -3359,6 +3390,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				rules: rules
 					.filter((row) => row.room === projectPlace(project.key))
 					.map((row) => row.text),
+				database: databaseLine(
+					readers.find((reader) => reader.project === project.key)
+				),
 			})
 		)
 	}
@@ -3378,6 +3412,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			this.push({ type: 'rituals' })
 			this.push({ type: 'parked' })
 			this.push({ type: 'github' })
+			if (forgetProjectData(this.sql.bind(this), key)) {
+				this.push({ type: 'project-data' })
+			}
 		}
 		return removed
 	}
@@ -3577,6 +3614,60 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		messageId: string | null
 	) {
 		return resolveGithubTarget(this.projects(), input, this.wokenIn(messageId))
+	}
+
+	// ---- Each project's database reader (worker/crew/project-data.ts) ------
+
+	projectData(): Array<ProjectDataType> {
+		return readProjectData(this.sql.bind(this), dataBindings(this.env))
+	}
+
+	dataReaders(): DataReadersType {
+		return { readers: this.projectData(), bindings: dataBindings(this.env) }
+	}
+
+	// Only the admin sets a project's reader, through the API.
+	setProjectData(project: string, input: ProjectDataInputType) {
+		const saved = setProjectData(
+			this.sql.bind(this),
+			project,
+			ProjectDataInputSchema.parse(input),
+			dataBindings(this.env),
+			now()
+		)
+		if (saved.ok) this.push({ type: 'project-data' })
+		return saved
+	}
+
+	removeProjectData(project: string) {
+		const removed = forgetProjectData(this.sql.bind(this), project)
+		if (removed) this.push({ type: 'project-data' })
+		return removed
+	}
+
+	// The project and binding a database tool call reads (resolveDataTarget).
+	// `messageId` is the message that woke the run, as its briefing had it;
+	// the Activity page passes null.
+	dataTarget(
+		input: { project?: string },
+		messageId: string | null,
+		need: DataNeed
+	) {
+		return resolveDataTarget(
+			this.projects(),
+			this.projectData(),
+			input,
+			this.wokenIn(messageId),
+			need
+		)
+	}
+
+	// Every connected reader's binding, for the check that keeps the apps'
+	// usernames and user ids off GitHub (peopleOf in worker/data.ts).
+	peopleBindings() {
+		return this.projectData()
+			.filter((reader) => reader.connected)
+			.map((reader) => reader.connection.binding)
 	}
 
 	// The key of the project whose room the message that woke a run was

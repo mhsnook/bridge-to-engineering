@@ -89,6 +89,7 @@ export async function runReadOnlyQuery(sql: Sql, query: string) {
 		)
 	}
 	const rows = await sql.begin(async (tx) => {
+		await tx`set transaction read only`
 		await tx`set local statement_timeout = '8s'`
 		return tx.unsafe(
 			`select * from (${statement}) as result limit ${MAX_ROWS + 1}`

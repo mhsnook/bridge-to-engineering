@@ -22,6 +22,7 @@ import {
 	RoutingSchema,
 } from '../shared/crew'
 import { FocusInputSchema } from '../shared/focus'
+import { ProjectDataInputSchema } from '../shared/project-data'
 import {
 	AdoptionInputSchema,
 	StandardEditSchema,
@@ -67,7 +68,9 @@ setProvider(crewProvider(env.AI, env.AI_GATEWAY_ID))
 // worker/api.ts checks the admin on every /api route. These routes add the
 // crew room and the agents to that app.
 
-const api = createApi()
+const api = createApi(async (project) =>
+	(await roomFor()).dataTarget(project ? { project } : {}, null, 'activity')
+)
 
 // A JSON body that fails its schema answers 400, and an :id that is not a
 // number 404, with `error`.
@@ -352,6 +355,28 @@ api.post(
 			: c.json({ error: swept.error }, swept.status)
 	}
 )
+api.get('/data', async (c) => c.json(await (await roomFor()).dataReaders()))
+
+// Only the admin sets a project's database reader; no agent tool writes it.
+api.put(
+	'/projects/:key/data',
+	json(ProjectDataInputSchema, 'Send { connection, activityQueries, notes }'),
+	async (c) => {
+		const saved = await (
+			await roomFor()
+		).setProjectData(c.req.param('key'), c.req.valid('json'))
+		return saved.ok
+			? c.json({ ok: true })
+			: c.json({ error: saved.error }, saved.status)
+	}
+)
+
+api.delete('/projects/:key/data', async (c) => {
+	const removed = await (await roomFor()).removeProjectData(c.req.param('key'))
+	return removed
+		? c.json({ ok: true })
+		: c.json({ error: 'This project has no database reader' }, 404)
+})
 
 api.delete('/projects/:key', async (c) => {
 	const removed = await (await roomFor()).removeProject(c.req.param('key'))

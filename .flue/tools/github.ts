@@ -8,7 +8,7 @@ import {
 	type GithubDraftType,
 	type GithubRepoType,
 } from '../../shared/crew'
-import { withSql } from '../../worker/db'
+import { peopleOf } from '../../worker/data'
 import {
 	describeIssueEdit,
 	describeMilestoneEdit,
@@ -22,7 +22,6 @@ import {
 	publishedText,
 	type PeopleIndex,
 } from '../../worker/crew/github'
-import { peopleIndex } from '../../worker/crew/queries'
 import type { RunKey } from '../../worker/crew/runs'
 import { roomFor } from '../crew'
 import { assertBlocks, Text } from './posting'
@@ -162,7 +161,12 @@ function writeTools(agent: CrewKey, thread: RunKey, target: Target) {
 	// calls the tool again.
 	async function assertNoPersonalData(text: string, outcome: string) {
 		if (!text) return
-		people ??= withSql(env.HYPERDRIVE, 10_000, peopleIndex)
+		people ??= roomFor()
+			.then(async (room) => peopleOf(env, await room.peopleBindings()))
+			.catch((error: unknown) => {
+				people = null
+				throw error
+			})
 		const found = findPersonalData(text, await people)
 		if (found) throw new Error(personalDataRefusal(outcome, found))
 	}
