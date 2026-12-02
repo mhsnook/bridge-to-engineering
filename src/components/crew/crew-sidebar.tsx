@@ -7,6 +7,7 @@ import {
 	LogOut,
 	Menu,
 	MessageSquareText,
+	Settings,
 } from 'lucide-react'
 import { signOut } from '@/lib/session'
 import { cn } from '@/lib/utils'
@@ -132,6 +133,17 @@ export function CrewSidebar({ onNavigate }: { onNavigate?: () => void }) {
 					<span className="text-muted-foreground min-w-0 flex-1 truncate">
 						{email}
 					</span>
+					<Button variant="ghost" size="icon" asChild>
+						<Link
+							to="/settings"
+							onClick={onNavigate}
+							aria-label="Settings"
+							title="Settings"
+							data-testid="settings-link"
+						>
+							<Settings />
+						</Link>
+					</Button>
 					<Button
 						variant="ghost"
 						size="icon"

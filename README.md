@@ -135,6 +135,17 @@ Every card can also be dismissed, with or without a line of feedback. The agent 
 
 Each agent's room keeps a **charter**: the admin's principles (philosophy, strategy, taste) and lessons (how they decide), which the room's agent proposes with `propose_charter` and which count only once you keep them. It shows in the room's details, and every run of that agent reads its kept entries.
 
+### Settings
+
+The gear in the sidebar opens **Settings** (`/settings`), which shows everything the crew keeps, for every agent and every room, so you can tidy it in one place instead of room by room. The details panels stay as they are.
+
+- **What it shows**, one kind at a time: memories (with the writing-style notes and Data's playbook, which are memories of their own kinds), to-dos (done ones too, however old), open items, charter entries (the crew's charter, each project's rules and each agent's charter), documents, and characters. Each row says whose it is and when it was saved. It links to the Projects page, and to `GET /api/crew/export` to download everything as YAML ("Deploying", below).
+- **Filters**: whose (an agent, a charter or a room), a search over the text, and, for memories, facts, writing style or the playbook. They live in the URL, so the back button and a shared link keep them.
+- **Edit in place**: each row has the same edit and delete buttons as the details panels, through the same routes, a to-do can be ticked done, and a character opens in the same editor. A document opens in the details beside its room, where its revisions are.
+- **In bulk**: select rows, or every row shown, and move or delete them. A move goes between owners of the same kind: a memory, a to-do or an open item to another agent, and a charter entry to another charter. A project keeps rules and an agent's room principles and lessons, so a rule or a crew entry moving to an agent's charter becomes the kind you pick. Delete does what the details panels do for one row: a memory or to-do is deleted, an open item closed, a charter entry dropped. Documents and characters are not moved or deleted in bulk.
+
+Each batch is one call to the room (`POST /api/crew/kept/delete` and `/api/crew/kept/move`, which `worker/crew/kept.ts` carries out), in one transaction, so a batch the room refuses changes nothing: one that mixes workspace rows and charter entries, names a project that is not there, would put more than 300 characters into a charter entry, or would move an entry that keeps the reason it was proposed for into the crew's charter, which has no place for one. An agent hears about a batch once, as one line in "What the admin changed for you", such as "The admin moved 3 of your memories to Miles: …", quoting the first five. A move tells both the agent that lost the entry and the one that gained it. Charter changes need no notice, as above. The page reads everything at once from `GET /api/crew/kept`, and the room's socket events keep it and the details panels current.
+
 ### Keiko's sketches
 
 Keiko's main job is to reimagine screens. A **sketches** card shows either options or a flow, and Keiko picks the layout from what you asked:
@@ -433,7 +444,7 @@ Browser Rendering starts a Chrome that miniflare downloads. As root, as in a con
 
 The Worker is named `ready-room` and serves `ready.emju.in`. Workers Builds (Cloudflare's Git integration) builds and deploys it on every push to `main`, once the Worker's build settings point at this repository. The Worker's name in the dashboard must match `name` in `wrangler.jsonc`, or the build fails.
 
-`GET /api/crew/export` downloads what the room keeps apart from its conversation, as one YAML file grouped by agent: each agent's memory, to-dos, open items and edited character, Common Knowledge, the charters, the projects, the painter's styles, and each document's current text. Messages, runs and pictures are left out. Open it in a signed-in browser to save a copy before anything that could start the room afresh.
+`GET /api/crew/export` downloads what the room keeps apart from its conversation, as one YAML file grouped by agent: each agent's memory, to-dos, open items and edited character, Common Knowledge, the charters, the projects, the painter's styles, and each document's current text. Messages, runs and pictures are left out. Open it in a signed-in browser, or use the link on the Settings page, to save a copy before anything that could start the room afresh.
 
 `wrangler.jsonc` serves `dist/client` as static assets with an SPA fallback and runs the Worker for `/api/*`. It has no `main`: `@flue/vite` generates the Worker entry, which serves `.flue/app.ts` and exports the room and agent Durable Objects. `vite build` also writes a redirect that points `wrangler deploy` at the built config, so the deploy command needs no flags. A new agent needs a new migration entry in `wrangler.jsonc`; never edit a deployed one. The `previews` block inherits nothing from the top level, so a new var or binding goes in both places.
 

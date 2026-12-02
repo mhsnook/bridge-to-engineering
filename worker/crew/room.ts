@@ -156,6 +156,8 @@ import { mainRunPosted, settledStatus, type PostRow, type RunKey } from './runs'
 import type { StepChange } from './steps'
 import { planReply } from './threads'
 import { keepsakesYaml } from './export'
+import { deleteKept, moveKept, readKept, type KeptResult } from './kept'
+import type { KeptMoveType, KeptRefType } from '../../shared/kept'
 import type { FeedbackOutcome, FeedbackTriageType } from '../../shared/feedback'
 import { withSql } from '../db'
 
@@ -3158,6 +3160,37 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	keepsakes(at: string) {
 		return keepsakesYaml(this.sql.bind(this), at)
+	}
+
+	// ---- The settings page: everything kept, in bulk (worker/crew/kept.ts) ---
+
+	kept() {
+		return readKept(this.sql.bind(this))
+	}
+
+	deleteKept(items: Array<KeptRefType>) {
+		return this.keptBatch(() => deleteKept(this.sql.bind(this), items, now()))
+	}
+
+	moveKept(input: KeptMoveType) {
+		return this.keptBatch(() => moveKept(this.sql.bind(this), input, now()))
+	}
+
+	private keptBatch(
+		batch: () => KeptResult | { error: string }
+	): { count: number } | { error: string } {
+		return this.ctx.storage.transactionSync(() => {
+			const result = batch()
+			if ('error' in result) return result
+			for (const { agent, what } of result.notices) {
+				this.adminChanged(agent, what)
+			}
+			for (const room of result.charters) {
+				this.push({ type: 'charter', room: room as CharterKeyType })
+			}
+			if (result.knowledge) this.push({ type: 'common-knowledge' })
+			return { count: result.count }
+		})
 	}
 
 	commonKnowledge(): Array<CommonKnowledgeType> {
