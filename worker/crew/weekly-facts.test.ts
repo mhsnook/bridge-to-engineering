@@ -285,7 +285,7 @@ describe('the numbers posted with the brief', () => {
 		expect(ready).toContain(
 			'- Miles: Onboarding epic, step 3 of 5 (2026-12-05). 3 open to-dos, 1 item open with you, 2 cards waiting on you.'
 		)
-		expect(ready).toContain('- Data: no status line yet.')
+		expect(ready).toContain('- Data: no status line yet. Nothing open.')
 	})
 
 	it('say when a project has no repository', () => {
@@ -345,6 +345,9 @@ describe('the pre-meeting reports', () => {
 		const text = reportWakeText([
 			{ name: 'Sunlo', title: 'Retention held', body: 'x'.repeat(5000) },
 		])
+		expect(text).toContain(
+			"Data filed the pre-meeting report in Sunlo's room. Read it below"
+		)
 		expect(text).toContain('### Sunlo: Retention held')
 		expect(text).toContain("(cut here; the whole report is in Sunlo's room)")
 		expect(text.length).toBeLessThan(REPORT_WAKE_MAX + 500)

@@ -3778,7 +3778,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			place: READY_ROOM,
 			uid: input.uid,
 			name: input.name,
-			body: `@${handleOf('command-1')} let's have our weekly meeting.`,
+			body: `@${handleOf('command-1')} Let's have our weekly meeting.`,
 			images: [],
 			routing: null,
 		})

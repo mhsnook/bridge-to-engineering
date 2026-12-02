@@ -419,6 +419,16 @@ export function RoomCard({ message }: { message: CrewMessageType }) {
 					</span>
 					<span className="text-primary-700 block text-xs font-medium">
 						Open the {card.kind}
+						{message.answer && (
+							<span className="text-muted-foreground font-normal">
+								{' · '}
+								{message.answer.actionId === RETIRED.id
+									? RETIRED.label
+									: message.answer.actionId === 'dismiss'
+										? 'Dismissed'
+										: message.answer.label}
+							</span>
+						)}
 					</span>
 				</Button>
 			</div>

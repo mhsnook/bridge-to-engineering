@@ -339,7 +339,7 @@ export function projectFactsPost(
 					`- Open issues in all: ${project.openIssues.length}`,
 				]
 	return [
-		'#### The numbers',
+		'### The numbers',
 		[
 			...lines,
 			`- Browser checks this week: ${checksLine(project.checks)}`,
@@ -379,16 +379,24 @@ export function readyFactsPost(
 	parts: ReadonlySet<string>
 ) {
 	return [
-		'#### The numbers',
+		'### The numbers',
 		facts.projects
 			.map((project) => summaryLine(facts, project, parts))
 			.join('\n') || '- No projects yet.',
-		'#### The crew',
+		'### The crew',
 		facts.crew
-			.map(
-				(member) =>
-					`- ${displayName(member.agent)}: ${member.status ? `${oneLine(member.status.text)} (${day(member.status.at)})` : 'no status line yet'}. ${plural(member.todos, 'open to-do', 'open to-dos')}, ${plural(member.openItems, 'item', 'items')} open with you, ${plural(member.cards, 'card', 'cards')} waiting on you.`
-			)
+			.map((member) => {
+				const open = [
+					member.todos ? plural(member.todos, 'open to-do', 'open to-dos') : '',
+					member.openItems
+						? `${plural(member.openItems, 'item', 'items')} open with you`
+						: '',
+					member.cards
+						? `${plural(member.cards, 'card', 'cards')} waiting on you`
+						: '',
+				].filter(Boolean)
+				return `- ${displayName(member.agent)}: ${member.status ? `${oneLine(member.status.text)} (${day(member.status.at)})` : 'no status line yet'}. ${open.join(', ') || 'Nothing open'}.`
+			})
 			.join('\n'),
 	].join('\n\n')
 }
@@ -471,7 +479,9 @@ export function reportWakeText(
 	filed: Array<{ name: string; title: string; body: string }>
 ) {
 	return [
-		`${displayName('command-2')} filed the pre-meeting ${filed.length === 1 ? 'report' : 'reports'}, each in its project's room. Read ${filed.length === 1 ? 'it' : 'them'} below, and comment here on what ${filed.length === 1 ? 'it changes' : 'they change'} for the agenda.`,
+		filed.length === 1
+			? `${displayName('command-2')} filed the pre-meeting report in ${filed[0].name}'s room. Read it below, and comment here on what it changes for the agenda.`
+			: `${displayName('command-2')} filed the pre-meeting reports, each in its project's room. Read them below, and comment here on what they change for the agenda.`,
 		...filed.map(
 			(report) =>
 				`### ${report.name}: ${report.title}\n\n${report.body.length > REPORT_WAKE_MAX ? `${clip(report.body, REPORT_WAKE_MAX)}\n(cut here; the whole report is in ${report.name}'s room)` : report.body}`
