@@ -316,6 +316,12 @@ export function finishCheck(
 	return applied ? state : null
 }
 
+// Removing a project removes its checks. A run still going finds its row
+// gone, so finishCheck writes and posts nothing.
+export function forgetProjectChecks(sql: Sql, project: string) {
+	sql`delete from verification where project = ${project}`
+}
+
 export function setReport(sql: Sql, id: number, messageId: string) {
 	sql`update verification set report_id = ${messageId} where id = ${id}`
 }

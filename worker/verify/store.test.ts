@@ -8,6 +8,7 @@ import {
 import type { Sql } from '../crew/paintings'
 import {
 	finishCheck,
+	forgetProjectChecks,
 	mergedLines,
 	offerLive,
 	proposePlan,
@@ -332,6 +333,25 @@ describe('a lost run', () => {
 		]
 		expect(finishCheck(sql, lost, late, now + minutes(12))).toBeNull()
 		expect(verificationById(sql, lost)?.results).toBeNull()
+	})
+})
+
+describe('forgetProjectChecks', () => {
+	it("removes a project's checks, and a run of one then finishes quietly", () => {
+		const { sql } = room()
+		const id = requestCheck(sql, line(50), 'A', now).id
+		const other = requestCheck(
+			sql,
+			line(51, { project: 'scenetest' }),
+			'A',
+			now
+		).id
+		proposePlan(sql, { id, agent: 'product-1', plan }, now)
+		startCheck(sql, id, now)
+		forgetProjectChecks(sql, 'sunlo')
+		expect(verificationById(sql, id)).toBeNull()
+		expect(verificationById(sql, other)).not.toBeNull()
+		expect(finishCheck(sql, id, [], now)).toBeNull()
 	})
 })
 

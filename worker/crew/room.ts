@@ -231,6 +231,7 @@ import {
 } from '../verify/run'
 import {
 	finishCheck,
+	forgetProjectChecks,
 	mergedLines,
 	offerLive,
 	OFFER_WINDOW_DAYS,
@@ -3378,6 +3379,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			this.push({ type: 'focus' })
 			forgetProjectRituals(this.sql.bind(this), key)
 			this.push({ type: 'rituals' })
+			forgetProjectChecks(this.sql.bind(this), key)
+			this.push({ type: 'verification' })
 			this.push({ type: 'parked' })
 			this.push({ type: 'github' })
 		}
