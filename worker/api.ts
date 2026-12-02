@@ -3,7 +3,7 @@ import { parse as parseCookie } from 'hono/utils/cookie'
 import { HTTPException } from 'hono/http-exception'
 import { z } from 'zod'
 import { accessIdentity } from './access'
-import { withSql } from './db'
+import { withReader } from './data'
 import { activityOverview, userActivity } from './stats'
 import { voiceRoutes } from './voice'
 
@@ -30,10 +30,23 @@ function devAdmin(env: Env, url: URL) {
 const DaysSchema = z.coerce.number().int().min(1).max(90)
 const LimitSchema = z.coerce.number().int().min(1).max(200)
 
+// Which project's database the activity routes read, and through which
+// binding: the room decides (CrewRoom.dataTarget), from the `project` the app
+// sends, else the only project whose database the activity queries fit.
+export type ActivityReader = (
+	project: string | null
+) => Promise<
+	| { ok: true; at: { project: string; binding: string } }
+	| { ok: false; error: string }
+>
+
 // A fresh app per call: .flue/app.ts adds the crew and agent routes to it,
 // and Hono refuses new routes on an app that has served a request, which a
 // cached module would have done by the time Vite reloads app.ts in dev.
-export function createApi() {
+export function createApi(
+	activityReader: ActivityReader = () =>
+		Promise.resolve({ ok: false, error: 'No project has a database reader' })
+) {
 	// The admin app calls these routes from its own origin, so they need no CORS.
 	const app = new Hono<AppEnv>().basePath('/api')
 
@@ -83,8 +96,10 @@ export function createApi() {
 		if (!days.success) {
 			return c.json({ error: 'days must be a whole number from 1 to 90' }, 400)
 		}
+		const reader = await activityReader(c.req.query('project') ?? null)
+		if (!reader.ok) return c.json({ error: reader.error }, 404)
 		return c.json(
-			await withSql(c.env.HYPERDRIVE, 30_000, (sql) =>
+			await withReader(c.env, reader.at.binding, 30_000, (sql) =>
 				activityOverview(sql, days.data)
 			)
 		)
@@ -102,8 +117,10 @@ export function createApi() {
 				400
 			)
 		}
+		const reader = await activityReader(c.req.query('project') ?? null)
+		if (!reader.ok) return c.json({ error: reader.error }, 404)
 		return c.json(
-			await withSql(c.env.HYPERDRIVE, 30_000, (sql) =>
+			await withReader(c.env, reader.at.binding, 30_000, (sql) =>
 				userActivity(sql, days.data, limit.data)
 			)
 		)
