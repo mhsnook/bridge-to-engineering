@@ -146,6 +146,17 @@ import type { StepChange } from './steps'
 import { planReply } from './threads'
 import { keepsakesYaml } from './export'
 import type { FeedbackOutcome, FeedbackTriageType } from '../../shared/feedback'
+import {
+	feedbackSources,
+	feedbackTriage,
+	forgetProjectFeedback,
+	offerFeedback,
+	removeFeedbackSource,
+	saveFeedbackSource,
+	scopeFeedbackByProject,
+	settleFeedback,
+	triageFeedback,
+} from './feedback-store'
 import { withSql } from '../db'
 
 // The room's one instance. Renaming it starts a fresh room and leaves the
@@ -676,22 +687,38 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				url text not null,
 				primary key (worker, sha)
 			);
-			-- The crew's triage of each row of public.feedback, keyed by the
-			-- row's uuid. A later triage of the same feedback replaces it.
+			-- The crew's triage of each item of a project's feedback, keyed by
+			-- the project and the item's id there. A later triage of the same
+			-- item replaces it. A room from before projects has this table
+			-- keyed by feedback_id alone until scopeFeedbackByProject runs.
 			create table if not exists feedback_triage (
-				feedback_id text primary key,
+				project text not null,
+				feedback_id text not null,
 				outcome text not null,
 				room text not null,
 				issue integer,
 				note text,
 				agent text not null,
-				at text not null
+				at text not null,
+				primary key (project, feedback_id)
 			);
-			-- Each feedback id the admin has handed to a triage run. Only these
-			-- can be triaged, so a made-up id is refused.
+			-- Each item the admin has handed to a triage run. Only these can be
+			-- triaged, so a made-up id is refused.
 			create table if not exists feedback_offer (
-				feedback_id text primary key,
-				at text not null
+				project text not null,
+				feedback_id text not null,
+				at text not null,
+				primary key (project, feedback_id)
+			);
+			-- Where a project serves its feedback (docs/feedback-endpoint.md).
+			-- secret names the Worker secret that holds the token, which is
+			-- never stored here. settled_cursor is where the next read starts.
+			create table if not exists feedback_source (
+				project text primary key,
+				url text not null,
+				secret text not null,
+				settled_cursor text,
+				updated_at text not null
 			);
 			create table if not exists schema_version (version integer not null);
 		`
@@ -715,6 +742,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			() => this.seedSunloProject(),
 			() => this.moveCommonRoomToSunlo(),
 			() => this.giveEachAgentItsRoom(),
+			() =>
+				this.ctx.storage.transactionSync(() =>
+					scopeFeedbackByProject(this.sql, 'sunlo')
+				),
 		]
 		if (version < migrations.length) {
 			for (const migrate of migrations.slice(version)) migrate()
@@ -2956,6 +2987,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			this.sql`delete from project where key = ${key} returning key`.length > 0
 		if (removed) {
 			this.sql`delete from charter where room = ${projectPlace(key)}`
+			forgetProjectFeedback(this.sql, key)
 			this.push({ type: 'charter', room: projectPlace(key) })
 		}
 		this.forgetGithubLogUnless(followed)
@@ -3546,19 +3578,31 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		})
 	}
 
-	feedbackTriage(): Array<FeedbackTriageType> {
-		return this.sql<FeedbackTriageType>`
-			select feedback_id, outcome, room, issue, note, agent, at
-			from feedback_triage`
+	feedbackSources() {
+		return feedbackSources(this.sql)
 	}
 
-	offerFeedback(ids: Array<string>) {
-		const at = now()
-		for (const id of ids) {
-			this.sql`
-				insert into feedback_offer (feedback_id, at) values (${id}, ${at})
-				on conflict (feedback_id) do update set at = excluded.at`
-		}
+	saveFeedbackSource(source: { project: string; url: string; secret: string }) {
+		saveFeedbackSource(this.sql, source, now())
+	}
+
+	removeFeedbackSource(project: string) {
+		return removeFeedbackSource(this.sql, project)
+	}
+
+	settleFeedback(
+		source: { project: string; url: string },
+		cursor: string | null
+	) {
+		settleFeedback(this.sql, source, cursor)
+	}
+
+	feedbackTriage(project: string): Array<FeedbackTriageType> {
+		return feedbackTriage(this.sql, project)
+	}
+
+	offerFeedback(project: string, ids: Array<string>) {
+		offerFeedback(this.sql, project, ids, now())
 	}
 
 	// No receipt and no workspaceEdited: both reach a room, and every briefing
@@ -3566,6 +3610,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	triageFeedback(
 		agent: CrewKey,
 		input: {
+			project: string
 			feedbackId: string
 			outcome: FeedbackOutcome
 			room: RoomKey
@@ -3573,17 +3618,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			note: string | null
 		}
 	) {
-		const offered = this.sql`
-			select 1 from feedback_offer where feedback_id = ${input.feedbackId}`
-		if (!offered.length) return false
-		this.sql`
-			insert into feedback_triage (feedback_id, outcome, room, issue, note, agent, at)
-			values (${input.feedbackId}, ${input.outcome}, ${input.room}, ${input.issue},
-				${input.note}, ${agent}, ${now()})
-			on conflict (feedback_id) do update set
-				outcome = excluded.outcome, room = excluded.room, issue = excluded.issue,
-				note = excluded.note, agent = excluded.agent, at = excluded.at`
-		return true
+		return triageFeedback(this.sql, { ...input, agent }, now())
 	}
 
 	// An agent's own edit, in the workspace or on GitHub: it goes in the
