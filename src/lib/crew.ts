@@ -4,6 +4,7 @@ import { z } from 'zod'
 import {
 	queryOptions,
 	useMutation,
+	useQuery,
 	useQueryClient,
 	type QueryClient,
 } from '@tanstack/react-query'
@@ -92,6 +93,41 @@ export const workspaceQuery = (agent: CrewKey) =>
 			WorkspaceSchema.parse(await adminFetch(`crew/agents/${agent}`)),
 		staleTime: Infinity,
 	})
+
+// Whether the agent's own room streams its replies ("Replies" in the room's
+// details).
+export const streamingQuery = (room: RoomKey) =>
+	queryOptions({
+		queryKey: ['crew', 'streaming', room],
+		queryFn: async () =>
+			z
+				.object({ on: z.boolean() })
+				.parse(await adminFetch(`crew/rooms/${room}/streaming`)).on,
+		staleTime: Infinity,
+	})
+
+export function useSetStreaming(room: RoomKey) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: (on: boolean) =>
+			adminFetch(`crew/rooms/${room}/streaming`, {
+				method: 'PUT',
+				json: { on },
+			}),
+		onSuccess: (_, on) =>
+			queryClient.setQueryData(streamingQuery(room).queryKey, on),
+	})
+}
+
+// The agent's streamed reply in progress, which only the live socket fills.
+type DmLive = { messageId: string; text: string } | null
+const dmLiveKey = (agent: CrewKey) => ['crew', 'dm-live', agent] as const
+export const useDmLive = (agent: CrewKey) =>
+	useQuery<DmLive>({
+		queryKey: dmLiveKey(agent),
+		queryFn: () => null,
+		staleTime: Infinity,
+	}).data ?? null
 
 // The steps of each agent's last few runs. The live socket keeps them
 // current.
@@ -892,6 +928,7 @@ export function useCrewLive() {
 					githubLogQuery().queryKey,
 					verificationsQuery().queryKey,
 					runsQuery().queryKey,
+					['crew', 'streaming'],
 					ritualsQuery().queryKey,
 					parkedQuery().queryKey,
 				]) {
@@ -899,6 +936,9 @@ export function useCrewLive() {
 				}
 			}
 			opened.current = true
+			// The room sends any reply still in progress as the socket opens;
+			// one that ended while the socket was down is in the fresh snapshot.
+			queryClient.setQueriesData({ queryKey: ['crew', 'dm-live'] }, null)
 		},
 		onStateUpdate: (state) => {
 			queryClient.setQueriesData<RoomSnapshotType>(
@@ -983,6 +1023,23 @@ export function useCrewLive() {
 						queryKey: runsQuery().queryKey,
 					})
 				}
+			}
+			if (event.type === 'dm-delta') {
+				const { messageId, text } = event
+				queryClient.setQueryData(
+					dmLiveKey(event.agent),
+					(live: DmLive | undefined): DmLive =>
+						text !== null
+							? { messageId, text }
+							: live?.messageId === messageId
+								? null
+								: (live ?? null)
+				)
+			}
+			if (event.type === 'streaming') {
+				void queryClient.invalidateQueries({
+					queryKey: streamingQuery(event.agent).queryKey,
+				})
 			}
 			if (event.type === 'workspace') {
 				void queryClient.invalidateQueries({

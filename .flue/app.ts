@@ -852,6 +852,24 @@ api.patch(
 	}
 )
 
+api.get('/crew/rooms/:room/streaming', roomParam, async (c) => {
+	const room = c.req.valid('param').room
+	if (!isCrewKey(room)) return c.json({ on: false })
+	return c.json({ on: await (await roomFor()).streamsReplies(room) })
+})
+
+api.put(
+	'/crew/rooms/:room/streaming',
+	roomParam,
+	json(z.object({ on: z.boolean() }), 'Send { on }'),
+	async (c) => {
+		const room = c.req.valid('param').room
+		if (!isCrewKey(room)) return c.json({ error: 'No agent runs here' }, 404)
+		await (await roomFor()).setStreamsReplies(room, c.req.valid('json').on)
+		return c.json({ on: c.req.valid('json').on })
+	}
+)
+
 api.get('/crew/rooms/:room/charter', roomParam, async (c) => {
 	return c.json(await (await roomFor()).charter(c.req.valid('param').room))
 })
