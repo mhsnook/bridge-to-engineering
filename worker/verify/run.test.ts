@@ -84,6 +84,22 @@ describe('runCheck', () => {
 		expect(results[0].detail).toContain('time limit')
 	})
 
+	it('ends at the run limit even when the executor ignores its signal', async () => {
+		const results = await runCheck({
+			plan,
+			origin: 'https://sunlo.app',
+			runMs: 10,
+			executor: { run: () => new Promise(() => undefined) },
+			save: () => null,
+		})
+		expect(results.map((step) => step.status)).toEqual([
+			'failed',
+			'skipped',
+			'skipped',
+		])
+		expect(results[0].detail).toBe('The run went over its time limit.')
+	})
+
 	it('keeps a result when a screenshot cannot be saved', async () => {
 		const results = await runCheck({
 			plan,

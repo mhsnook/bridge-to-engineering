@@ -96,6 +96,22 @@ export const VERIFY_STATES = [
 ] as const
 export type VerifyStateType = (typeof VERIFY_STATES)[number]
 
+// The one origin a project's plans may visit: its URL's, over https. `dev`
+// also allows http on localhost, so the executor can be tried against the
+// dev server; only a dev build passes it. A visit's path
+// is from the origin's root, whatever path the project's URL has.
+export function verifyOrigin(
+	projectUrl: string | null,
+	dev = false
+): string | null {
+	if (!projectUrl || !URL.canParse(projectUrl)) return null
+	const url = new URL(projectUrl)
+	if (url.username || url.password) return null
+	if (url.protocol === 'https:') return url.origin
+	const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1'
+	return dev && url.protocol === 'http:' && local ? url.origin : null
+}
+
 export const isVerifyActive = (state: VerifyStateType) =>
 	state === 'offered' || state === 'proposed' || state === 'running'
 

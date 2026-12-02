@@ -313,6 +313,28 @@ describe('running', () => {
 	})
 })
 
+describe('a lost run', () => {
+	it('stops blocking the browser once it is past its time, and its late result is dropped', () => {
+		const { sql } = room()
+		const lost = requestCheck(sql, line(30), 'A', now).id
+		const next = requestCheck(sql, line(31), 'A', now).id
+		proposePlan(sql, { id: lost, agent: 'product-1', plan }, now)
+		proposePlan(sql, { id: next, agent: 'product-1', plan }, now)
+		startCheck(sql, lost, now)
+		expect(startCheck(sql, next, now + minutes(2))).toBe('busy')
+		expect(startCheck(sql, next, now + minutes(11))).not.toBeNull()
+		expect(verificationById(sql, lost)).toMatchObject({
+			state: 'failed',
+			reason: 'The run stopped before it finished.',
+		})
+		const late = [
+			{ status: 'failed' as const, detail: 'x', image: null, ms: 1 },
+		]
+		expect(finishCheck(sql, lost, late, now + minutes(12))).toBeNull()
+		expect(verificationById(sql, lost)?.results).toBeNull()
+	})
+})
+
 describe('tendChecks', () => {
 	it('skips an old offer, fails a lost run, and prunes past the ticks', () => {
 		const { sql } = room()
@@ -348,5 +370,20 @@ describe('takeBriefing', () => {
 		expect(first.offered.map((check) => check.id)).toEqual([asked, quiet])
 		expect(first.finished.map((check) => check.id)).toEqual([done])
 		expect(takeBriefing(sql, now).finished).toEqual([])
+	})
+
+	it('keeps the outcomes past the cap for later runs', () => {
+		const { sql } = room()
+		const ids = Array.from({ length: 7 }, (_, index) => {
+			const { id } = requestCheck(sql, line(40 + index), 'A', now)
+			sql`update verification set state = 'passed' where id = ${id}`
+			return id
+		})
+		expect(takeBriefing(sql, now).finished.map((check) => check.id)).toEqual(
+			ids.slice(2)
+		)
+		expect(takeBriefing(sql, now).finished.map((check) => check.id)).toEqual(
+			ids.slice(0, 2)
+		)
 	})
 })

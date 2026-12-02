@@ -1,12 +1,15 @@
 import * as v from 'valibot'
 import { describe, expect, it } from 'vitest'
-import { VerifyPlanSchema, VERIFY_STEPS_MAX } from '../../shared/verify'
+import {
+	verifyOrigin,
+	VerifyPlanSchema,
+	VERIFY_STEPS_MAX,
+} from '../../shared/verify'
 import {
 	blockedReason,
 	checkPlan,
 	looksLikeSignIn,
 	onOrigin,
-	verifyOrigin,
 	visitUrl,
 } from './plan'
 import { PlanInput } from './plan-input'

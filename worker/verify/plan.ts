@@ -9,21 +9,6 @@ import {
 // is what keeps the browser on the project's own site: the room checks a
 // plan with it before keeping it, and the executor checks every navigation.
 
-// The one origin a project's plans may visit: its URL's, over https. `dev`
-// also allows http on localhost, so the executor can be tried against the
-// dev server; only a dev build passes it.
-export function verifyOrigin(
-	projectUrl: string | null,
-	dev = false
-): string | null {
-	if (!projectUrl || !URL.canParse(projectUrl)) return null
-	const url = new URL(projectUrl)
-	if (url.username || url.password) return null
-	if (url.protocol === 'https:') return url.origin
-	const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1'
-	return dev && url.protocol === 'http:' && local ? url.origin : null
-}
-
 // True for a URL on `origin`, with no credentials in it.
 export function onOrigin(url: string, origin: string) {
 	if (!URL.canParse(url)) return false

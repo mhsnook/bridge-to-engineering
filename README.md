@@ -433,12 +433,12 @@ When a merged pull request's ticks first turn blue, its commit is live, and the 
 
 For each offer, Miles decides:
 
-- `plan_verification` writes what the change should have made true as a short plan: visit a path on the project's URL, expect some text (or its absence), click or type into an element found by its visible text, its `data-testid` or a CSS selector, and take a screenshot, in a phone or desktop frame. A plan has at most 12 steps (`VERIFY_STEPS_MAX`) and starts with a visit.
+- `plan_verification` writes what the change should have made true as a short plan: visit a path on the project's site (from the root of its URL's origin, whatever path the URL has), expect some text (or its absence), click or type into an element found by its visible text, its `data-testid` or a CSS selector, and take a screenshot, in a phone or desktop frame. A plan has at most 12 steps (`VERIFY_STEPS_MAX`) and starts with a visit.
 - `skip_verification` records that the change is not worth checking, with a one-line reason, such as "Only tests changed". An offer no one decides on in 3 days is skipped (`VERIFY_OFFER_DAYS`).
 
 The room then runs the plan in a browser, in the background, and keeps the result of each step, with the screenshots in the image store. A failure posts a "Browser check failed" card in the project's room, which wakes nobody. A pass posts nothing. Either way, the pull request's line shows the outcome beside its ticks: a dashed circle while Miles decides, a spinner while the browser runs, a green check for a pass, a red cross for a failure, and a grey dash for a skip, with the reason on hover. Click it for the report: the plan, each step's outcome and the screenshots, and "Verify again". Miles hears each outcome on his next run, under "Checked since your last run".
 
-**Verify this.** A merged line with no check yet has a "Verify this" button beside its ticks. It records an offer marked as asked for by you, which Miles's briefing lists first, and wakes Miles for it, within the hourly limit on wakes (`AGENT_WAKES_PER_HOUR`); past the limit, it waits for his next run. Asking again while a check waits wakes nobody.
+**Verify this.** A merged line with blue ticks and no check yet has a "Verify this" button beside them; until the ticks are blue, production still runs the build before the merge, so there is nothing to check yet. It records an offer marked as asked for by you, which Miles's briefing lists first, and wakes Miles for it, within the hourly limit on wakes (`AGENT_WAKES_PER_HOUR`); past the limit, it waits for his next run. Asking again while a check waits wakes nobody.
 
 **What keeps the browser on your site.** A plan is written by a model that has read a pull request's title and body, which anyone can write on a public repository, so the room treats it as untrusted input:
 

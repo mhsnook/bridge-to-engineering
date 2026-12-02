@@ -8,6 +8,7 @@ import {
 	type ProjectType,
 } from '../../shared/crew'
 import {
+	verifyOrigin,
 	VERIFY_RUN_MS,
 	type VerificationType,
 	type VerifyPlanType,
@@ -16,7 +17,6 @@ import {
 import type { Shot } from '../browser'
 import { clip } from '../crew/steps'
 import { stoppedAt, type VerifyExecutor } from './executor'
-import { verifyOrigin } from './plan'
 import type { MergedLine } from './store'
 
 // The origin each project's checks may visit, for the projects that have
@@ -76,12 +76,22 @@ export async function runCheck(input: {
 	const signal = AbortSignal.timeout(input.runMs ?? VERIFY_RUN_MS)
 	let outcomes
 	try {
-		outcomes = await executor.run(plan, origin, signal)
+		// An executor that ignores the signal still ends here at the limit.
+		outcomes = await Promise.race([
+			executor.run(plan, origin, signal),
+			new Promise<never>((_, reject) => {
+				const stop = () => reject(new Error('aborted'))
+				if (signal.aborted) stop()
+				else signal.addEventListener('abort', stop, { once: true })
+			}),
+		])
 	} catch (error) {
 		outcomes = stoppedAt(
 			plan,
 			[],
-			`The browser could not run: ${clip(error instanceof Error ? error.message : String(error), 200)}`
+			signal.aborted
+				? 'The run went over its time limit.'
+				: `The browser could not run: ${clip(error instanceof Error ? error.message : String(error), 200)}`
 		)
 	}
 	return plan.steps.map((_, index) => {

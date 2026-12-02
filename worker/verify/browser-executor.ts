@@ -235,7 +235,14 @@ const failureText = (error: unknown) =>
 		? error.message
 		: clip(error instanceof Error ? error.message : String(error), 200)
 
-const shotOf = (page: Page) => capture(page).catch(() => null)
+const SHOT_MS = 5_000
+
+// The page as a failed step left it, if a screenshot comes back in time.
+const shotOf = (page: Page) =>
+	Promise.race([
+		capture(page),
+		new Promise<null>((resolve) => setTimeout(() => resolve(null), SHOT_MS)),
+	]).catch(() => null)
 
 // Races a step against its own deadline and the run's.
 function withDeadline<T>(

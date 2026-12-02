@@ -271,6 +271,7 @@ export function startCheck(
 ): { plan: VerifyPlanType; project: string } | 'busy' | null {
 	const row = sql<Row>`select * from verification where id = ${id}`[0]
 	if (row?.state !== 'proposed') return null
+	failLostRuns(sql, at)
 	const running = sql`select 1 from verification where state = 'running'`.length
 	if (running) return 'busy'
 	const plan = toVerification(row).plan
@@ -281,8 +282,20 @@ export function startCheck(
 	return { plan, project: row.project }
 }
 
+// A run still marked running past LOST_RUN_MS was lost, such as when the
+// room restarted under it.
+function failLostRuns(sql: Sql, at: number) {
+	return sql`
+		update verification set state = 'failed', finished_at = ${new Date(at).toISOString()},
+			reason = 'The run stopped before it finished.'
+		where state = 'running'
+			and started_at < ${new Date(at - LOST_RUN_MS).toISOString()}
+		returning id`.length
+}
+
 // What the executor answered, with each screenshot already in the image
-// store. The first failed step's detail is the check's reason.
+// store. The first failed step's detail is the check's reason. Null when
+// the run was already given up as lost, so nothing reports it twice.
 export function finishCheck(
 	sql: Sql,
 	id: number,
@@ -295,11 +308,12 @@ export function finishCheck(
 	const reason = failed
 		? plainLine(`Step ${index + 1}: ${failed.detail ?? 'failed'}`, REASON_MAX)
 		: null
-	sql`
+	const applied = sql`
 		update verification set state = ${state}, results = ${JSON.stringify(results)},
 			reason = ${reason}, finished_at = ${new Date(at).toISOString()}
-		where id = ${id} and state = 'running'`
-	return state
+		where id = ${id} and state = 'running'
+		returning id`.length
+	return applied ? state : null
 }
 
 export function setReport(sql: Sql, id: number, messageId: string) {
@@ -316,12 +330,7 @@ export function tendChecks(sql: Sql, at = Date.now()) {
 			reason = ${`No one decided within ${VERIFY_OFFER_DAYS} days.`}
 		where state = 'offered' and offered_at < ${daysBefore(at, VERIFY_OFFER_DAYS)}
 		returning id`.length
-	const lost = sql`
-		update verification set state = 'failed', finished_at = ${iso},
-			reason = 'The run stopped before it finished.'
-		where state = 'running'
-			and started_at < ${new Date(at - LOST_RUN_MS).toISOString()}
-		returning id`.length
+	const lost = failLostRuns(sql, at)
 	const unstarted = sql`
 		update verification set state = 'failed', finished_at = ${iso},
 			reason = 'The run never started.'
@@ -336,9 +345,9 @@ export function tendChecks(sql: Sql, at = Date.now()) {
 }
 
 // What VERIFY_AGENT's briefing carries: the offers waiting on it, and the
-// checks that finished since it last heard. The finished ones are read
-// once, like the admin's changes: a run that fails does not hear them
-// again.
+// checks that finished since it last heard, at most VERIFY_BRIEFING_MAX at
+// a time; the rest come on later runs. The finished ones are read once,
+// like the admin's changes: a run that fails does not hear them again.
 export function takeBriefing(sql: Sql, at = Date.now()) {
 	const offered = sql<Row>`
 		select * from verification where state = 'offered'
@@ -355,8 +364,5 @@ export function takeBriefing(sql: Sql, at = Date.now()) {
 		returning *`
 		.map(toVerification)
 		.toSorted((a, b) => a.id - b.id)
-	sql`
-		update verification set reported_at = ${new Date(at).toISOString()}
-		where state in ('passed', 'failed') and reported_at is null`
 	return { offered, more: waiting - offered.length, finished }
 }

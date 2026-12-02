@@ -5,6 +5,7 @@ import {
 	isRoomKey,
 	isSharedPlace,
 	projectOfPlace,
+	mergeTicksOf,
 	projectPlace,
 	sameRepo,
 	READY_ROOM,
@@ -3715,6 +3716,20 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				ok: false as const,
 				status: 404 as const,
 				error: 'No merged pull request with that number in the room',
+			}
+		}
+		const builds = githubDeploys(this.sql.bind(this)).filter(
+			(deploy) =>
+				deploy.project === line.project &&
+				sameRepo(deploy.repo, line.repo) &&
+				deploy.sha === line.event.sha
+		)
+		if (mergeTicksOf(builds) !== 'live') {
+			return {
+				ok: false as const,
+				status: 409 as const,
+				error:
+					'This merge is not live yet: the browser would check the build before it',
 			}
 		}
 		if (!checkOrigins(this.projects(), import.meta.env.DEV).has(line.project)) {

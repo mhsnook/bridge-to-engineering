@@ -33,6 +33,7 @@ import {
 import { githubLogQuery } from '@/lib/crew'
 import { projectsQuery } from '@/lib/projects'
 import { dayLabel, timeLabel } from '@/lib/format'
+import { verifyOrigin } from '../../../shared/verify'
 import { CheckMark } from './verify-parts'
 import { Empty, Section } from './workspace-parts'
 
@@ -90,6 +91,14 @@ export function GithubLines({
 				// A line from before projects kept several repositories has no
 				// repo: it is the main repository's.
 				const repo = event.repo ?? main
+				const builds = deploys.filter(
+					(deploy) =>
+						deploy.sha === event.sha &&
+						deploy.project === projectKey &&
+						(!repo || sameRepo(deploy.repo, repo))
+				)
+				const ticked =
+					event.action === 'merged' && !!event.sha && message.at >= deploysSince
 				return (
 					<li
 						key={message.id}
@@ -114,26 +123,14 @@ export function GithubLines({
 							{event.title}
 						</span>
 						<span className="ms-auto shrink-0">{timeLabel(message.at)}</span>
-						{event.action === 'merged' &&
-							event.sha &&
-							message.at >= deploysSince && (
-								<MergeTicks
-									mergedAt={message.at}
-									deploys={deploys.filter(
-										(deploy) =>
-											deploy.sha === event.sha &&
-											deploy.project === projectKey &&
-											(!repo || sameRepo(deploy.repo, repo))
-									)}
-								/>
-							)}
-						{event.action === 'merged' &&
-							event.sha &&
+						{ticked && <MergeTicks mergedAt={message.at} deploys={builds} />}
+						{ticked &&
 							repo &&
 							projectKey &&
-							project?.url && (
+							verifyOrigin(project?.url ?? null, import.meta.env.DEV) && (
 								<CheckMark
 									at={{ project: projectKey, repo, number: event.number }}
+									live={mergeTicksOf(builds) === 'live'}
 								/>
 							)}
 					</li>

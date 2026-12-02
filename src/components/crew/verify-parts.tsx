@@ -80,14 +80,18 @@ const states: Record<
 // opens the report, or "Verify this" when it has none.
 export function CheckMark({
 	at,
+	live,
 }: {
 	at: { project: string; repo: string; number: number }
+	// Every build of the merge answers with it: only then can it be checked.
+	live: boolean
 }) {
 	const { data: checks } = useQuery(verificationsQuery())
 	const [open, setOpen] = useState(false)
 	const request = useRequestVerification()
 	const check = latestCheck(checks, at)
 	if (!checks) return null
+	if (!check && !live) return null
 	if (!check) {
 		return (
 			<Tooltip>
@@ -147,7 +151,7 @@ export function CheckMark({
 					<div className="max-h-[70vh] overflow-y-auto">
 						<CheckReport check={check} />
 					</div>
-					{!isVerifyActive(check.state) && (
+					{live && !isVerifyActive(check.state) && (
 						<DialogFooter className="flex-row justify-end">
 							<Button
 								variant="ghost"

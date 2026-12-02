@@ -4,7 +4,7 @@ import { VERIFY_FRAMES, VERIFY_STEPS_MAX } from '../../shared/verify'
 const Text = v.pipe(v.string(), v.trim(), v.minLength(1))
 // The model's copy of VerifyPlanSchema (shared/verify.ts): Flue's tools
 // take valibot. The room parses the plan again with the Zod schema, which
-// is the one that counts; plan-input.test.ts keeps the two in step.
+// is the one that counts; plan.test.ts keeps the two in step.
 export const Short = (max: number) => v.pipe(Text, v.maxLength(max))
 const Target = v.object({
 	by: v.picklist(['text', 'testId', 'css']),
