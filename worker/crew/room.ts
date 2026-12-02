@@ -247,6 +247,8 @@ import {
 	openRoomCheckin,
 	readCheckinSettings,
 	sinceFor,
+	takeCheckinBriefing,
+	todaysCheckinThread,
 	writeCheckinSettings,
 	type CheckinRow,
 } from './checkin'
@@ -1189,6 +1191,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				thread text,
 				at text not null,
 				full integer not null,
+				briefed_at text,
 				ended_at text
 			);
 			-- The admin's check-in settings, one row: the sprint calendar as
@@ -2252,9 +2255,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		} else if (input.start.from === 'checkin') {
 			const refused = this.checkinRefusal(agent)
 			if (refused) return { ok: false, status: 409, error: refused }
-			const today = this.todaysCheckinThread()
-			if (today) {
-				const thread = this.toDmThread(today, input.uid)
+			const today = todaysCheckinThread(sql, now(), this.state.weekly.timezone)
+			const open = today && dmThreadRow(sql, today)
+			if (open) {
+				const thread = this.toDmThread(open, input.uid)
 				if (thread) return { ok: true, thread, wake: [] }
 			}
 			kind = 'checkin'
@@ -2679,19 +2683,6 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return null
 	}
 
-	// The check-in thread the admin started today and has not closed: the
-	// button opens it again rather than starting a second.
-	private todaysCheckinThread(): DmThreadRow | null {
-		const row = this.sql<DmThreadRow>`
-			select * from dm_thread
-			where agent = ${COACH} and kind = 'checkin' and closed_at is null
-			order by at desc limit 1`[0]
-		const { timezone } = this.state.weekly
-		return row && localDate(row.at, timezone) === localDate(now(), timezone)
-			? row
-			: null
-	}
-
 	checkinSettings(): CheckinSettingsType {
 		return readCheckinSettings(this.sql.bind(this))
 	}
@@ -2700,15 +2691,16 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return writeCheckinSettings(this.sql.bind(this), input, now())
 	}
 
-	// A thread's check-in section: everything on its first run, and a line
-	// after that, since the conversation holds the first.
+	// A thread's check-in section: everything the first time, and a line
+	// after that, since the conversation holds the first. A check-in that
+	// check_in started has had its section as the tool's answer.
 	private async checkinSection(dm: string) {
 		const sql = this.sql.bind(this)
 		const checkin = checkinOfThread(sql, dm)
 		if (!checkin) return null
-		return dmThreadRow(sql, dm)?.seeded
-			? checkinReminder(checkin)
-			: await this.checkinBriefing(checkin)
+		return takeCheckinBriefing(sql, checkin.id, now())
+			? await this.checkinBriefing(checkin)
+			: checkinReminder(checkin)
 	}
 
 	// What the check-in starts from, counted by the room. Feedback is read
@@ -2791,8 +2783,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const checkin = dm
 			? (checkinOfThread(sql, dm) ??
 				insertCheckin(sql, { thread: dm, at: now(), timezone }))
-			: (openRoomCheckin(sql, now(), timezone) ??
+			: (openRoomCheckin(sql) ??
 				insertCheckin(sql, { thread: null, at: now(), timezone }))
+		takeCheckinBriefing(sql, checkin.id, now())
 		return { ok: true, text: await this.checkinBriefing(checkin) }
 	}
 
@@ -2818,7 +2811,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			? checkinOfThread(sql, dm)
 			: placeOfRun(run) || threadOfRun(run)
 				? null
-				: openRoomCheckin(sql, now(), timezone)
+				: openRoomCheckin(sql)
 		if (!checkin) {
 			return {
 				ok: false,
@@ -2869,7 +2862,13 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				DOCUMENT_MAX
 			)
 			const savedLog = save(ATTENTION_LOG, text, `The check-in on ${today}`)
-			if (savedLog.ok) logLink = documentHref(savedLog.id)
+			if (!savedLog.ok) {
+				return {
+					ok: false,
+					error: `The plan was saved, but the log entry was not: ${savedLog.error} Call end_checkin again with the same plan and the entry.`,
+				}
+			}
+			logLink = documentHref(savedLog.id)
 		}
 		endCheckin(sql, checkin.id, at)
 		this.insert({
@@ -5499,6 +5498,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const text = input.text.trim()
 		const check = checkSave({
 			name: input.name,
+			room: input.room,
 			current: input.document?.revision ?? null,
 			base: input.baseRevision,
 			text,

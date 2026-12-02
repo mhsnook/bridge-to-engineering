@@ -22,6 +22,7 @@ import {
 	type SketchType,
 	type WeeklyType,
 	type WorkspaceType,
+	WEEKLY_PLAN_MAX,
 	withImageLines,
 	ruleLine,
 	rulesThatFit,
@@ -313,7 +314,7 @@ export function planText(plan: Sitrep | null) {
 		[
 			"## This week's plan",
 			`The plan the admin agreed with ${displayName('command-1')} at the last check-in: what this week is for. Weigh your work against it.`,
-			plan.text,
+			clip(plan.text, WEEKLY_PLAN_MAX),
 			`(Revision ${plan.revision}, saved by ${plan.byName}, ${stamp(plan.at)}. Link to it as [the weekly plan](${documentHref(plan.id)}).)`,
 		].join('\n\n'),
 	]

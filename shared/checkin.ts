@@ -19,9 +19,13 @@ export const CHECKIN_SUMMARY_MAX = 200
 const isoDate = z
 	.string()
 	.regex(/^\d{4}-\d{2}-\d{2}$/, 'A date is YYYY-MM-DD')
-	.refine((date) => !Number.isNaN(Date.parse(`${date}T00:00:00Z`)), {
-		message: 'Not a real date',
-	})
+	.refine(
+		(date) => {
+			const at = Date.parse(`${date}T00:00:00Z`)
+			return !Number.isNaN(at) && new Date(at).toISOString().startsWith(date)
+		},
+		{ message: 'Not a real date' }
+	)
 
 export const sprintKinds = ['work', 'break'] as const
 export const SprintBlockSchema = z.object({

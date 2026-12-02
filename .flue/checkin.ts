@@ -5,7 +5,8 @@ import { roomFor } from './crew'
 
 // The admin's check-in settings: the sprint calendar and the cap on open
 // milestones and epics (README, "The morning check-in"). A check-in starts
-// from `POST /api/crew/rooms/command-1/threads` with `{ from: 'checkin' }`.
+// from `POST /api/crew/rooms/command-1/threads` with
+// `{ start: { from: 'checkin' } }`.
 export function checkinRoutes(api: ReturnType<typeof createApi>) {
 	api.get('/crew/checkin', async (c) =>
 		c.json(await (await roomFor()).checkinSettings())

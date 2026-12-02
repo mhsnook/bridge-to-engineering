@@ -22,6 +22,8 @@ import {
 	openWork,
 	readCheckinSettings,
 	sinceFor,
+	takeCheckinBriefing,
+	todaysCheckinThread,
 	writeCheckinSettings,
 	type CheckinFactsInput,
 } from './checkin'
@@ -42,7 +44,9 @@ function checkinRoom() {
 			`create table if not exists ${name} \\([\\s\\S]*?\\n\\t\\t\\t\\);`
 		).exec(source)?.[0] ?? ''
 	const db = new DatabaseSync(':memory:')
-	db.exec(`${table('checkin')}\n${table('checkin_setting')}`)
+	db.exec(
+		`${table('checkin')}\n${table('checkin_setting')}\n${table('dm_thread')}`
+	)
 	const sql: Sql = <T>(
 		strings: TemplateStringsArray,
 		...values: Array<string | number | null>
@@ -197,13 +201,37 @@ describe('check-ins', () => {
 		expect(checkinOfThread(sql, 'nowhere')).toBeNull()
 	})
 
-	it("finds a check-in in the coach's own room until it ends, today only", () => {
+	it("finds a check-in in the coach's own room until it ends, past midnight too", () => {
 		const sql = checkinRoom()
 		const held = insertCheckin(sql, { thread: null, at: NOW, timezone: TZ })
-		expect(openRoomCheckin(sql, NOW, TZ)?.id).toBe(held.id)
-		expect(openRoomCheckin(sql, '2026-12-03T09:00:00Z', TZ)).toBeNull()
+		insertCheckin(sql, { thread: 'root', at: NOW, timezone: TZ })
+		expect(openRoomCheckin(sql)?.id).toBe(held.id)
 		endCheckin(sql, held.id, NOW)
-		expect(openRoomCheckin(sql, NOW, TZ)).toBeNull()
+		expect(openRoomCheckin(sql)).toBeNull()
+	})
+
+	it("finds today's open check-in thread, however it started", () => {
+		const sql = checkinRoom()
+		const thread = (root: string, kind: string) =>
+			sql`insert into dm_thread (root, agent, kind, started_by, at) values (${root}, 'command-1', ${kind}, 'admin:1', ${NOW})`
+		thread('by-tool', 'compose')
+		insertCheckin(sql, { thread: 'by-tool', at: NOW, timezone: TZ })
+		insertCheckin(sql, { thread: null, at: NOW, timezone: TZ })
+		expect(todaysCheckinThread(sql, NOW, TZ)).toBe('by-tool')
+		expect(todaysCheckinThread(sql, '2026-12-03T09:00:00Z', TZ)).toBeNull()
+		sql`update dm_thread set closed_at = ${NOW} where root = 'by-tool'`
+		expect(todaysCheckinThread(sql, NOW, TZ)).toBeNull()
+	})
+
+	it('gives the full section once, to the first briefing that asks', () => {
+		const sql = checkinRoom()
+		const checkin = insertCheckin(sql, {
+			thread: 'root',
+			at: NOW,
+			timezone: TZ,
+		})
+		expect(takeCheckinBriefing(sql, checkin.id, NOW)).toBe(true)
+		expect(takeCheckinBriefing(sql, checkin.id, NOW)).toBe(false)
 	})
 
 	it('counts the week on a full review, and since the last one otherwise', () => {
@@ -212,6 +240,7 @@ describe('check-ins', () => {
 			thread: null,
 			at: DAYS_AGO(1),
 			full: 0,
+			briefed_at: null,
 			ended_at: null,
 		}
 		expect(sinceFor(false, yesterday, NOW)).toBe(DAYS_AGO(1))
@@ -240,6 +269,14 @@ describe('the attention log', () => {
 		expect(log).not.toContain('2 November')
 		expect(log).toContain('16 November')
 		expect(log!.length).toBeLessThanOrEqual(150)
+	})
+
+	it("demotes the entry's own headings, so it stays one entry", () => {
+		const log = appendLog(null, '### Thrash\nToo many PRs', '2026-11-30', 1000)
+		expect(log).toBe(
+			'### Monday 30 November, 2026\n\n#### Thrash\nToo many PRs'
+		)
+		expect(logTail(log)).toEqual({ text: log, left: 0 })
 	})
 
 	it('quotes whole entries from the end', () => {
@@ -336,7 +373,14 @@ describe('the check-in section', () => {
 		editedAt: null,
 		project: null,
 	} satisfies RitualType
-	const checkin = { id: 2, thread: 'root', at: NOW, full: 0, ended_at: null }
+	const checkin = {
+		id: 2,
+		thread: 'root',
+		at: NOW,
+		full: 0,
+		briefed_at: null,
+		ended_at: null,
+	}
 	const section = (change: Partial<Parameters<typeof checkinText>[0]> = {}) =>
 		checkinText({
 			...factsInput({ full: false, facts: facts(DAYS_AGO(1)) }),
@@ -398,7 +442,7 @@ describe('the check-in section', () => {
 	})
 
 	it('reminds a later run of the check-in it is in', () => {
-		expect(checkinReminder(checkin)).toContain('check_in reads it again')
+		expect(checkinReminder(checkin)).toContain('or to read it fresh, call check_in')
 		expect(checkinReminder({ ...checkin, ended_at: NOW })).toContain(
 			'you ended it'
 		)

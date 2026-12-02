@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { COACH } from './checkin'
 import { StatusLineSchema, WaitingBriefSchema } from './weekly'
 
 // The crew roster and the shapes the crew API sends. Imported by the Worker
@@ -956,10 +957,10 @@ export const WEEKLY_PLAN = 'Weekly plan'
 export const WEEKLY_PLAN_MAX = 2000
 export const ATTENTION_LOG = 'Attention log'
 export const DOCUMENT_MAX = 40_000
-export const documentMax = (name: string) =>
+export const documentMax = (name: string, room: string) =>
 	name === SITREP
 		? SITREP_MAX
-		: name === WEEKLY_PLAN
+		: name === WEEKLY_PLAN && room === COACH
 			? WEEKLY_PLAN_MAX
 			: DOCUMENT_MAX
 

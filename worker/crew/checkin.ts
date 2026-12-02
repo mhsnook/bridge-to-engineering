@@ -41,6 +41,8 @@ export type CheckinRow = {
 	thread: string | null
 	at: string
 	full: number
+	// When a briefing first carried the check-in's section.
+	briefed_at: string | null
 	ended_at: string | null
 }
 
@@ -120,19 +122,36 @@ export const checkinOfThread = (sql: Sql, root: string): CheckinRow | null =>
 		select * from checkin where thread = ${root} order by id desc limit 1`[0] ??
 	null
 
-// A check-in held in the coach's own room, started today and not ended.
-export function openRoomCheckin(
+// The latest check-in held in the coach's own room that has not ended.
+export const openRoomCheckin = (sql: Sql): CheckinRow | null =>
+	sql<CheckinRow>`
+		select * from checkin where thread is null and ended_at is null
+		order by id desc limit 1`[0] ?? null
+
+// The check-in the admin started today in a thread they have not closed,
+// however it started: the button opens it again rather than a second.
+export function todaysCheckinThread(
 	sql: Sql,
 	now: string,
 	timezone: string
-): CheckinRow | null {
-	const row = sql<CheckinRow>`
-		select * from checkin where thread is null and ended_at is null
-		order by id desc limit 1`[0]
+): string | null {
+	const row = sql<{ thread: string; at: string }>`
+		select checkin.thread, checkin.at from checkin
+		join dm_thread on dm_thread.root = checkin.thread
+		where dm_thread.closed_at is null
+		order by checkin.id desc limit 1`[0]
 	return row && localDate(row.at, timezone) === localDate(now, timezone)
-		? row
+		? row.thread
 		: null
 }
+
+// True the first time a briefing carries the check-in's section, so the
+// messages that join that run get the short line instead.
+export const takeCheckinBriefing = (sql: Sql, id: number, at: string) =>
+	sql`
+		update checkin set briefed_at = ${at}
+		where id = ${id} and briefed_at is null
+		returning id`.length > 0
 
 export const endCheckin = (sql: Sql, id: number, at: string) =>
 	sql`update checkin set ended_at = ${at} where id = ${id}`
@@ -147,7 +166,9 @@ export function appendLog(
 	day: string,
 	max: number
 ) {
-	const added = `### ${dayName(day)}, ${day.slice(0, 4)}\n\n${entry.trim()}`
+	// A heading of the entry's own would read as the start of another entry.
+	const body = entry.trim().replace(/^#{1,3}(?=\s)/gm, '####')
+	const added = `### ${dayName(day)}, ${day.slice(0, 4)}\n\n${body}`
 	let entries = [...splitEntries(log ?? ''), added]
 	while (entries.length > 1 && entries.join('\n\n').length > max) {
 		entries = entries.slice(1)
@@ -395,7 +416,7 @@ export function checkinText(input: CheckinTextInput) {
 // On a later run in a check-in's thread: the check-in's section was in its
 // first run, which this conversation still holds.
 export const checkinReminder = (checkin: CheckinRow) =>
-	`## This is a morning check-in\n\nThis thread is the check-in that began on ${stamp(checkin.at)}${checkin.ended_at ? `, and you ended it on ${stamp(checkin.ended_at)}; end_checkin again saves a new plan` : ''}. What the room counted is in this conversation's first briefing; check_in reads it again, fresh.`
+	`## This is a morning check-in\n\nThis thread is the check-in that began on ${stamp(checkin.at)}${checkin.ended_at ? `, and you ended it on ${stamp(checkin.ended_at)}; end_checkin again saves a new plan` : ''}. What the room counted is earlier in this conversation; if it is not, or to read it fresh, call check_in.`
 
 // The line in the Ready Room when a check-in ends.
 export const checkinLine = (input: {

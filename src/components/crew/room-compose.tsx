@@ -68,7 +68,7 @@ export function RoomCompose({
 	return (
 		<div className="mx-auto w-full max-w-3xl space-y-1 px-4 pt-2 pb-3">
 			{place === READY_ROOM && !text && (
-				<div className="flex flex-wrap gap-2">
+				<div className="flex flex-wrap gap-2 empty:hidden">
 					<StartMeeting />
 					<CheckinButton />
 				</div>

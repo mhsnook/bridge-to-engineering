@@ -150,6 +150,15 @@ describe('CheckinSettingsInputSchema', () => {
 			CheckinSettingsInputSchema.safeParse({ calendar: null, cap: 0 }).success
 		).toBe(false)
 		expect(
+			CheckinSettingsInputSchema.safeParse({
+				calendar: {
+					anchor: '2026-02-30',
+					blocks: [{ kind: 'work', weeks: 3 }],
+				},
+				cap: null,
+			}).success
+		).toBe(false)
+		expect(
 			CheckinSettingsInputSchema.safeParse({ calendar: null, cap: null })
 				.success
 		).toBe(true)
