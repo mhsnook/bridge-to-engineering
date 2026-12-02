@@ -355,14 +355,14 @@ Without the three secrets below, no agent has GitHub tools, and each briefing sa
 
 To set it up, once:
 
-1. On GitHub, open **Settings › Developer settings › GitHub Apps › New GitHub App**. Name it, for example, "Sunlo Crew". Turn off **Webhook › Active**. Under **Repository permissions**, set **Issues** to **Read and write** (it covers labels and milestones) and **Pull requests** to **Read-only**. Leave everything else at No access. Create the app and note its **App ID**.
+1. On GitHub, open **Settings › Developer settings › GitHub Apps › New GitHub App**. Name it, for example, "Sunlo Crew". Leave **Webhook › Active** off for now ("GitHub's running log", below, turns it on). Under **Repository permissions**, set **Issues** to **Read and write** (it covers labels and milestones), **Pull requests** to **Read-only**, and **Checks** to **Read-only**, which the running log's **Check run** events need. Leave everything else at No access. Create the app and note its **App ID**.
 2. On the app's page, **Generate a private key**. GitHub downloads a `.pem` file in PKCS#1 format, and Workers can only read PKCS#8, so convert it:
 
    ```bash
    openssl pkcs8 -topk8 -inform PEM -outform PEM -nocrypt -in sunlo-crew.pem -out sunlo-crew-pkcs8.pem
    ```
 
-3. **Install App** on your account, with **Only select repositories** set to every repository a project lists. The installation id is the number at the end of the page's URL (`github.com/settings/installations/<id>`). One installation covers them all.
+3. **Install App** on your account, on **All repositories** or with **Only select repositories** set to every repository a project lists. The installation id is the number at the end of the page's URL (`github.com/settings/installations/<id>`). One installation covers every repository on the account; a project whose repositories belong to another account or organization would need an installation of its own, which the Worker does not support yet.
 4. In each repository, create the label `from-crew`, so the app does not depend on creating it.
 5. Set the secrets, then delete both `.pem` files:
 
@@ -386,7 +386,7 @@ If the key is still in PKCS#1 format, `githubFor()` throws an error that names t
 
 ### GitHub's running log
 
-GitHub tells the Worker when an issue or a pull request changes on a project's repository, through a webhook on each repository, all at `POST /api/public/github/webhook`. A delivery names its repository, and the room finds the project that lists it (`project_repo`); a delivery for a repository no project lists is ignored with a 204.
+GitHub tells the Worker when an issue or a pull request changes on a project's repository, through the GitHub App's webhook, or a webhook on the repository, at `POST /api/public/github/webhook`. A delivery names its repository, and the room finds the project that lists it (`project_repo`); a delivery for a repository no project lists is ignored with a 204.
 
 - **A line in the project's room** for each issue or pull request that opens, closes, merges or reopens, such as "#851 opened: Onboarding asks twice" or "PR mhsnook/scenetest-cli#3 merged: Ask once", with a link to it. A line from the project's main repository shows a bare number; one from another of its repositories names that repository. A busy day on GitHub must not bury the room's conversation, so a line stays quiet: it has no routing and its author (`github`) is no agent, so CLEF does not run and no agent wakes, and the timeline groups a run of lines into one block of single lines. The agents' "since your last run" timelines and the room's count of turns between its officers take only the admin's and the crew's messages, so a burst of lines never pushes the conversation out or resets a turn count; the agents that need the lines read the list below instead.
 - **What is open now.** The room keeps every open issue and pull request of every project's repositories, and those closed in the last 14 days (`github_item`, keyed by project, repository and number): kind, title, link, labels, milestone, state, and when it was last updated and closed. Each delivery updates it, including changes that post no line, such as a new label, and an older delivery never overwrites a newer state. A webhook only reports changes, so each repository's list starts with one backfill from GitHub's API: the first hourly cron with the GitHub App's secrets ("GitHub: milestones and epics", above) after a project lists the repository reads its open items and those closed in the last 14 days, and after that the room reads nothing more of it from GitHub (`project_repo.checked_at`). A repository a project stops listing leaves the list, with its builds. A delivery that failed shows under the webhook's Recent Deliveries on GitHub, with a button to send it again. Without the App's secrets, the list holds only what deliveries brought.
@@ -400,9 +400,9 @@ GitHub tells the Worker when an issue or a pull request changes on a project's r
   On GitHub itself an agent writes `#854` for the same repository and `owner/name#854` for another, as GitHub reads them. Hovering a link shows a card from the room's copy: open, closed or merged, the title, labels, milestone and date. A number the copy does not have still links to GitHub, and its card says the copy does not keep it. The link takes the repositories from `GET /projects`, and the card reads `GET /crew/github` only when it first opens. Both kinds of reference go through `parseRef` and `resolveGithubRef` (`src/lib/refs.ts`) and `RefLink` (`src/components/crew/ref-links.tsx`).
 
 - **Untrusted text.** Anyone can open an issue on a public repository, so a title is never Markdown or a component block: the app shows it as plain text, and the briefing quotes it and tells the agent it is data. The Worker keeps a title to one line of at most 200 characters, without control or format characters, and keeps only links into the repository.
-- **The check.** The route needs no admin token: it is under `/api/public/`, and it verifies the `X-Hub-Signature-256` HMAC of the raw body with `GITHUB_WEBHOOK_SECRET` (`crypto.subtle.verify`, which compares in constant time). Without the secret it refuses every delivery with a 503. It answers a `ping`, takes `issues` and `pull_request` deliveries for any repository a project lists, and the `check_run` deliveries of Workers Builds on `main`, and answers anything else with a 204. One secret serves every repository's webhook. The room keeps each `X-GitHub-Delivery` id for 7 days, so a redelivery changes nothing.
+- **The check.** The route needs no admin token: it is under `/api/public/`, and it verifies the `X-Hub-Signature-256` HMAC of the raw body with `GITHUB_WEBHOOK_SECRET` (`crypto.subtle.verify`, which compares in constant time). Without the secret it refuses every delivery with a 503. It answers a `ping`, takes `issues` and `pull_request` deliveries for any repository a project lists, and the `check_run` deliveries of Workers Builds on `main`, and answers anything else with a 204. One secret serves the app's webhook and every repository's. The room keeps each `X-GitHub-Delivery` id for 7 days, so a redelivery changes nothing. It also keeps a name for each change, built from the payload (`sameAs` in `worker/crew/github-log.ts`: the event, action, repository, number and `updated_at`, or a build's Worker, commit, time and outcome), so the same change delivered through two webhooks, with two delivery ids, is taken once.
 
-To set it up, once, and step 2 again for each repository a project lists:
+The deliveries come through the GitHub App's own webhook ("GitHub: milestones and epics", above): GitHub sends it the subscribed events of every repository the app is installed on, so a repository added to the installation needs no setup of its own. To set it up, once:
 
 1. Make a secret, and keep it for step 2:
 
@@ -410,14 +410,20 @@ To set it up, once, and step 2 again for each repository a project lists:
    openssl rand -hex 32
    ```
 
-2. On GitHub, open the repository's **Settings › Webhooks › Add webhook**. Set **Payload URL** to `https://ready.emju.in/api/public/github/webhook`, **Content type** to `application/json`, and **Secret** to the same secret for every repository. Under **Which events would you like to trigger this webhook?**, choose **Let me select individual events**, tick **Check runs**, **Issues** and **Pull requests**, and untick **Pushes**. Keep **Active** ticked, and add the webhook. GitHub sends a ping at once; **Recent Deliveries** should show it answered 200.
-3. Set the same secret on the Worker:
+2. On GitHub, open the app's page (**Settings › Developer settings › GitHub Apps › (the app) › General**). Under **Webhook**, tick **Active**, set **Webhook URL** to `https://ready.emju.in/api/public/github/webhook` and **Webhook secret** to the secret, and save.
+3. Under **Permissions & events**, set **Repository permissions › Checks** to **Read-only**, which **Check run** needs. Under **Subscribe to events**, tick **Check run**, **Issues** and **Pull request**, and save. GitHub then asks the installation to accept the new permission: open **Settings › Applications › Installed GitHub Apps › (the app)**, and accept it.
+4. On that installation page, under **Repository access**, choose **All repositories**, which covers repositories you create later, or **Only select repositories** with every repository a project lists.
+5. Set the same secret on the Worker:
 
    ```bash
    pnpm exec wrangler secret put GITHUB_WEBHOOK_SECRET
    ```
 
-When you add a repository to a project, on the Projects page: add the repository to the GitHub App's installation (**Settings › Applications › Installed GitHub Apps › Configure**, under **Only select repositories**), create its `from-crew` label, and add its webhook as in step 2. The next hourly cron fills its list.
+The app's **Advanced** tab lists its recent deliveries, with a button to send one again.
+
+The alternative is a webhook on each repository, with the same secret: open the repository's **Settings › Webhooks › Add webhook**, set **Payload URL** to `https://ready.emju.in/api/public/github/webhook`, **Content type** to `application/json` and **Secret** to the secret, choose **Let me select individual events**, tick **Check runs**, **Issues** and **Pull requests**, and untick **Pushes**. The Worker reads both kinds of delivery alike. While a repository has both, each change arrives twice, with two delivery ids, and the room takes it once, so you can switch from one to the other without a gap: turn the app's webhook on, check that its deliveries arrive, then delete the repository's webhook.
+
+When you add a repository to a project, on the Projects page: if the app is installed on selected repositories only, add it there (**Settings › Applications › Installed GitHub Apps › (the app) › Configure**), and create its `from-crew` label. The next hourly cron fills its list.
 
 A preview runs no crons, and GitHub's webhook points at production only, so a preview's project rooms get no lines. Leave `GITHUB_WEBHOOK_SECRET` out of the previews' base configuration: without it a preview refuses every delivery. Locally, put `GITHUB_WEBHOOK_SECRET=<any string>` in `.dev.vars`, and post a delivery signed with it to `/api/public/github/webhook` on the dev server.
 

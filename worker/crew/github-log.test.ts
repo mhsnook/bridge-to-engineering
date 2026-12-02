@@ -134,6 +134,9 @@ const payload = (action: string, body: Record<string, unknown>) => ({
 	...body,
 })
 
+const sameAs = (result: ReturnType<typeof githubWebhook>) =>
+	'sameAs' in result ? result.sameAs : null
+
 describe('githubWebhook', () => {
 	it('answers a ping', () => {
 		expect(githubWebhook('ping', { zen: 'hi' }, REPOS)).toEqual({
@@ -346,8 +349,6 @@ describe('githubWebhook', () => {
 			}),
 			REPOS
 		)
-		const sameAs = (result: typeof hook) =>
-			'sameAs' in result ? result.sameAs : null
 		expect(sameAs(later)).not.toBe(sameAs(hook))
 		const closed = githubWebhook(
 			'issues',
