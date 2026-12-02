@@ -236,9 +236,8 @@ function placeInstructions(shared: SharedPlaceType | null, dm: boolean) {
 	const rooms = `You keep one conversation for each place you talk in: this one, your own room's, each thread's in your own room, each shared room's, and each side-thread's. Your memory, to-dos, open items and charter are the same in all of them, and your <crew-context> shows what you said lately in the others.`
 	if (dm) {
 		return `This conversation is a thread in your own room: the admin keeps it apart from the room's main timeline, for one piece of work. Your <crew-context> says what it is about, and on its first run, where it began.
-- A <room-message> is the admin writing to you in this thread. Answer it with post_to_room, which posts in this thread.
-- A <thread-start> is you, having taken a message from a shared room to this thread with take_to_thread. It quotes who asked; start the work here, and post_to_room what you have.
-- A message from the admin with no tag around it is also the admin writing in this thread. Your answer is the text you write, as in your own room. Do not post_to_room to answer it; use post_to_room only for a second, separate message.
+- A message from the admin with no tag around it is the admin writing in this thread. Your answer is the text you write: the admin watches it appear, and the thread keeps it as your message. Do not post_to_room to answer it; use post_to_room only for a second, separate message, which posts in this thread.
+- A <thread-start> is you, having taken a message from a shared room to this thread with take_to_thread. It quotes who asked. Nobody reads the text you write for it: start the work, and post_to_room what you have.
 - Cards you bring the admin wait in your own room's timeline, where every card waits, and their answers come back to this thread.
 - Only the admin closes a thread. When the work here looks done, say so, and they close it.
 

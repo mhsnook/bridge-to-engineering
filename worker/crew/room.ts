@@ -2476,9 +2476,11 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		})
 	}
 
-	// The thread's agent hears a message in the thread's conversation, as a
-	// user turn when its room streams replies. A planned agent hears nothing
-	// until it starts.
+	// The thread's agent hears the admin's message in the thread's
+	// conversation as a user turn, whatever the room's streaming switch says:
+	// as a signal, its answer had to be a post_to_room call, and a model that
+	// wrote it as text left the admin with nothing. A planned agent hears
+	// nothing until it starts.
 	private dmWake(
 		agent: CrewKey,
 		root: string,
@@ -2493,7 +2495,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				messageId,
 				place: placeOf(roomOf(agent)),
 				dm: root,
-				...(this.streamsReplies(agent) ? { userTurn: true as const } : {}),
+				userTurn: true,
 			},
 		]
 	}
@@ -3067,11 +3069,38 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		if (this.dmLive.get(key)?.messageId === turn.messageId) {
 			this.dmLive.delete(key)
 		}
-		const reply = piece.text ? this.saveDmReply(turn, piece.text) : null
+		const reply = piece.text
+			? this.saveDmReply(turn, piece.text)
+			: this.noDmReply(turn)
 		this.sql`
 			update dm_turn set done = 1, claimed = 1, reply_id = ${reply}
 			where message_id = ${turn.messageId}`
 		this.push(dmEnded(turn))
+	}
+
+	// A thread's turn that came to no text, and no post_to_room either, says
+	// so in the thread, so the admin is not left waiting on nothing.
+	private noDmReply(turn: DmTurn) {
+		const dm = dmOfRun(turn.run)
+		if (!dm) return null
+		const asked = this.sql<{ at: string }>`
+			select at from message where id = ${turn.messageId}`[0]?.at
+		const posted = this.sql`
+			select id from message
+			where place = ${threadPlace(dm)} and author = ${turn.agent}
+				and receipt = 0 and at >= ${asked ?? ''}`
+		if (posted.length) return null
+		this.insert({
+			author: turn.agent,
+			authorName: displayName(turn.agent),
+			body: `${displayName(turn.agent)} finished without a reply. Ask again, or write more.`,
+			routing: null,
+			card: null,
+			place: threadPlace(dm),
+			parent: dm,
+			receipt: true,
+		})
+		return null
 	}
 
 	// A thread's reply is kept even when the admin closed the thread while
