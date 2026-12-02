@@ -1,7 +1,6 @@
 import { setProvider } from '@flue/runtime'
 import { env } from 'cloudflare:workers'
 import { validator } from 'hono/validator'
-import { HTTPException } from 'hono/http-exception'
 import { z } from 'zod'
 import {
 	adminAuthor,
@@ -36,10 +35,24 @@ import {
 	verifyGithubSignature,
 } from '../worker/crew/github-log'
 import { createApi } from '../worker/api'
+import {
+	checkSourceUrl,
+	FeedbackReadError,
+	projectFeedback,
+	readProjectFeedback,
+	triageAbout,
+	triageBatch,
+	TRIAGE_HOLD_MS,
+} from '../worker/feedback'
+import {
+	FeedbackSourceInputSchema,
+	feedbackSecretName,
+	type FeedbackListType,
+} from '../shared/feedback'
 import { imageInfo, verifyImageLink } from '../worker/images'
 import { SVG_POLICY } from '../worker/svg'
 import { crewProvider } from '../worker/models'
-import { deliver, requestReport, roomFor, wake } from './crew'
+import { deliver, requestReport, roomFor, startTriage, wake } from './crew'
 
 setProvider(crewProvider(env.AI, env.AI_GATEWAY_ID))
 
@@ -88,19 +101,125 @@ api.get('/crew/room', async (c) => {
 	)
 })
 
-// Feedback's text was read through the admin's Sunlo session, which this app
-// no longer has. The triage tables and tools stay; these routes wait for a
-// project to bring a reader of its own.
-const noFeedbackReader = () => {
-	throw new HTTPException(501, {
-		res: Response.json(
-			{ error: 'Feedback has no reader yet: it needs a project to read from' },
-			{ status: 501 }
+// Each project's feedback, read from the endpoint it serves when the page
+// loads (worker/feedback.ts). ?open=1 lists only what the crew has not
+// triaged yet.
+const feedbackDeps = async () => ({
+	env: env as unknown as Record<string, unknown>,
+	fetch: (input: string, init: RequestInit) => fetch(input, init),
+	room: await roomFor(),
+	now: new Date(),
+})
+
+api.get('/feedback', async (c) => {
+	const deps = await feedbackDeps()
+	const [projects, sources] = await Promise.all([
+		deps.room.projects(),
+		deps.room.feedbackSources(),
+	])
+	const open = c.req.query('open') === '1'
+	return c.json({
+		projects: await Promise.all(
+			projects.map((project) =>
+				projectFeedback(
+					project,
+					sources.find((source) => source.project === project.key),
+					{ ...deps, open }
+				)
+			)
 		),
-	})
-}
-api.get('/feedback', noFeedbackReader)
-api.post('/feedback/triage', noFeedbackReader)
+	} satisfies FeedbackListType)
+})
+
+const feedbackProject = validator('param', async (value, c) => {
+	const projects = await (await roomFor()).projects()
+	return projects.some((project) => project.key === value.key)
+		? { key: value.key }
+		: c.json({ error: 'No such project' }, 404)
+})
+
+// The admin sets where a project serves its feedback. The token is the
+// project's own Worker secret, which only `wrangler secret put` sets.
+api.put(
+	'/feedback/sources/:key',
+	feedbackProject,
+	json(FeedbackSourceInputSchema, 'Send { url }'),
+	async (c) => {
+		const { key } = c.req.valid('param')
+		const checked = checkSourceUrl(c.req.valid('json').url)
+		if (!checked.ok) return c.json({ error: checked.error }, 400)
+		await (
+			await roomFor()
+		).saveFeedbackSource({
+			project: key,
+			url: checked.url,
+			secret: feedbackSecretName(key),
+		})
+		return c.json({ ok: true })
+	}
+)
+
+api.delete('/feedback/sources/:key', feedbackProject, async (c) => {
+	await (await roomFor()).removeFeedbackSource(c.req.valid('param').key)
+	return c.json({ ok: true })
+})
+
+// Hands a project's oldest untriaged items to a triage run, which gets their
+// text in its first message and keeps it nowhere else.
+api.post(
+	'/feedback/triage',
+	json(z.object({ project: z.string() }), 'Send { project }'),
+	async (c) => {
+		const { project } = c.req.valid('json')
+		const deps = await feedbackDeps()
+		const source = (await deps.room.feedbackSources()).find(
+			(row) => row.project === project
+		)
+		if (!source) {
+			return c.json({ error: 'This project has no feedback source' }, 409)
+		}
+		const at = new Date()
+		const held = await deps.room.feedbackOfferedSince(
+			project,
+			new Date(at.getTime() - TRIAGE_HOLD_MS).toISOString()
+		)
+		let batch: ReturnType<typeof triageBatch>
+		let waiting: number
+		try {
+			const { read, triaged } = await readProjectFeedback(source, deps)
+			waiting = read.items.filter((item) => !triaged.has(item.id)).length
+			batch = triageBatch(read.items, new Set([...triaged, ...held]))
+		} catch (error) {
+			if (!(error instanceof FeedbackReadError)) throw error
+			return c.json({ error: error.message }, 502)
+		}
+		if (!batch.length && waiting) {
+			return c.json(
+				{
+					error:
+						'A triage run already has these items. Its results appear here within a few minutes',
+				},
+				409
+			)
+		}
+		if (!batch.length) return c.json({ count: 0 })
+		const about = (await deps.room.projects()).find(
+			(row) => row.key === project
+		)
+		if (!about) return c.json({ error: 'No such project' }, 404)
+		await deps.room.offerFeedback(
+			project,
+			batch.map((item) => item.id)
+		)
+		await startTriage(
+			'product-1',
+			at,
+			{ key: project, about: triageAbout(about) },
+			batch
+		)
+		return c.json({ count: batch.length })
+	}
+)
 
 api.get('/projects', async (c) =>
 	c.json({ projects: await (await roomFor()).projects() })
