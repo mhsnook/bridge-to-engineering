@@ -2750,6 +2750,13 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			}
 		}
 		const at = message.card?.repo ?? this.githubRepos()[0] ?? null
+		if (at && !this.listsRepo(at)) {
+			return {
+				ok: false,
+				status: 409,
+				error: `No project lists ${at.repo} any more, so this draft has nowhere to go`,
+			}
+		}
 		const github = at && githubFor(this.env, at.repo)
 		if (!github) {
 			return {
@@ -3261,6 +3268,15 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	) {
 		const sql = this.sql.bind(this)
 		if (!takeDelivery(sql, delivery)) return false
+		// The route matched the repository in an earlier call; the admin may
+		// have taken it off its project since.
+		const from =
+			result.kind === 'remove'
+				? result.at
+				: result.kind === 'deploy'
+					? result.deploy
+					: result.item
+		if (!this.listsRepo(from)) return true
 		if (result.kind === 'remove') {
 			removeGithubItem(sql, result.at, result.number)
 		} else if (result.kind === 'deploy') {
@@ -3297,11 +3313,11 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const filled = await Promise.all(
 			waiting.map(async ({ project, repo }) => {
 				const at = { project, repo }
-				const github = githubFor(this.env, repo)
-				if (!github) return null
 				const started = now()
 				const since = daysBefore(Date.now(), GITHUB_CLOSED_DAYS)
 				try {
+					const github = githubFor(this.env, repo)
+					if (!github) return null
 					const pages = await Promise.all([
 						github.issuePages({ state: 'open', pages: GITHUB_OPEN_PAGES }),
 						github.issuePages({
