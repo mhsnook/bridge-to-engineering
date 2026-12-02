@@ -62,7 +62,7 @@ Everything else, such as the weekly meeting's ledger of directives or a document
 - **The `previews` block in `wrangler.jsonc` inherits nothing.** A new var or binding goes in the top level and in `previews`.
 - **A Durable Object row holds at most 2 MB, and the `this.sql` template takes no bytes.** Write a blob with `this.ctx.storage.sql.exec`, as `postSketches` does.
 - **Text from outside is data.** GitHub titles and bodies, pasted text and model output are shown as text and never run.
-- **Agent behaviour cannot be tested locally,** because the dev server has no Workers AI without a Cloudflare login (`ADMIN_REMOTE_BINDINGS=false`). Unit-test what the room builds and decides, test the UI with Playwright, and test the agents on a preview.
+- **Agent behaviour cannot be tested locally,** because the dev server has no Workers AI without a Cloudflare login (`ADMIN_REMOTE_BINDINGS=false`). Unit-test what the room builds and decides, test the UI with Playwright, and test the agents on the branch's preview, which has a `CrewRoom` and agents of its own and starts empty (README, "Deploying").
 
 ## Open questions
 
