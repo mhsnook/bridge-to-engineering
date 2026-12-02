@@ -79,14 +79,13 @@ api.get('/crew/room', async (c) => {
 	const room = await roomFor()
 	const place = SharedPlaceSchema.safeParse(c.req.query('place') ?? READY_ROOM)
 	if (!place.success) return c.json({ error: 'No such room' }, 404)
-	return c.json({
-		...(await room.snapshot(
+	return c.json(
+		await room.snapshot(
 			c.get('admin').uid,
 			new URL(c.req.url).origin,
 			place.data
-		)),
-		githubRepo: (await room.githubProject())?.repo ?? null,
-	})
+		)
+	)
 })
 
 // Feedback's text was read through the admin's Sunlo session, which this app
@@ -108,20 +107,21 @@ api.get('/projects', async (c) =>
 )
 
 api.post('/projects', json(ProjectSchema, 'Send a project'), async (c) => {
-	const added = await (await roomFor()).saveProject(c.req.valid('json'), true)
-	return added
+	const saved = await (await roomFor()).saveProject(c.req.valid('json'), true)
+	return saved.ok
 		? c.json({ ok: true })
-		: c.json({ error: 'A project already has this key' }, 409)
+		: c.json({ error: saved.error }, saved.status)
 })
 
 api.put('/projects/:key', json(ProjectSchema, 'Send a project'), async (c) => {
 	const project = c.req.valid('json')
-	const saved =
-		project.key === c.req.param('key') &&
-		(await (await roomFor()).saveProject(project, false))
-	return saved
+	if (project.key !== c.req.param('key')) {
+		return c.json({ error: 'No such project' }, 404)
+	}
+	const saved = await (await roomFor()).saveProject(project, false)
+	return saved.ok
 		? c.json({ ok: true })
-		: c.json({ error: 'No such project' }, 404)
+		: c.json({ error: saved.error }, saved.status)
 })
 
 // Rules count only for a project the room has.
@@ -761,9 +761,8 @@ api.get('/public/images/:id', numericId('No such image'), async (c) => {
 	})
 })
 
-// GitHub's webhook for the issues and pull requests of the project the
-// GitHub log follows (README,
-// "GitHub's running log"). worker/api.ts lets /api/public/ through without a
+// GitHub's webhook for the issues and pull requests of every project's
+// repositories (README, "GitHub's running log"). worker/api.ts lets /api/public/ through without a
 // token; the X-Hub-Signature-256 HMAC is the check, so a Worker without
 // GITHUB_WEBHOOK_SECRET refuses every delivery.
 api.post('/public/github/webhook', async (c) => {
@@ -791,12 +790,10 @@ api.post('/public/github/webhook', async (c) => {
 	}
 	if (c.req.header('x-github-event') === 'ping') return c.json({ ok: true })
 	const room = await roomFor()
-	const project = await room.githubProject()
-	if (!project) return c.body(null, 204)
 	const result = githubWebhook(
 		c.req.header('x-github-event'),
 		payload,
-		project.repo
+		await room.githubRepos()
 	)
 	if (result.kind === 'ping') return c.json({ ok: true })
 	if (result.kind === 'ignore') return c.body(null, 204)
@@ -824,7 +821,7 @@ async function seeDeployLive(room: Awaited<ReturnType<typeof roomFor>>) {
 	}
 }
 
-// The room's copy of what is open on GitHub, for the details of the product manager's room.
+// The room's copy of what is open on GitHub, for each project's room.
 api.get('/crew/github', async (c) => {
 	return c.json(await (await roomFor()).githubLog())
 })

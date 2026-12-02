@@ -19,7 +19,6 @@ here.
 | `project-form` + `data-key=<key>` | One project's form; `new` is the form that adds one |
 | `project-save`                    | Saves the form, or adds the project                 |
 | `project-remove`                  | Removes the project                                 |
-| `projects-github-note`            | Says which repository the GitHub log follows        |
 
 ## Settings at `/settings`
 
@@ -81,7 +80,7 @@ here.
 | `crew-live-runs`                                                                                                                 | The steps of each running agent since its last message, under the working marker                                |
 | `run-steps` + `data-key=<run id>` (`data-outcome=working\|done\|failed`), `run-steps-toggle`, `run-error`                        | One run's steps under their summary line ("Worked in 4 steps"), the line's toggle, and why a failed run stopped |
 | `run-steps` + `data-place=above\|under\|live`                                                                                    | Where a run's part sits: above or under one message, or in the live list. Unique per message with data-key      |
-| `crew-github-lines`, `crew-github-line` + `data-key=<message id>`                                                                | GitHub's lines in the Product room, and one line                                                                |
+| `crew-github-lines`, `crew-github-line` + `data-key=<message id>`                                                                | GitHub's lines in a project's room, and one line                                                                |
 | `crew-github-ticks` + `data-state=merged\|built\|live\|failed`                                                                   | A merged pull request's ticks on its line, with its builds in a tooltip                                         |
 | `run-step` + `data-key=<tool call id, or turn:block for thinking>`                                                               | One step of a run: a tool call, or the model's thinking                                                         |
 | `crew-card-action` + `data-key=<action id>`                                                                                      | A button on an agent's card (`do`, `not-yet`, `keep`, ...)                                                      |
@@ -118,7 +117,7 @@ here.
 | `painter-style-example` + `data-key=<image id>`, `painter-style-example-remove`, `painter-style-save`                            | An example the style keeps, its Remove button, and the form's Save button                                       |
 | `github-draft`, `github-draft-editor`                                                                                            | A GitHub draft card's draft, and its editor                                                                     |
 | `github-draft-title`, `github-draft-labels`, `github-draft-due`, `github-draft-body`                                             | The editor's fields                                                                                             |
-| `github-draft-note`                                                                                                              | A GitHub draft card's "Note to <agent>" box                                                                     |
+| `github-draft-repo` + `data-key=<owner/name>`, `github-draft-note`                                                               | A GitHub draft card's repository, and its "Note to <agent>" box                                                 |
 | `crew-message-note-on`                                                                                                           | The line under the admin's note that names the card it was written with                                         |
 | `voice-mic` (`data-state=idle\|recording\|transcribing`), `voice-replies`                                                        | The mic and the voice-replies toggle in a compose bar                                                           |
 | `voice-read` + `data-key=<message id>`                                                                                           | The read-aloud button beside an agent's message                                                                 |
@@ -144,12 +143,12 @@ here.
 | `focus-state` + `data-key=<active\|parked>`, `focus-milestone`, `focus-stance`                                                   | The form's state buttons and its two fields                                                                     |
 | `focus-milestone-text`, `focus-stance-text`                                                                                      | A focus card's milestone and stance as shown                                                                    |
 | `focus-changed`                                                                                                                  | Says an open focus form was reset to a version saved elsewhere                                                  |
-| `github-log`, `github-item` + `data-key=<number>`                                                                                | What is open on GitHub, in the Product room's details, and one issue or pull request                            |
+| `github-log` + `data-key=<project key>`, `github-item` + `data-key=<owner/name#number>`                                          | One project's GitHub log, in its room's details and in Miles's, and one issue or pull request                   |
 | `crew-overview`                                                                                                                  | The Overview section, in Sunlo's room's details                                                                 |
 | `room-document` + `data-key=<name>`                                                                                              | A document in the details; a link that opens it                                                                 |
 | `crew-document-link` + `data-key=<name>`                                                                                         | A `doc:` link an agent wrote in a message or a document                                                         |
 | `crew-document-card` + `data-key=<name>`                                                                                         | The card a `doc:` link shows on hover: the document's current name, room and revision                           |
-| `crew-github-link` + `data-key=<number>`                                                                                         | A `#854` in a message or a document, linked to GitHub                                                           |
+| `crew-github-link` + `data-key=<number>`                                                                                         | A `#854`, `sunlo#854` or `owner/name#854` in a message or a document, linked to GitHub                          |
 | `crew-github-card` + `data-key=<number>`                                                                                         | The card a `#854` shows on hover: state, title, labels and milestone from the room's copy                       |
 | `document-back`                                                                                                                  | Closes a document, back to the details                                                                          |
 | `document` + `data-key=<name>`                                                                                                   | An open document: the Situation Report, or one from a room's details                                            |

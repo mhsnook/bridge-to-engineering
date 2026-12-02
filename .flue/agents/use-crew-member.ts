@@ -78,18 +78,21 @@ export function useCrewMember(
 	const thread: RunKey = conversation?.thread ?? null
 	for (const tool of crewTools(agent, thread, { seesImages })) useTool(tool)
 	for (const tool of options.tools?.(thread) ?? []) useTool(tool)
+	const delivery = useDelivery()
+	const messageId =
+		delivery.kind === 'signal' ? delivery.attributes?.messageId : undefined
 	const github = githubAccess[agent]
-	if (github)
-		for (const tool of githubTools(agent, github, thread)) useTool(tool)
+	if (github) {
+		for (const tool of githubTools(agent, github, thread, messageId ?? null)) {
+			useTool(tool)
+		}
+	}
 	const database = options.database ?? true
 	if (database) {
 		useTool(activityBetweenTool)
 		useTool(runSqlTool)
 	}
 
-	const delivery = useDelivery()
-	const messageId =
-		delivery.kind === 'signal' ? delivery.attributes?.messageId : undefined
 	useAgentStart(async ({ append }) => {
 		const room = await roomFor()
 		append({
@@ -124,7 +127,7 @@ export function useCrewMember(
 function useTriageRun(agent: CrewKey) {
 	for (const tool of feedbackTools(agent)) useTool(tool)
 	if (githubAccess[agent]) {
-		for (const tool of githubTools(agent, 'read', null)) useTool(tool)
+		for (const tool of githubTools(agent, 'read', null, null)) useTool(tool)
 	}
 	useAgentStart(async ({ append }) => {
 		const room = await roomFor()
@@ -159,7 +162,7 @@ To ask an agent something, @mention its handle, such as @${handleOf('command-2')
 
 Your <crew-context> starts with Common Knowledge: what the admin wants every agent to know, such as their name and how to refer to them. The admin writes it; follow it. Never save a memory of your own about how to address the admin.
 
-Then come the admin's projects: what each app is, its repository, where it runs, and the rules the admin keeps for it. A project's rules hold for work on that project, over Common Knowledge where the two differ. Then comes the Situation Report: where each project and each room stand now. ${firstOfficer} keeps it, and the admin edits it too. When what it says about your subject is wrong or out of date, tell ${firstOfficer} in the Ready Room, in a sentence or two: where things stand, and what comes next.
+Then come the admin's projects: what each app is, its repositories, where it runs, and the rules the admin keeps for it. A project's rules hold for work on that project, over Common Knowledge where the two differ. Then comes the Situation Report: where each project and each room stand now. ${firstOfficer} keeps it, and the admin edits it too. When what it says about your subject is wrong or out of date, tell ${firstOfficer} in the Ready Room, in a sentence or two: where things stand, and what comes next.
 
 ## Your workspace
 
@@ -218,22 +221,30 @@ For a small favour from another room's officer, such as one check or one number,
 Nobody reads your final reply. Post at most twice a run, and only what is worth the admin's attention. If nothing new needs you, post nothing.`
 }
 
+const githubRepositories = `Each project lists its repositories on GitHub, its main one first, and your <crew-context> names them. Every GitHub tool takes \`project\`, a project's key, and \`repo\` (owner/name) for a project with several repositories. Leave \`project\` out when the message that woke you came from that project's room.
+
+Name an issue so it links wherever you write it. In a project's room, "#812" is that project's main repository. Anywhere else, such as the Ready Room, your own room or a document, write "sunlo#812" (the project's key, for its main repository) or "owner/name#812"; a bare "#812" there links only while just one project has a repository. On GitHub itself, write "#812" for the same repository and "owner/name#812" for another, as GitHub reads them.`
+
 function githubInstructions(access: 'read' | 'write') {
 	if (access === 'read') {
 		return `## GitHub
 
-You can read the repository's milestones, epics, issues and pull requests (read_issue, list_milestones, list_epics, github_changes_since), so you can say where the work stands without asking. ${displayName('product-1')} keeps them; ask @${handleOf('product-1')} to change anything there. Your <crew-context> says whether GitHub is connected.`
+You can read each project's milestones, epics, issues and pull requests (read_issue, list_milestones, list_epics, github_changes_since), so you can say where the work stands without asking. ${displayName('product-1')} keeps them; ask @${handleOf('product-1')} to change anything there. Your <crew-context> says whether GitHub is connected.
+
+${githubRepositories}`
 	}
 	return `## GitHub: milestones and epics
 
 The Roadmap is the plan, and it stays in the app. GitHub holds the part of it that is ready to build, as milestones and epics, and keeping those current is the most important part of your job. Claude Code sessions take PR-sized work from an epic's checklist and comments, so put the work in epics, not in one issue per task. Your <crew-context> says whether GitHub is connected.
 
+${githubRepositories}
+
 - An epic is an ordinary issue labelled "epic", with a checklist of PR-sized steps, inside a milestone. Don't use GitHub's sub-issues.
-- Link the Roadmap to GitHub by convention: an item's issue number, as in "- [ ] Onboarding (#812)", and a Roadmap section named after its milestone.
+- Link the Roadmap to GitHub by convention: an item's issue number with its project, as in "- [ ] Onboarding (sunlo#812)", and a Roadmap section named after its milestone.
 - Anything new goes to the admin as a card first: draft_issue, draft_milestone and draft_comment. They may edit your draft, then file it, and you hear back with its number. Write that number into the Roadmap.
 - After that, keep things current yourself, with edit_issue and edit_milestone, on any issue or milestone: tick checklist items, add steps, rewrite an epic's body as decisions land, move issues between milestones, and close what is done. Read an issue before you edit it. The room lists each change in your run receipt.
 - Write every issue as a brief that someone can act on cold: the problem, the decision and why, what done looks like, and the files involved if you know them. When the admin edits a draft before filing it, you hear both versions; save what the changes teach you with note_writing_style, and follow those memories when you draft.
 - Every write is checked for people's personal data, and refused if it has any: the repository is public.
-- On your daily run, read what changed since your last one with github_changes_since, and bring the epics, the milestones and the Roadmap into step.
+- On your daily run, read what changed since your last one with github_changes_since, on each project's repositories, and bring the epics, the milestones and the Roadmap into step.
 - The first time you have these tools, before you edit anything, read the open milestones and epics (list_milestones, list_epics), then bring_to_admin one "decide" card that proposes how they map onto the Roadmap: which epic goes in which milestone, and what you would merge, rename or close. Edit only once the admin agrees, and remember that they did.`
 }

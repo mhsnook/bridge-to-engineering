@@ -14,6 +14,7 @@ function room() {
 		create table common_knowledge (id integer primary key, text text, at text);
 		create table charter (id integer primary key, room text, text text);
 		create table project (key text primary key, name text, created_at text);
+		create table project_repo (repo text primary key, project text, position integer);
 		create table focus (
 			project text primary key, state text, stance text, milestone text,
 			updated_at text
@@ -68,6 +69,24 @@ describe('the keepsakes export', () => {
 			{ text: 'Ships on Fridays', at: '2026-11-01' },
 		])
 		expect(out).not.toHaveProperty('message')
+	})
+
+	it("lists each project's repositories, the main one first", () => {
+		const { db, sql } = room()
+		db.exec(`
+			insert into project values ('scenetest', 'Scenetest', '2026-11-01');
+			insert into project_repo values
+				('mhsnook/scenetest-cli', 'scenetest', 1),
+				('mhsnook/scenetest', 'scenetest', 0);
+		`)
+		expect(keepsakes(sql, '2026-12-01').projects).toEqual([
+			{
+				key: 'scenetest',
+				name: 'Scenetest',
+				created_at: '2026-11-01',
+				repos: ['mhsnook/scenetest', 'mhsnook/scenetest-cli'],
+			},
+		])
 	})
 
 	it("keeps each project's focus", () => {

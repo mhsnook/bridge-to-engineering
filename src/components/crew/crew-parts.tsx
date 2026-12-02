@@ -26,6 +26,8 @@ import {
 import { crewIcons, useAnswerCard } from '@/lib/crew'
 import { RefLink } from './ref-links'
 import { parseRef } from '@/lib/refs'
+import { projectsQuery } from '@/lib/projects'
+import { useQuery } from '@tanstack/react-query'
 
 type AvatarSize = 'sm' | 'md' | 'lg'
 
@@ -107,9 +109,13 @@ const keepRefLinks = (url: string) =>
 // hover, and a fenced block in a component's language (```chart, ```stats,
 // ```table, ```mermaid) renders as that component.
 export function CrewText({ text }: { text: string }) {
+	const { data: projects } = useQuery({
+		...projectsQuery(),
+		select: (list) => list.map((project) => project.key),
+	})
 	return (
 		<Markdown
-			remarkPlugins={[remarkGfm, remarkCrew]}
+			remarkPlugins={[remarkGfm, [remarkCrew, { projects }]]}
 			urlTransform={keepRefLinks}
 			components={{
 				p: ({ children }) => <p className="not-first:mt-2">{children}</p>,

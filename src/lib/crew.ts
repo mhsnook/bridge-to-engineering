@@ -35,6 +35,7 @@ import {
 	roomOfPlace,
 	isThreadPlace,
 	RoomSnapshotSchema,
+	type RoomSnapshotType,
 	RoomThreadSchema,
 	RunSchema,
 	WorkspaceSchema,
@@ -67,20 +68,13 @@ export const crewIcons: Record<CrewKey, LucideIcon> = {
 	'learnership-1': Martini,
 }
 
-// The route adds the repository GitHub's log follows, which a "#854" links
-// into.
-const RoomResponseSchema = RoomSnapshotSchema.extend({
-	githubRepo: z.string().nullable(),
-})
-type RoomResponseType = z.infer<typeof RoomResponseSchema>
-
 // Every shared room's snapshot carries the room's synced state, so a caller
 // that only wants the state takes the Ready Room's.
 export const roomQuery = (place: SharedPlaceType = READY_ROOM) =>
 	queryOptions({
 		queryKey: ['crew', 'room', place],
 		queryFn: async () =>
-			RoomResponseSchema.parse(
+			RoomSnapshotSchema.parse(
 				await adminFetch(`crew/room?place=${encodeURIComponent(place)}`)
 			),
 		// The live socket keeps this current.
@@ -897,7 +891,7 @@ export function useCrewLive() {
 			opened.current = true
 		},
 		onStateUpdate: (state) => {
-			queryClient.setQueriesData<RoomResponseType>(
+			queryClient.setQueriesData<RoomSnapshotType>(
 				{ queryKey: ['crew', 'room'] },
 				(room) => (room ? { ...room, ...state } : room)
 			)
