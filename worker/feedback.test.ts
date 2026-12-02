@@ -451,7 +451,7 @@ describe('projectFeedback', () => {
 		const { fetch, calls } = fakeFetch()
 		const { d } = deps(fetch)
 		const section = await projectFeedback(project, row, { ...d, env: {} })
-		expect(section.error).toContain('wrangler secret put FEEDBACK_TOKEN_SUNLO')
+		expect(section.error).toContain('FEEDBACK_TOKEN_SUNLO')
 		expect(section.source?.token_set).toBe(false)
 		expect(calls).toHaveLength(0)
 	})

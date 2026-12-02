@@ -345,7 +345,7 @@ export async function readProjectFeedback(
 	const token = feedbackToken(deps.env, source)
 	if (!token) {
 		throw new FeedbackReadError(
-			`The secret ${source.secret} is not set. Set it with: wrangler secret put ${source.secret}`
+			`The token is not set. Set the Worker secret ${source.secret}`
 		)
 	}
 	const [read, triage] = await Promise.all([
