@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { toastError } from '@/components/ui/sonner'
 import { cn } from '@/lib/utils'
 import { dayLabel } from '@/lib/format'
+import { parkedPrompt } from '@/lib/claude-session'
 import { projectsQuery } from '@/lib/projects'
 import { parkedQuery, useEditParked, useSetParkedState } from '@/lib/rituals'
 import { githubPrefix } from '../../../shared/crew'
@@ -13,6 +14,7 @@ import {
 	parkedStateLabels,
 	type ParkedItemType,
 } from '../../../shared/rituals'
+import { ClaudeSessionLink } from './claude-session-link'
 import { EditableEntry } from './editable-entry'
 import { Empty } from './workspace-parts'
 
@@ -225,6 +227,14 @@ function ParkedEntry({
 				</a>
 				{' · '}
 				{dayLabel(item.at)}
+				{waiting && (
+					<ClaudeSessionLink
+						compact
+						className="ms-2 align-middle"
+						prompt={parkedPrompt(item)}
+						repo={item.repo}
+					/>
+				)}
 			</span>
 		</EditableEntry>
 	)

@@ -18,6 +18,7 @@ import {
 import { cn } from '@/lib/utils'
 import {
 	GITHUB_CLOSED_DAYS,
+	githubIssueUrl,
 	githubRef,
 	mainRepo,
 	mergeTicksOf,
@@ -34,6 +35,8 @@ import { githubLogQuery } from '@/lib/crew'
 import { projectsQuery } from '@/lib/projects'
 import { dayLabel, timeLabel } from '@/lib/format'
 import { verifyOrigin } from '../../../shared/verify'
+import { issuePrompt } from '@/lib/claude-session'
+import { ClaudeSessionLink } from './claude-session-link'
 import { CheckMark } from './verify-parts'
 import { Empty, Section } from './workspace-parts'
 
@@ -63,6 +66,14 @@ const icons: Record<
 // The server only keeps github.com links; this holds if one slips through.
 const safeUrl = (url: string) =>
 	url.startsWith('https://github.com/') ? url : undefined
+
+const itemPrompt = (item: GithubItemType) =>
+	issuePrompt({
+		repo: item.repo,
+		number: item.number,
+		title: item.title,
+		url: safeUrl(item.url) ?? githubIssueUrl(item.repo, item.number),
+	})
 
 // The room's lines for GitHub events, in a timeline: one quiet line each.
 export function GithubLines({
@@ -299,6 +310,14 @@ function ItemList({
 							</a>
 							<GithubItemMeta item={item} />
 						</div>
+						{item.state === 'open' && (
+							<ClaudeSessionLink
+								compact
+								className="ms-auto mt-0.5"
+								prompt={itemPrompt(item)}
+								repo={item.repo}
+							/>
+						)}
 					</li>
 				)
 			})}
@@ -385,6 +404,9 @@ export function GithubItemCard({
 			</div>
 			<p className="font-medium">{item.title}</p>
 			<GithubItemMeta item={item} />
+			{item.state === 'open' && (
+				<ClaudeSessionLink prompt={itemPrompt(item)} repo={item.repo} />
+			)}
 		</div>
 	)
 }

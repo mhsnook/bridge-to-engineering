@@ -14,6 +14,7 @@ import {
 } from '../../../shared/crew'
 import { useFileDraft } from '@/lib/crew'
 import { projectsQuery } from '@/lib/projects'
+import { ClaudeSessionLink } from './claude-session-link'
 import { CardActions, CardFrame, CrewText } from './crew-parts'
 import { RefScope } from './ref-links'
 
@@ -55,16 +56,26 @@ export function GithubCard({
 		enabled: !message.card?.repo,
 	})
 	const at = message.card?.repo ?? fallback ?? null
+	const brief = [
+		shown.type === 'comment' ? null : shown.title,
+		draftBody(shown),
+		message.answer?.url,
+	]
 
 	return (
 		<CardFrame
 			kind="github"
 			label={draftLabel(shown)}
-			brief={[
-				shown.type === 'comment' ? null : shown.title,
-				draftBody(shown),
-				message.answer?.url,
-			]}
+			brief={brief}
+			session={
+				message.answer?.url &&
+				shown.type !== 'milestone' && (
+					<ClaudeSessionLink
+						prompt={brief.filter(Boolean).join('\n\n')}
+						repo={at?.repo ?? null}
+					/>
+				)
+			}
 		>
 			<div className="text-muted-foreground text-sm">
 				<RefScope value={at?.project ?? null}>
