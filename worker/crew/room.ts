@@ -744,7 +744,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			() => this.giveEachAgentItsRoom(),
 			() =>
 				this.ctx.storage.transactionSync(() =>
-					scopeFeedbackByProject(this.sql, 'sunlo')
+					scopeFeedbackByProject(this.sql.bind(this), 'sunlo')
 				),
 		]
 		if (version < migrations.length) {
@@ -2987,7 +2987,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			this.sql`delete from project where key = ${key} returning key`.length > 0
 		if (removed) {
 			this.sql`delete from charter where room = ${projectPlace(key)}`
-			forgetProjectFeedback(this.sql, key)
+			forgetProjectFeedback(this.sql.bind(this), key)
 			this.push({ type: 'charter', room: projectPlace(key) })
 		}
 		this.forgetGithubLogUnless(followed)
@@ -3579,30 +3579,30 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	feedbackSources() {
-		return feedbackSources(this.sql)
+		return feedbackSources(this.sql.bind(this))
 	}
 
 	saveFeedbackSource(source: { project: string; url: string; secret: string }) {
-		saveFeedbackSource(this.sql, source, now())
+		saveFeedbackSource(this.sql.bind(this), source, now())
 	}
 
 	removeFeedbackSource(project: string) {
-		return removeFeedbackSource(this.sql, project)
+		return removeFeedbackSource(this.sql.bind(this), project)
 	}
 
 	settleFeedback(
 		source: { project: string; url: string },
 		cursor: string | null
 	) {
-		settleFeedback(this.sql, source, cursor)
+		settleFeedback(this.sql.bind(this), source, cursor)
 	}
 
 	feedbackTriage(project: string): Array<FeedbackTriageType> {
-		return feedbackTriage(this.sql, project)
+		return feedbackTriage(this.sql.bind(this), project)
 	}
 
 	offerFeedback(project: string, ids: Array<string>) {
-		offerFeedback(this.sql, project, ids, now())
+		offerFeedback(this.sql.bind(this), project, ids, now())
 	}
 
 	// No receipt and no workspaceEdited: both reach a room, and every briefing
@@ -3618,7 +3618,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			note: string | null
 		}
 	) {
-		return triageFeedback(this.sql, { ...input, agent }, now())
+		return triageFeedback(this.sql.bind(this), { ...input, agent }, now())
 	}
 
 	// An agent's own edit, in the workspace or on GitHub: it goes in the
