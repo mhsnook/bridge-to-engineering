@@ -58,6 +58,7 @@ import {
 import { adminFetch, adminRequest } from './api'
 import { focusQuery } from './focus'
 import { dataReadersQuery } from './project-data'
+import { parkedQuery, ritualsQuery } from './rituals'
 import { uploadOnce } from './images'
 
 export const crewIcons: Record<CrewKey, LucideIcon> = {
@@ -886,6 +887,8 @@ export function useCrewLive() {
 					painterStylesQuery().queryKey,
 					githubLogQuery().queryKey,
 					runsQuery().queryKey,
+					ritualsQuery().queryKey,
+					parkedQuery().queryKey,
 				]) {
 					void queryClient.invalidateQueries({ queryKey })
 				}
@@ -933,6 +936,16 @@ export function useCrewLive() {
 			if (event.type === 'github') {
 				void queryClient.invalidateQueries({
 					queryKey: githubLogQuery().queryKey,
+				})
+			}
+			if (event.type === 'rituals') {
+				void queryClient.invalidateQueries({
+					queryKey: ritualsQuery().queryKey,
+				})
+			}
+			if (event.type === 'parked') {
+				void queryClient.invalidateQueries({
+					queryKey: parkedQuery().queryKey,
 				})
 			}
 			if (event.type === 'command') {

@@ -57,6 +57,8 @@ import { OverviewSection } from './overview-panel'
 import { dataReadersQuery } from '@/lib/project-data'
 import { hasActivity } from '../../../shared/project-data'
 import { PainterStyles } from './painter-styles'
+import { ParkedList } from './parked-list'
+import { AgentRituals } from './rituals-panel'
 import { Empty, Section, TodoList } from './workspace-parts'
 import { SidePanel, useSidePanel } from './side-panel'
 
@@ -149,6 +151,17 @@ export function DetailsPanel({
 						</Suspense>
 					),
 				},
+				{
+					key: 'parked',
+					title: 'Parked',
+					content: (
+						<Suspense fallback={loading}>
+							<Section title="Parked">
+								<ParkedList project={project.key} />
+							</Section>
+						</Suspense>
+					),
+				},
 				...(project.repos.length
 					? [
 							{
@@ -214,6 +227,15 @@ export function DetailsPanel({
 						content: (
 							<Suspense fallback={loading}>
 								<MemberLog agent={room} />
+							</Suspense>
+						),
+					},
+					{
+						key: 'rituals',
+						title: 'Rituals',
+						content: (
+							<Suspense fallback={loading}>
+								<AgentRituals agent={room} />
 							</Suspense>
 						),
 					},
