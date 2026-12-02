@@ -18,11 +18,9 @@ export const projectsQuery = () =>
 				.parse(await adminFetch('projects')).projects,
 	})
 
-// The room snapshot carries the repository that "#854" links to, so it
-// changes with the projects.
 const useProjectsChanged = () => {
 	const queryClient = useQueryClient()
-	return () => queryClient.invalidateQueries({ queryKey: ['admin'] })
+	return () => queryClient.invalidateQueries({ queryKey: key })
 }
 
 export const useSaveProject = (isNew: boolean) =>

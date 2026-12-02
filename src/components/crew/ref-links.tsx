@@ -1,10 +1,11 @@
-import { Children, type ReactNode } from 'react'
+import { Children, createContext, useContext, type ReactNode } from 'react'
 import { Link, useParams } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { githubIssueUrl, isRoomKey, roomNames } from '../../../shared/crew'
-import { documentQuery, documentsQuery, roomQuery } from '@/lib/crew'
+import { documentQuery, documentsQuery } from '@/lib/crew'
 import { CREW, documentLinkOptions, documentStatus } from '@/lib/documents'
-import type { RefTarget } from '@/lib/refs'
+import { projectsQuery } from '@/lib/projects'
+import { resolveGithubRef, type RefTarget } from '@/lib/refs'
 import { GithubItemCard } from './github-log'
 import { RefCard } from './ref-card'
 
@@ -21,7 +22,7 @@ export function RefLink({
 		case 'doc':
 			return <DocumentLink id={target.id}>{children}</DocumentLink>
 		case 'github':
-			return <GithubLink number={target.number}>{children}</GithubLink>
+			return <GithubLink target={target}>{children}</GithubLink>
 		default:
 			return target satisfies never
 	}
@@ -66,20 +67,33 @@ function DocumentLink({ id, children }: { id: number; children: ReactNode }) {
 	)
 }
 
-// The link needs only the repository, which the room snapshot carries; the
-// GitHub log loads inside the card.
+// The project a bare "#854" belongs to: the project whose room the text was
+// written in, or null where no one project applies. Without a provider it
+// is the project room in the URL, which is where a message is written; a
+// document provides null, since documents live in agents' rooms.
+export const RefScope = createContext<string | null | undefined>(undefined)
+
+// The link needs only the projects' repositories; the GitHub log loads
+// inside the card.
 function GithubLink({
-	number,
+	target,
 	children,
 }: {
-	number: number
+	target: Extract<RefTarget, { kind: 'github' }>
 	children: ReactNode
 }) {
-	const { data: repo } = useQuery({
-		...roomQuery(),
-		select: (room) => room.githubRepo,
-	})
-	if (!repo) return <>{children}</>
+	const provided = useContext(RefScope)
+	const { key } = useParams({ strict: false })
+	const { data: projects } = useQuery(projectsQuery())
+	const at =
+		projects &&
+		resolveGithubRef(
+			target,
+			projects,
+			provided === undefined ? (key ?? null) : provided
+		)
+	if (!at) return <>{children}</>
+	const { repo, number } = at
 	return (
 		<RefCard
 			testId="crew-github-card"

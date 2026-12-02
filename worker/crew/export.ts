@@ -42,7 +42,11 @@ export function keepsakes(sql: Sql, at: string) {
 			tidy(row, 'id')
 		),
 		projects: sql<Row>`select * from project order by created_at`.map((row) =>
-			tidy(row)
+			Object.assign(tidy(row), {
+				repos: sql<{ repo: string }>`
+					select repo from project_repo where project = ${row.key}
+					order by position`.map((repo) => repo.repo),
+			})
 		),
 		painter_styles: sql<Row>`select * from painter_style order by id`.map(
 			(row) => tidy(row, 'id', 'examples')

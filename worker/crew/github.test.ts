@@ -179,11 +179,12 @@ describe('filingReport', () => {
 			drafted: epic,
 			filed: epic,
 			result,
+			repo: 'mhsnook/sunlo',
 			by: 'sam',
 			note: null,
 		})
 		expect(text).toContain('as you wrote it')
-		expect(text).toContain('#900')
+		expect(text).toContain('mhsnook/sunlo#900')
 		expect(text).not.toContain('Your draft:')
 	})
 
@@ -193,6 +194,7 @@ describe('filingReport', () => {
 			drafted: epic,
 			filed,
 			result,
+			repo: 'mhsnook/sunlo',
 			by: 'sam',
 			note: null,
 		})
@@ -208,6 +210,7 @@ describe('filingReport', () => {
 			drafted: epic,
 			filed: epic,
 			result,
+			repo: 'mhsnook/sunlo',
 			by: 'sam',
 			note: 'Good scope, keep them this size.',
 		})
@@ -220,20 +223,30 @@ describe('filingReport', () => {
 describe('the receipt lines', () => {
 	it('names each part of an issue the edit changed', () => {
 		expect(
-			describeIssueEdit(812, { body: 'x', milestone: 4 }, 'November')
-		).toBe('edited #812: body; to milestone "November"')
-		expect(describeIssueEdit(812, { state: 'closed', labels: [] }, null)).toBe(
-			'edited #812: labels to none; closed it'
-		)
+			describeIssueEdit(
+				'mhsnook/sunlo#812',
+				{ body: 'x', milestone: 4 },
+				'November'
+			)
+		).toBe('edited mhsnook/sunlo#812: body; to milestone "November"')
+		expect(
+			describeIssueEdit(
+				'mhsnook/sunlo#812',
+				{ state: 'closed', labels: [] },
+				null
+			)
+		).toBe('edited mhsnook/sunlo#812: labels to none; closed it')
 	})
 
 	it('names each part of a milestone the edit changed', () => {
 		expect(
-			describeMilestoneEdit('November', {
+			describeMilestoneEdit('mhsnook/sunlo', 'November', {
 				dueOn: '2026-11-30',
 				state: 'closed',
 			})
-		).toBe('edited milestone "November": due 2026-11-30; closed it')
+		).toBe(
+			`edited mhsnook/sunlo's milestone "November": due 2026-11-30; closed it`
+		)
 	})
 })
 

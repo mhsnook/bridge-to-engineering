@@ -1,5 +1,4 @@
 import { createHmac } from 'node:crypto'
-import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
 import {
 	mergeTicksOf,
@@ -21,9 +20,17 @@ import {
 	writeGithubDeploy,
 	writeGithubItem,
 } from './github-log'
+import { room } from './github-log.fixture'
 import type { Sql } from './paintings'
 
 const REPO = 'mhsnook/sunlo'
+const SUNLO = { project: 'sunlo', repo: REPO }
+// Scenetest keeps two repositories.
+const REPOS = [
+	SUNLO,
+	{ project: 'scenetest', repo: 'mhsnook/scenetest' },
+	{ project: 'scenetest', repo: 'mhsnook/scenetest-cli' },
+]
 const SHA = '98467f96'.padEnd(40, '0')
 const LATER = 'ec69a766'.padEnd(40, '0')
 const encoder = new TextEncoder()
@@ -129,18 +136,22 @@ const payload = (action: string, body: Record<string, unknown>) => ({
 
 describe('githubWebhook', () => {
 	it('answers a ping', () => {
-		expect(githubWebhook('ping', { zen: 'hi' }, REPO)).toEqual({ kind: 'ping' })
+		expect(githubWebhook('ping', { zen: 'hi' }, REPOS)).toEqual({
+			kind: 'ping',
+		})
 	})
 
 	it('posts a line for an opened, closed or reopened issue', () => {
 		const opened = githubWebhook(
 			'issues',
 			payload('opened', { issue: issue() }),
-			REPO
+			REPOS
 		)
 		expect(opened).toEqual({
 			kind: 'item',
 			item: {
+				project: 'sunlo',
+				repo: REPO,
 				number: 851,
 				kind: 'issue',
 				title: 'Onboarding asks twice',
@@ -157,6 +168,7 @@ describe('githubWebhook', () => {
 				number: 851,
 				title: 'Onboarding asks twice',
 				url: `https://github.com/${REPO}/issues/851`,
+				repo: REPO,
 			},
 		})
 		const closed = githubWebhook(
@@ -164,7 +176,7 @@ describe('githubWebhook', () => {
 			payload('closed', {
 				issue: issue({ state: 'closed', closed_at: '2026-10-31T09:00:00Z' }),
 			}),
-			REPO
+			REPOS
 		)
 		expect(closed.kind === 'item' && closed.event?.action).toBe('closed')
 		expect(closed.kind === 'item' && closed.item.closedAt).toBe(
@@ -173,7 +185,7 @@ describe('githubWebhook', () => {
 		const reopened = githubWebhook(
 			'issues',
 			payload('reopened', { issue: issue() }),
-			REPO
+			REPOS
 		)
 		expect(reopened.kind === 'item' && reopened.event?.action).toBe('reopened')
 	})
@@ -190,7 +202,7 @@ describe('githubWebhook', () => {
 					merge_commit_sha: SHA,
 				}),
 			}),
-			REPO
+			REPOS
 		)
 		expect(merged.kind === 'item' && merged.event).toMatchObject({
 			kind: 'pr',
@@ -207,7 +219,7 @@ describe('githubWebhook', () => {
 					closed_at: '2026-10-31T09:00:00Z',
 				}),
 			}),
-			REPO
+			REPOS
 		)
 		expect(closed.kind === 'item' && closed.event?.action).toBe('closed')
 		expect(closed.kind === 'item' && closed.event?.sha).toBeUndefined()
@@ -215,13 +227,13 @@ describe('githubWebhook', () => {
 		const opened = githubWebhook(
 			'pull_request',
 			payload('opened', { pull_request: pull() }),
-			REPO
+			REPOS
 		)
 		expect(opened.kind === 'item' && opened.event?.action).toBe('opened')
 		const reopened = githubWebhook(
 			'pull_request',
 			payload('reopened', { pull_request: pull() }),
-			REPO
+			REPOS
 		)
 		expect(reopened.kind === 'item' && reopened.event?.action).toBe('reopened')
 	})
@@ -230,14 +242,14 @@ describe('githubWebhook', () => {
 		const labeled = githubWebhook(
 			'issues',
 			payload('labeled', { issue: issue() }),
-			REPO
+			REPOS
 		)
 		expect(labeled.kind).toBe('item')
 		expect(labeled.kind === 'item' && labeled.event).toBeNull()
 		const synced = githubWebhook(
 			'pull_request',
 			payload('synchronize', { pull_request: pull() }),
-			REPO
+			REPOS
 		)
 		expect(synced.kind === 'item' && synced.event).toBeNull()
 	})
@@ -247,11 +259,13 @@ describe('githubWebhook', () => {
 			githubWebhook(
 				'check_run',
 				payload('completed', { check_run: run() }),
-				REPO
+				REPOS
 			)
 		).toEqual({
 			kind: 'deploy',
 			deploy: {
+				project: 'sunlo',
+				repo: REPO,
 				worker: 'ready-room',
 				sha: SHA,
 				outcome: 'deployed',
@@ -263,7 +277,7 @@ describe('githubWebhook', () => {
 			const result = githubWebhook(
 				'check_run',
 				payload('completed', { check_run: run({ conclusion }) }),
-				REPO
+				REPOS
 			)
 			return result.kind === 'deploy' ? result.deploy.outcome : null
 		}
@@ -293,24 +307,26 @@ describe('githubWebhook', () => {
 			},
 		]
 		for (const body of others) {
-			expect(githubWebhook('check_run', body, REPO)).toEqual({ kind: 'ignore' })
+			expect(githubWebhook('check_run', body, REPOS)).toEqual({
+				kind: 'ignore',
+			})
 		}
 	})
 
 	it('removes a deleted or transferred issue', () => {
 		expect(
-			githubWebhook('issues', payload('deleted', { issue: issue() }), REPO)
-		).toEqual({ kind: 'remove', number: 851 })
+			githubWebhook('issues', payload('deleted', { issue: issue() }), REPOS)
+		).toEqual({ kind: 'remove', at: SUNLO, number: 851 })
 		expect(
-			githubWebhook('issues', payload('transferred', { issue: issue() }), REPO)
-		).toEqual({ kind: 'remove', number: 851 })
+			githubWebhook('issues', payload('transferred', { issue: issue() }), REPOS)
+		).toEqual({ kind: 'remove', at: SUNLO, number: 851 })
 	})
 
 	it('ignores other events, other repositories and broken payloads', () => {
 		expect(
-			githubWebhook('push', payload('opened', { issue: issue() }), REPO).kind
+			githubWebhook('push', payload('opened', { issue: issue() }), REPOS).kind
 		).toBe('ignore')
-		expect(githubWebhook(undefined, {}, REPO).kind).toBe('ignore')
+		expect(githubWebhook(undefined, {}, REPOS).kind).toBe('ignore')
 		expect(
 			githubWebhook(
 				'issues',
@@ -318,7 +334,7 @@ describe('githubWebhook', () => {
 					...payload('opened', { issue: issue() }),
 					repository: { full_name: 'x/y' },
 				},
-				REPO
+				REPOS
 			).kind
 		).toBe('ignore')
 		expect(
@@ -327,13 +343,44 @@ describe('githubWebhook', () => {
 				payload('opened', {
 					issue: issue({ html_url: 'https://example.com/issues/851' }),
 				}),
-				REPO
+				REPOS
 			).kind
 		).toBe('ignore')
-		expect(githubWebhook('issues', payload('opened', {}), REPO).kind).toBe(
+		expect(githubWebhook('issues', payload('opened', {}), REPOS).kind).toBe(
 			'ignore'
 		)
-		expect(githubWebhook('issues', 'not an object', REPO).kind).toBe('ignore')
+		expect(githubWebhook('issues', 'not an object', REPOS).kind).toBe('ignore')
+	})
+
+	it('matches a delivery to the project that lists its repository', () => {
+		const cli = 'mhsnook/scenetest-cli'
+		const result = githubWebhook(
+			'issues',
+			{
+				...payload('opened', {
+					issue: issue({ html_url: `https://github.com/${cli}/issues/851` }),
+				}),
+				repository: { full_name: 'MHSnook/Scenetest-CLI' },
+			},
+			REPOS
+		)
+		expect(result).toMatchObject({
+			kind: 'item',
+			item: { project: 'scenetest', repo: cli, number: 851 },
+			event: { repo: cli },
+		})
+		expect(
+			githubWebhook(
+				'check_run',
+				{
+					...payload('completed', {
+						check_run: run({ html_url: `https://github.com/${cli}/runs/1` }),
+					}),
+					repository: { full_name: cli },
+				},
+				REPOS
+			)
+		).toMatchObject({ kind: 'deploy', deploy: { project: 'scenetest' } })
 	})
 
 	it('keeps titles to one bounded line of plain text', () => {
@@ -344,7 +391,7 @@ describe('githubWebhook', () => {
 					title: `Line one\nline two‮evil​ ${'x'.repeat(400)}`,
 				}),
 			}),
-			REPO
+			REPOS
 		)
 		const title = result.kind === 'item' ? result.item.title : ''
 		expect(title).not.toMatch(/[\n‮​]/)
@@ -369,10 +416,10 @@ describe('githubItemOf', () => {
 					pull_request: { merged_at: '2026-10-31T09:00:00Z' },
 					closed_at: '2026-10-31T09:00:00Z',
 				}),
-				REPO
+				SUNLO
 			)
 		).toMatchObject({ kind: 'pr', state: 'merged' })
-		expect(githubItemOf(issue(), REPO)).toMatchObject({
+		expect(githubItemOf(issue(), SUNLO)).toMatchObject({
 			kind: 'issue',
 			state: 'open',
 		})
@@ -380,6 +427,7 @@ describe('githubItemOf', () => {
 })
 
 const item = (over: Partial<GithubItemType> = {}): GithubItemType => ({
+	...SUNLO,
 	number: 851,
 	kind: 'issue',
 	title: 'Onboarding asks twice',
@@ -391,30 +439,6 @@ const item = (over: Partial<GithubItemType> = {}): GithubItemType => ({
 	closedAt: null,
 	...over,
 })
-
-// The tables these read, as the room creates them.
-function room() {
-	const db = new DatabaseSync(':memory:')
-	db.exec(`
-		create table github_item (
-			number integer primary key, kind text not null, title text not null,
-			url text not null, labels text not null default '[]', milestone text,
-			state text not null, updated_at text not null, closed_at text
-		);
-		create table github_delivery (id text primary key, at text not null);
-		create table github_deploy (
-			worker text not null, sha text not null, outcome text not null,
-			built_at text not null, ran_at text not null, live_at text,
-			url text not null,
-			primary key (worker, sha)
-		);
-	`)
-	const sql: Sql = <T>(
-		strings: TemplateStringsArray,
-		...values: Array<string | number | null>
-	) => db.prepare(strings.join('?')).all(...values) as Array<T>
-	return sql
-}
 
 const openNumbers = (sql: Sql) =>
 	sql<{
@@ -497,6 +521,7 @@ describe('the github_item table', () => {
 const deploy = (
 	over: Partial<Omit<GithubDeployType, 'liveAt'>> = {}
 ): Omit<GithubDeployType, 'liveAt'> => ({
+	...SUNLO,
 	worker: 'ready-room',
 	sha: SHA,
 	outcome: 'deployed',
@@ -531,7 +556,7 @@ describe('the github_deploy table', () => {
 		)
 		// The old commit's build runs again, after the newer build.
 		writeGithubDeploy(sql, deploy({ builtAt: '2026-11-01T23:50:00Z' }))
-		expect(markGithubDeployLive(sql, 'ready-room', SHA, at)).toBe(true)
+		expect(markGithubDeployLive(sql, SUNLO, 'ready-room', SHA, at)).toBe(true)
 		expect(
 			githubDeploys(sql).map((row) => [row.sha, row.liveAt !== null])
 		).toEqual([
@@ -548,21 +573,40 @@ describe('the github_deploy table', () => {
 			deploy({ sha: LATER, builtAt: '2026-11-01T23:40:00Z' })
 		)
 		writeGithubDeploy(sql, deploy({ worker: 'sunlo' }))
-		expect(workersAwaitingLive(sql, at).toSorted()).toEqual([
-			'ready-room',
-			'sunlo',
-		])
+		expect(
+			workersAwaitingLive(sql, at)
+				.map((row) => row.worker)
+				.toSorted()
+		).toEqual(['ready-room', 'sunlo'])
 		// The Worker still runs a commit the room has no build of.
-		expect(markGithubDeployLive(sql, 'ready-room', 'f'.repeat(40), at)).toBe(
+		expect(
+			markGithubDeployLive(sql, SUNLO, 'ready-room', 'f'.repeat(40), at)
+		).toBe(false)
+		expect(markGithubDeployLive(sql, SUNLO, 'ready-room', LATER, at)).toBe(true)
+		expect(markGithubDeployLive(sql, SUNLO, 'ready-room', LATER, at)).toBe(
 			false
 		)
-		expect(markGithubDeployLive(sql, 'ready-room', LATER, at)).toBe(true)
-		expect(markGithubDeployLive(sql, 'ready-room', LATER, at)).toBe(false)
-		expect(workersAwaitingLive(sql, at)).toEqual(['sunlo'])
+		expect(workersAwaitingLive(sql, at)).toEqual([
+			{ ...SUNLO, worker: 'sunlo' },
+		])
 		const live = githubDeploys(sql).filter((row) => row.liveAt)
 		expect(live.map((row) => [row.worker, row.sha])).toEqual([
 			['ready-room', SHA],
 			['ready-room', LATER],
+		])
+	})
+
+	it("keeps one repository's builds apart from another's", () => {
+		const sql = room()
+		const cli = { project: 'scenetest', repo: 'mhsnook/scenetest-cli' }
+		writeGithubDeploy(sql, deploy())
+		writeGithubDeploy(sql, deploy({ ...cli }))
+		expect(markGithubDeployLive(sql, cli, 'ready-room', SHA, at)).toBe(true)
+		expect(
+			githubDeploys(sql).map((row) => [row.project, row.liveAt !== null])
+		).toEqual([
+			['scenetest', true],
+			['sunlo', false],
 		])
 	})
 
