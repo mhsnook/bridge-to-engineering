@@ -442,7 +442,9 @@ describe('the check-in section', () => {
 	})
 
 	it('reminds a later run of the check-in it is in', () => {
-		expect(checkinReminder(checkin)).toContain('or to read it fresh, call check_in')
+		expect(checkinReminder(checkin)).toContain(
+			'or to read it fresh, call check_in'
+		)
 		expect(checkinReminder({ ...checkin, ended_at: NOW })).toContain(
 			'you ended it'
 		)
