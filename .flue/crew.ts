@@ -24,6 +24,7 @@ import {
 } from '../worker/crew/room'
 import {
 	conversationData,
+	dmOfRun,
 	MAIN_RUN,
 	placeOfRun,
 	threadOfRun,
@@ -60,11 +61,12 @@ export type { ConversationData }
 export const triageConversation = (project: string, at: Date) =>
 	`triage:${project}:${at.toISOString()}`
 // The conversations whose runs the room logs: an agent's main one, its
-// shared rooms' and its side-threads', not a triage run's.
+// shared rooms', its side-threads' and its threads', not a triage run's.
 const logged = (conversation: string) =>
 	conversation === CONVERSATION ||
 	placeOfRun(conversation) !== null ||
-	threadOfRun(conversation) !== null
+	threadOfRun(conversation) !== null ||
+	dmOfRun(conversation) !== null
 
 // One stub for each conversation, not each isolate: getAgentByName
 // initialises the room on every call, and one agent's conversations are
@@ -162,11 +164,13 @@ export async function wake(wakes: Array<Wake>, from: string) {
 					? { room: projectOfPlace(place) ?? READY_ROOM }
 					: {}),
 				...(thread ? { thread: thread.root } : {}),
+				...(one.dm ? { thread: one.dm } : {}),
 				...(alsoTo?.length ? { also: crewNames(alsoTo) } : {}),
 			}
+			const run = wakeRun(one)
 			const delivery = one.userTurn
-				? deliverDm(agent, messageId, body)
-				: deliver(agent, type, body, attributes, wakeRun(one))
+				? deliverDm(agent, messageId, body, run)
+				: deliver(agent, type, body, attributes, run)
 			return delivery.catch((error: unknown) =>
 				console.error(`Could not wake ${agent}`, error)
 			)
@@ -235,36 +239,46 @@ export async function deliver(
 	})
 }
 
-// The admin's message in an agent's own room, with streamed replies on: a
-// user turn in its `memory` conversation, whose reply the room follows and
-// saves.
+// The admin's message in an agent's own room, or in a thread there, with
+// streamed replies on: a user turn in that conversation, whose reply the
+// room follows and saves.
 export async function deliverDm(
 	agent: CrewKey,
 	messageId: string,
-	body: string
+	body: string,
+	run: RunKey = MAIN_RUN
 ) {
 	const target = crewAgents()[agent]
 	if (!target) return
 	const room = await roomFor()
-	await room.queueDm({ agent, messageId })
+	await room.queueDm({ agent, messageId, run })
+	const initialData = conversationData(run)
 	const receipt = await dispatch(target, {
-		id: MAIN_RUN,
+		id: run,
+		...(initialData ? { initialData } : {}),
 		message: { kind: 'user', body },
 	})
-	await room.trackDm({ agent, messageId, submission: receipt.submissionId })
+	await room.trackDm({
+		agent,
+		messageId,
+		submission: receipt.submissionId,
+		run,
+	})
 }
 
-// Follows one submission in an agent's `memory` until it settles. A failed
-// or aborted run resolves; only a read that could not happen throws.
+// Follows one submission in one of an agent's conversations until it
+// settles. A failed or aborted run resolves; only a read that could not
+// happen throws.
 export async function readDm(
 	agent: CrewKey,
 	submission: string,
-	onEvent: (chunk: unknown) => void
+	onEvent: (chunk: unknown) => void,
+	run: RunKey = MAIN_RUN
 ) {
 	const target = crewAgents()[agent]
 	if (!target) throw new Error(`${agent} does not run`)
 	try {
-		await init(target, { id: MAIN_RUN }).read(submission, { onEvent })
+		await init(target, { id: run }).read(submission, { onEvent })
 	} catch (error) {
 		if (!(error instanceof AgentRunError)) throw error
 	}

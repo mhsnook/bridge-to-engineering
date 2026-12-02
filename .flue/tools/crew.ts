@@ -20,7 +20,12 @@ import {
 	type PlaceType,
 } from '../../shared/crew'
 import type { Wake } from '../../worker/crew/room'
-import { threadOfRun, type RunKey } from '../../worker/crew/runs'
+import {
+	dmOfRun,
+	placeOfRun,
+	threadOfRun,
+	type RunKey,
+} from '../../worker/crew/runs'
 import { toBase64 } from '../../worker/images'
 import { roomFor, wake } from '../crew'
 import {
@@ -82,9 +87,13 @@ async function sharedPlace(room: string) {
 export function crewTools(
 	agent: CrewKey,
 	run: RunKey,
-	options: { seesImages: boolean }
+	// `messageId` is the message that woke the run, for take_to_thread.
+	options: { seesImages: boolean; messageId?: string | null }
 ) {
+	const messageId = options.messageId ?? null
 	const thread = threadOfRun(run)
+	const dm = dmOfRun(run)
+	const shared = placeOfRun(run)
 	const name = displayName(agent)
 	const ownRoom = roomOf(agent)
 	const place = placeOf(ownRoom)
@@ -154,14 +163,48 @@ export function crewTools(
 
 	const postToRoom = defineTool({
 		name: 'post_to_room',
-		description:
-			'Post a message in your own room, where the admin talks with you alone. Answer a <room-message> here.',
+		description: dm
+			? 'Post a message in this thread in your own room. Answer a <room-message> here.'
+			: 'Post a message in your own room, where the admin talks with you alone. Answer a <room-message> here.',
 		input: v.object({ body: Text }),
 		durable: true,
 		async run({ data, step }) {
+			if (dm) {
+				const { message } = await writeAndWake(step, data.body, async () => {
+					const posted = await (
+						await roomFor()
+					).replyInDmThread({ agent, root: dm, body: data.body, run })
+					return posted.ok ? { message: posted.message, wake: [] } : posted
+				})
+				return { output: { messageId: message.id, woke: [] } }
+			}
 			return {
 				output: await postAndWake(step, { body: data.body, card: null, place }),
 			}
+		},
+	})
+
+	const takeToThread = defineTool({
+		name: 'take_to_thread',
+		description:
+			"Take a message in this shared room to a thread in your own room, linked back to it, and carry on there in the thread's own conversation. Use it when the admin asks you to, or when the request plainly needs a long back-and-forth of its own. `messageId` defaults to the message that woke you; `body` is the thread's first message, a line on what the work is. The room gets a short line saying where the work went, so post nothing more about it here.",
+		input: v.object({
+			messageId: v.optional(v.pipe(Text, v.maxLength(40))),
+			body: v.pipe(Text, v.maxLength(2000)),
+		}),
+		durable: true,
+		async run({ data, step }) {
+			const source = data.messageId ?? messageId
+			if (!source) throw new Error('Give the messageId to take.')
+			const { message } = await writeAndWake(step, data.body, async () =>
+				(await roomFor()).takeToThread({
+					agent,
+					messageId: source,
+					body: data.body,
+					run,
+				})
+			)
+			return { output: { thread: message.id } }
 		},
 	})
 
@@ -202,6 +245,7 @@ Their answer comes back to you.`,
 			const messageId = await step.do('bring', async () =>
 				(await roomFor()).bringToAdmin({
 					author: agent,
+					run,
 					kind: data.kind,
 					title: data.title,
 					body: data.body,
@@ -238,6 +282,7 @@ Their answer comes back to you.`,
 						ref: null,
 					},
 					place,
+					run,
 				})
 			)
 			return { output: { messageId: message.id, title: data.title } }
@@ -513,6 +558,7 @@ Their answer comes back to you.`,
 		// A note from a thread run would start a second thread, in this
 		// agent's own room and unlinked from the one it is answering.
 		...(thread ? [] : [passNote]),
+		...(shared ? [takeToThread] : []),
 		replyInThread,
 		readDocument,
 		addTodo,

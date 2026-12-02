@@ -67,3 +67,17 @@ export function addConversationKeys(
 	}
 	sql`delete from cursor where place not like 'room:%'`
 }
+
+// A streamed reply can be in a thread in the agent's own room as well as in
+// `memory`, so each turn records its conversation. Every turn before this
+// was in `memory`. One added column, so running it again does nothing.
+export function addTurnConversations(
+	sql: Sql,
+	columns: (table: string) => Set<string>
+) {
+	if (!columns('dm_turn').has('conversation')) {
+		sql`
+			alter table dm_turn
+			add column conversation text not null default 'memory'`
+	}
+}

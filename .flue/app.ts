@@ -6,6 +6,7 @@ import {
 	adminAuthor,
 	CharterEntrySchema,
 	crewKeys,
+	DmThreadStartSchema,
 	GithubDraftSchema,
 	StepActionSchema,
 	isCrewKey,
@@ -14,7 +15,7 @@ import {
 	MAX_IMAGES_PER_MESSAGE,
 	PainterStyleInputSchema,
 	roomKeys,
-	PlaceSchema,
+	MessagePlaceSchema,
 	READY_ROOM,
 	SharedPlaceSchema,
 	ProjectSchema,
@@ -394,7 +395,7 @@ api.get('/crew/runs', async (c) => {
 
 api.post(
 	'/crew/seen',
-	json(z.object({ place: PlaceSchema }), 'Send { place }'),
+	json(z.object({ place: MessagePlaceSchema }), 'Send { place }'),
 	async (c) => {
 		await (
 			await roomFor()
@@ -762,6 +763,68 @@ api.post(
 		return c.json(message)
 	}
 )
+
+// A thread in an agent's room (README, "Threads in an agent's room").
+api.post(
+	'/crew/rooms/:room/threads',
+	roomParam,
+	json(
+		z.object({
+			start: DmThreadStartSchema,
+			body: z.string().trim().max(8000).default(''),
+			images: z.array(z.number().int()).max(MAX_IMAGES_PER_MESSAGE).default([]),
+		}),
+		'Send { start, body?, images? }'
+	),
+	async (c) => {
+		const admin = c.get('admin')
+		const input = c.req.valid('json')
+		const room = await roomFor()
+		const images = await room.findImages(input.images)
+		if (!images) return c.json({ error: 'One of those images is gone' }, 400)
+		const started = await room.startDmThread({
+			uid: admin.uid,
+			name: admin.name,
+			room: c.req.valid('param').room,
+			start: input.start,
+			body: input.body,
+			images,
+		})
+		if (!started.ok) return c.json({ error: started.error }, started.status)
+		await wake(started.wake, admin.name)
+		return c.json(started.thread)
+	}
+)
+
+api.post(
+	'/crew/threads/:root/messages',
+	json(AdminMessage, 'Send { body, images? }, with text or images'),
+	async (c) => {
+		const admin = c.get('admin')
+		const input = c.req.valid('json')
+		const room = await roomFor()
+		const images = await room.findImages(input.images)
+		if (!images) return c.json({ error: 'One of those images is gone' }, 400)
+		const posted = await room.postToDmThread({
+			uid: admin.uid,
+			name: admin.name,
+			root: c.req.param('root'),
+			body: input.body,
+			images,
+		})
+		if (!posted.ok) return c.json({ error: posted.error }, posted.status)
+		await wake(posted.wake, admin.name)
+		return c.json(posted.message)
+	}
+)
+
+api.post('/crew/threads/:root/close', async (c) => {
+	const closed = await (
+		await roomFor()
+	).closeDmThread({ uid: c.get('admin').uid, root: c.req.param('root') })
+	if (!closed.ok) return c.json({ error: closed.error }, closed.status)
+	return c.json(closed.thread)
+})
 
 api.get('/crew/command', async (c) => {
 	return c.json(await (await roomFor()).command())
