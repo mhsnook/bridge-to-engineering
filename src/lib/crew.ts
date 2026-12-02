@@ -886,6 +886,7 @@ export function useCrewLive() {
 					['crew', 'workspace'],
 					['crew', 'documents'],
 					['crew', 'document'],
+					['crew', 'handbook'],
 					['crew', 'kept'],
 					painterStylesQuery().queryKey,
 					githubLogQuery().queryKey,
@@ -917,6 +918,9 @@ export function useCrewLive() {
 				})
 			}
 			if (event.type === 'document') void documentChanged(queryClient, event)
+			if (event.type === 'handbook') {
+				void queryClient.invalidateQueries({ queryKey: ['crew', 'handbook'] })
+			}
 			if (event.type === 'charter') {
 				void queryClient.invalidateQueries({
 					queryKey: charterQuery(event.room).queryKey,

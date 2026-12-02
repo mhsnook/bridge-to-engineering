@@ -15,7 +15,9 @@ import {
 	crew,
 	crewKeys,
 	displayName,
+	documentRoomName,
 	projectPlace,
+	READY_ROOM,
 	roomKeys,
 	roomNames,
 	type CrewKey,
@@ -27,7 +29,7 @@ import {
 	type KeptType,
 } from '../../../shared/kept'
 import { documentsQuery, workspaceQuery } from '@/lib/crew'
-import { documentLinkOptions, documentStatus } from '@/lib/documents'
+import { detailsOf, documentLinkOptions, documentStatus } from '@/lib/documents'
 import { keptQuery } from '@/lib/kept'
 import { projectsQuery } from '@/lib/projects'
 import { standardsQuery } from '@/lib/standards'
@@ -35,6 +37,8 @@ import { MobileSidebarButton } from '@/components/crew/crew-sidebar'
 import { AgentAvatar } from '@/components/crew/crew-parts'
 import { CharacterEditor } from '@/components/crew/character-editor'
 import { StandardsPanel } from '@/components/crew/standards-panel'
+import { HandbookPanel } from '@/components/crew/handbook-panel'
+import { handbookQuery } from '@/lib/handbook'
 import { parkedQuery, ritualsQuery } from '@/lib/rituals'
 import { ParkedList } from '@/components/crew/parked-list'
 import { RitualList } from '@/components/crew/rituals-panel'
@@ -50,6 +54,7 @@ const kinds = [
 	{ key: 'open-item', label: 'Open items' },
 	{ key: 'charter', label: 'Charters' },
 	{ key: 'document', label: 'Documents' },
+	{ key: 'handbook', label: 'Handbook' },
 	{ key: 'character', label: 'Characters' },
 	{ key: 'ritual', label: 'Rituals' },
 	{ key: 'parked', label: 'Parked' },
@@ -91,6 +96,7 @@ export const Route = createFileRoute('/_admin/settings')({
 			context.queryClient.ensureQueryData(standardsQuery()),
 			context.queryClient.ensureQueryData(ritualsQuery()),
 			context.queryClient.ensureQueryData(parkedQuery()),
+			context.queryClient.ensureQueryData(handbookQuery()),
 		]),
 	component: SettingsPage,
 })
@@ -168,7 +174,10 @@ function SettingsPage() {
 				))}
 			</nav>
 			<div
-				className={cn('flex flex-wrap gap-2', kind === 'standard' && 'hidden')}
+				className={cn(
+					'flex flex-wrap gap-2',
+					(kind === 'standard' || kind === 'handbook') && 'hidden'
+				)}
 			>
 				<Select
 					value={search.owner ?? ''}
@@ -229,6 +238,8 @@ function SettingsPage() {
 			<div className="pb-6">
 				{kind === 'standard' ? (
 					<StandardsPanel />
+				) : kind === 'handbook' ? (
+					<HandbookPanel />
 				) : kind === 'document' ? (
 					<DocumentList owner={search.owner} q={search.q} />
 				) : kind === 'character' ? (
@@ -295,6 +306,7 @@ function ownersFor(kind: Kind, projects: Projects): Array<MoveTarget> {
 		return [
 			{ value: '', label: 'Every room' },
 			...roomKeys.map((room) => ({ value: room, label: roomNames[room] })),
+			{ value: READY_ROOM, label: documentRoomName(READY_ROOM) },
 		]
 	}
 	return [all, ...agentOptions(displayName)]
@@ -413,7 +425,7 @@ function DocumentList({ owner, q }: { owner?: string; q?: string }) {
 			{shown.map((doc) => (
 				<li key={doc.id}>
 					<Link
-						{...documentLinkOptions(doc.room, doc)}
+						{...documentLinkOptions(detailsOf(doc.room), doc)}
 						className="bg-card flex items-start gap-3 rounded border p-3 hover:bg-neutral-50"
 						data-testid="settings-document"
 						data-key={doc.id}
@@ -422,7 +434,7 @@ function DocumentList({ owner, q }: { owner?: string; q?: string }) {
 						<span className="min-w-0 text-sm">
 							<span className="font-semibold">{doc.name}</span>
 							<span className="text-muted-foreground block text-xs">
-								{roomNames[doc.room]} · {documentStatus(doc)}
+								{documentRoomName(doc.room)} · {documentStatus(doc)}
 							</span>
 						</span>
 					</Link>

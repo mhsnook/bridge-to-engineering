@@ -71,3 +71,26 @@ describe('documentLinkOptions', () => {
 		})
 	})
 })
+
+describe("the handbook's documents", () => {
+	const branches = doc('ready', 'How we name branches')
+
+	it('leaves them out of every Documents list, which a section of their own holds', () => {
+		expect(roomDocuments(CREW, [...all, branches])).toEqual([sitrep])
+		expect(roomDocuments('product-1', [...all, branches])).toEqual([
+			sitrep,
+			roadmap,
+		])
+	})
+
+	it('opens one in a shared room where the admin is, and in the Ready Room from an agent’s room', () => {
+		expect(documentLinkOptions(CREW, branches)).toEqual({
+			to: '/',
+			search: { doc: branches.id },
+		})
+		expect(documentLinkOptions('product-1', branches)).toEqual({
+			to: '/',
+			search: { doc: branches.id },
+		})
+	})
+})
