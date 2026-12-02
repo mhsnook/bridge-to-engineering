@@ -71,7 +71,8 @@ export function useCrewMember(
 	useModel(model, { compaction: compactionFor(resolved.contextWindow) })
 	const seesImages = resolved.input.includes('image')
 	const conversation = useInitialData<ConversationData | undefined>()
-	if (conversation?.triage) return useTriageRun(agent)
+	if (conversation?.triage)
+		return useTriageRun(agent, conversation.project ?? null)
 	// A side-thread's conversation is created with its thread, and keeps it;
 	// the main conversation has none. Every tool that edits the workspace
 	// needs it, or the edit lands in the receipt of the agent's other run.
@@ -121,8 +122,8 @@ export function useCrewMember(
 // holds nothing from the rooms, so a message that tries to give orders has
 // nothing to order. Add a tool here only if it is read-only or writes
 // feedback_triage alone.
-function useTriageRun(agent: CrewKey) {
-	for (const tool of feedbackTools(agent)) useTool(tool)
+function useTriageRun(agent: CrewKey, project: string | null) {
+	for (const tool of feedbackTools(agent, project)) useTool(tool)
 	if (githubAccess[agent]) {
 		for (const tool of githubTools(agent, 'read', null)) useTool(tool)
 	}

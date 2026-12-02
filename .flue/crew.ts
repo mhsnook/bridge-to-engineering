@@ -39,8 +39,13 @@ const crewAgents = (): Partial<Record<CrewKey, Agent>> => ({
 // the helper's running memory. Its first dispatch creates it with this, as
 // initialData, which the agent reads with useInitialData for good.
 // A triage run has a conversation of its own, one per batch, with no tool
-// that reaches a room or GitHub (useCrewMember).
-export type ConversationData = { thread?: string; triage?: true }
+// that reaches a room or GitHub (useCrewMember). It triages one project's
+// items; a triage conversation from before projects has no `project`.
+export type ConversationData = {
+	thread?: string
+	triage?: true
+	project?: string
+}
 export const threadConversation = (root: string) => `thread:${root}`
 export const triageConversation = (at: Date) => `triage:${at.toISOString()}`
 const threadOf = (conversation: string | undefined) =>
@@ -124,17 +129,19 @@ export async function wake(wakes: Array<Wake>, from: string) {
 	)
 }
 
-// Starts a feedback triage run on `items`, which the admin's session read.
+// Starts a feedback triage run on one project's `items`, which the Worker
+// read from the project's endpoint for this run alone.
 export async function startTriage(
 	agent: CrewKey,
 	at: Date,
+	project: string,
 	items: Array<unknown>
 ) {
 	const target = crewAgents()[agent]
 	if (!target) return
 	await dispatch(target, {
 		id: triageConversation(at),
-		initialData: { triage: true } satisfies ConversationData,
+		initialData: { triage: true, project } satisfies ConversationData,
 		message: {
 			kind: 'signal',
 			type: 'feedback.triage',
