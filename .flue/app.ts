@@ -22,6 +22,7 @@ import {
 	projectPlace,
 	RoutingSchema,
 } from '../shared/crew'
+import { FocusInputSchema } from '../shared/focus'
 import { restoreSummary } from '../worker/crew/documents'
 import {
 	githubWebhook,
@@ -140,6 +141,21 @@ api.post(
 			await roomFor()
 		).addCharter(c.req.valid('param').place, 'rule', c.req.valid('json').text)
 		return c.json({ id })
+	}
+)
+
+api.get('/focus', async (c) => c.json(await (await roomFor()).focus()))
+
+api.put(
+	'/projects/:key/focus',
+	json(FocusInputSchema, 'Send { state, stance, milestone }'),
+	async (c) => {
+		const saved = await (
+			await roomFor()
+		).setFocus(c.req.param('key'), c.req.valid('json'))
+		return saved
+			? c.json({ ok: true })
+			: c.json({ error: 'No such project' }, 404)
 	}
 )
 

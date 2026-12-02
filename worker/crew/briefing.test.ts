@@ -48,6 +48,8 @@ const input = (
 	agent,
 	commonKnowledge: [{ id: 1, text: 'Call the admin Sam.', at: '' }],
 	projects: [],
+	focus: [],
+	wokenIn: null,
 	sitrep: null,
 	documents: [],
 	github: null,
@@ -108,6 +110,29 @@ describe('briefingText', () => {
 		expect(text.indexOf('## The Sunlo room')).toBeLessThan(
 			text.indexOf('## Your own room, latest')
 		)
+	})
+
+	it('carries the focus after Common Knowledge and before the Situation Report', () => {
+		const text = briefingText(
+			input('product-1', {
+				focus: [
+					{
+						project: 'tide',
+						name: 'Tide',
+						state: 'parked',
+						stance: 'Security fixes only.',
+						milestone: null,
+						updatedAt: '2026-12-01T09:00:00Z',
+					},
+				],
+				wokenIn: 'tide',
+			})
+		)
+		const focus = text.indexOf('## Focus:')
+		expect(focus).toBeGreaterThan(text.indexOf('## Common Knowledge'))
+		expect(focus).toBeLessThan(text.indexOf('## Projects'))
+		expect(focus).toBeLessThan(text.indexOf('## The Situation Report'))
+		expect(text).toContain('the admin has parked Tide')
 	})
 
 	it('adds a line for each image, so the agent knows to look', () => {
@@ -475,6 +500,7 @@ describe('threadBriefingText', () => {
 		agent: 'product-1',
 		commonKnowledge: [{ id: 1, text: 'Call the admin Sam.', at: '' }],
 		projects: [],
+		focus: [],
 		sitrep: null,
 		charter: [],
 		adminChanges: [{ what: 'deleted your memory: "Old plan"', at: '' }],

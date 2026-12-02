@@ -14,6 +14,10 @@ function room() {
 		create table common_knowledge (id integer primary key, text text, at text);
 		create table charter (id integer primary key, room text, text text);
 		create table project (key text primary key, name text, created_at text);
+		create table focus (
+			project text primary key, state text, stance text, milestone text,
+			updated_at text
+		);
 		create table painter_style (id integer primary key, name text);
 		create table document (
 			id integer primary key, room text, name text, revision integer
@@ -64,6 +68,21 @@ describe('the keepsakes export', () => {
 			{ text: 'Ships on Fridays', at: '2026-11-01' },
 		])
 		expect(out).not.toHaveProperty('message')
+	})
+
+	it("keeps each project's focus", () => {
+		const { db, sql } = room()
+		db.exec(`
+			insert into focus values ('tide', 'parked', 'Security fixes only.', null, '2026-12-01');
+		`)
+		expect(keepsakes(sql, '2026-12-02').focus).toEqual([
+			{
+				project: 'tide',
+				state: 'parked',
+				stance: 'Security fixes only.',
+				updated_at: '2026-12-01',
+			},
+		])
 	})
 
 	it('writes YAML that reads back the same, with long text as a block', () => {
