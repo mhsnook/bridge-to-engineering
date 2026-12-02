@@ -22,6 +22,7 @@ import {
 	type DocumentSummaryType,
 	type OpenItemType,
 	projectPlace,
+	READY_ROOM,
 	type ProjectType,
 } from '../../../shared/crew'
 import {
@@ -37,6 +38,7 @@ import {
 	CREW,
 	documentLinkOptions,
 	roomDocuments,
+	showsDocument,
 	type DetailsRoom,
 } from '@/lib/documents'
 import { dayLabel } from '@/lib/format'
@@ -49,6 +51,7 @@ import {
 import { CrewCharterSection } from './common-knowledge-panel'
 import { DocumentView } from './document-view'
 import { FocusPanel, ProjectFocusPanel } from './focus-panel'
+import { HandbookPanel, HandbookSuggestions } from './handbook-panel'
 import { ProjectStandardsPanel, StandardsPanel } from './standards-panel'
 import { AgentAvatar, ChangeCard, RoomCard } from './crew-parts'
 import { EditableEntry } from './editable-entry'
@@ -71,8 +74,8 @@ const roomTitle = (room: DetailsRoom, project: ProjectType | null) =>
 // Beside a timeline, what the room is about. An agent's room: its documents,
 // with the Situation Report pinned first since every agent reads it, its
 // charter, the agent's profile, to-dos, what is open with the admin and
-// memory, then the room's own settings. The Ready Room: the crew's charter
-// and the Situation Report. A project's room: the project, its charter, and
+// memory, then the room's own settings. The Ready Room: the Situation
+// Report, the handbook, the focus, the crew's charter and the standards. A project's room: the project, its charter, and
 // its activity when the activity queries fit its database. On a phone the
 // sections fold, with the first open. A document opens in the panel itself.
 export function DetailsPanel({
@@ -88,7 +91,7 @@ export function DetailsPanel({
 	const { data: all } = useSuspenseQuery(documentsQuery())
 	const documents = roomDocuments(room, all)
 	const { doc } = useSearch({ from: '/_admin' })
-	const open = documents.find((item) => item.id === doc)
+	const open = all.find((item) => item.id === doc && showsDocument(room, item))
 	const closeDocument = useCloseDocument()
 	const testKey = project ? projectPlace(project.key) : room
 	const { data: readers } = useQuery(dataReadersQuery())
@@ -115,7 +118,12 @@ export function DetailsPanel({
 				}
 			>
 				<Suspense fallback={<Loader className="mx-auto mt-10 opacity-50" />}>
-					<DocumentView id={open.id} showName={false} />
+					<div className="space-y-8">
+						<DocumentView id={open.id} showName={false} />
+						{open.room === READY_ROOM && (
+							<HandbookSuggestions document={open.id} />
+						)}
+					</div>
 				</Suspense>
 			</SidePanel>
 		)
@@ -200,6 +208,15 @@ export function DetailsPanel({
 		: room === CREW
 			? [
 					documentsSection,
+					{
+						key: 'handbook',
+						title: 'Handbook',
+						content: (
+							<Suspense fallback={loading}>
+								<HandbookPanel />
+							</Suspense>
+						),
+					},
 					{
 						key: 'focus',
 						title: 'Focus',

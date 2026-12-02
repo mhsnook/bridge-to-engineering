@@ -55,6 +55,7 @@ const input = (
 	standards: { standards: [], adoption: [], projects: [], today: '2026-10-28' },
 	wokenIn: null,
 	sitrep: null,
+	handbook: { documents: [], required: [] },
 	documents: [],
 	github: null,
 	charter: [],
@@ -79,6 +80,30 @@ const input = (
 })
 
 describe('briefingText', () => {
+	it('lists the handbook after the Situation Report, before the charter', () => {
+		const text = briefingText(
+			input('product-1', {
+				handbook: {
+					documents: [
+						{
+							id: 7,
+							name: 'How we name branches',
+							revision: 2,
+							description: 'How branches are named',
+						},
+					],
+					required: [],
+				},
+			})
+		)
+		const at = (heading: string) => text.indexOf(heading)
+		expect(text).toContain(
+			'- How we name branches (doc:7), revision 2: How branches are named'
+		)
+		expect(at('## The Situation Report')).toBeLessThan(at('## Handbook'))
+		expect(at('## Handbook')).toBeLessThan(at('## The charter'))
+	})
+
 	it('names each shared room and the agent’s own room', () => {
 		const text = briefingText(
 			input('product-1', {
@@ -611,6 +636,7 @@ describe('threadBriefingText', () => {
 		projects: [],
 		focus: [],
 		sitrep: null,
+		handbook: { documents: [], required: [] },
 		charter: [],
 		adminChanges: [{ what: 'deleted your memory: "Old plan"', at: '' }],
 		workspace: {

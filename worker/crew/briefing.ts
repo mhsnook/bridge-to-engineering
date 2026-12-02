@@ -28,6 +28,7 @@ import {
 	type ProjectType,
 } from '../../shared/crew'
 import { focusText, type BriefedFocusType } from './focus'
+import { handbookText, type BriefedHandbookType } from './handbook'
 import { standardsText, type BriefedStandardsType } from './standards'
 import { clip } from './steps'
 import { repoList } from './github-repos'
@@ -104,6 +105,8 @@ export type BriefingInput = {
 	// The project whose room the run was woken in, if any.
 	wokenIn: string | null
 	sitrep: Sitrep | null
+	// The handbook's documents, and the text of the ones the agent must read.
+	handbook: BriefedHandbookType
 	// The agent's own room's documents, without their text.
 	documents: Array<DocumentSummaryType>
 	// For agents with GitHub tools only. `log` is the room's copy of what is
@@ -161,6 +164,7 @@ export function briefingText(input: BriefingInput) {
 		projectsText(input.projects),
 		standardsText(input.standards, input.agent, input.wokenIn),
 		sitrepText(input.sitrep),
+		handbookText(input.handbook),
 		charterText(room, input.charter),
 	]
 	if (input.command) sections.push(commandText(input.command, input.now))
@@ -186,6 +190,7 @@ export type ThreadBriefingInput = Pick<
 	| 'projects'
 	| 'focus'
 	| 'sitrep'
+	| 'handbook'
 	| 'charter'
 	| 'workspace'
 > & {
@@ -206,6 +211,7 @@ export function threadBriefingText(input: ThreadBriefingInput) {
 		focusText(input.focus),
 		projectsText(input.projects),
 		sitrepText(input.sitrep),
+		handbookText(input.handbook),
 		charterText('your own room', input.charter),
 		workspaceText(input.workspace),
 		`## The side-thread\n\n${timelineText([root, ...replies])}`,

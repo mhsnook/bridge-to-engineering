@@ -1,7 +1,11 @@
 import { Children, createContext, useContext, type ReactNode } from 'react'
 import { Link, useParams } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { githubIssueUrl, isRoomKey, roomNames } from '../../../shared/crew'
+import {
+	documentRoomName,
+	githubIssueUrl,
+	isRoomKey,
+} from '../../../shared/crew'
 import { documentQuery, documentsQuery } from '@/lib/crew'
 import { CREW, documentLinkOptions, documentStatus } from '@/lib/documents'
 import { projectsQuery } from '@/lib/projects'
@@ -61,7 +65,7 @@ function DocumentLink({ id, children }: { id: number; children: ReactNode }) {
 		>
 			<p className="font-medium">{document.name}</p>
 			<p className="text-muted-foreground mt-1">
-				{roomNames[document.room]} · {documentStatus(document)}
+				{documentRoomName(document.room)} · {documentStatus(document)}
 			</p>
 		</RefCard>
 	)

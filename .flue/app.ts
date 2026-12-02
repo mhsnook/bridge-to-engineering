@@ -63,6 +63,7 @@ import { SVG_POLICY } from '../worker/svg'
 import { crewProvider } from '../worker/models'
 import { deliver, requestReport, roomFor, startTriage, wake } from './crew'
 import { pullRequestClosed, ritualRoutes } from './rituals'
+import { handbookRoutes } from './handbook'
 
 setProvider(crewProvider(env.AI, env.AI_GATEWAY_ID))
 
@@ -1244,6 +1245,7 @@ api.put(
 )
 
 ritualRoutes(api)
+handbookRoutes(api)
 
 // The room's WebSocket, opened by useAgent. worker/api.ts has checked the
 // admin.

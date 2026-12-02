@@ -1,5 +1,7 @@
 import {
+	READY_ROOM,
 	SITREP,
+	type DocumentRoomType,
 	type DocumentSummaryType,
 	type RoomKey,
 } from '../../shared/crew'
@@ -9,28 +11,36 @@ import { dayLabel } from './format'
 export const CREW = 'crew'
 export type DetailsRoom = RoomKey | typeof CREW
 
-// A room's details panel lists the Situation Report, which every agent
-// reads, and the room's own documents. A shared room has no documents of
-// its own, so it lists the Situation Report alone.
-const showsDocument = (room: DetailsRoom, document: DocumentSummaryType) =>
-	document.name === SITREP || document.room === room
+// The details of the room a document belongs to. The handbook's documents
+// belong to the Ready Room, whose details are a shared room's.
+export const detailsOf = (room: DocumentRoomType): DetailsRoom =>
+	room === READY_ROOM ? CREW : room
 
-// What one room's details panel lists, with the Situation Report first.
+// A room's details panel opens the Situation Report, which every agent
+// reads, and the room's own documents. A shared room's opens the
+// handbook's documents too.
+export const showsDocument = (
+	room: DetailsRoom,
+	document: DocumentSummaryType
+) => document.name === SITREP || detailsOf(document.room) === room
+
+// What one room's details panel lists under Documents, with the Situation
+// Report first. The handbook has a section of its own.
 export const roomDocuments = (
 	room: DetailsRoom,
 	documents: Array<DocumentSummaryType>
 ): Array<DocumentSummaryType> =>
 	documents
-		.filter((doc) => showsDocument(room, doc))
+		.filter((doc) => doc.room !== READY_ROOM && showsDocument(room, doc))
 		.toSorted((a, b) => Number(b.name === SITREP) - Number(a.name === SITREP))
 
 // Where a link to a document goes: the room the admin is reading, when its
-// details list that document, and otherwise the room that keeps it.
+// details open that document, and otherwise the room that keeps it.
 export function documentLinkOptions(
 	from: DetailsRoom,
 	document: DocumentSummaryType
 ) {
-	const room = showsDocument(from, document) ? from : document.room
+	const room = showsDocument(from, document) ? from : detailsOf(document.room)
 	const search = { doc: document.id }
 	return room === CREW
 		? ({ to: '/', search } as const)

@@ -726,8 +726,8 @@ export type PaintingType = z.infer<typeof PaintingSchema>
 // - In any subject's room: decide (on hold until the admin answers), confirm
 //   (acted in their stead; was that right?), know (nothing to answer) and
 //   escalate (needs more than the crew has), and charter (a proposed entry
-//   for the room's charter, `ref`), and standard (a proposed fleet standard,
-//   `ref`)
+//   for the room's charter, `ref`), standard (a proposed fleet standard,
+//   `ref`), and handbook (a suggested change to a handbook document, `ref`)
 // - In the first officer's room only: brief (the weekly brief) and report
 //   (command-2's pre-meeting report)
 // - github: a draft for GitHub (`draft`), which "File it" publishes
@@ -747,6 +747,7 @@ export const CardSchema = z.object({
 		'escalate',
 		'charter',
 		'standard',
+		'handbook',
 		'brief',
 		'report',
 		'github',
@@ -758,8 +759,9 @@ export const CardSchema = z.object({
 	title: z.string().nullable(),
 	// Empty for a card with nothing to answer.
 	actions: z.array(ActionSchema),
-	// The charter entry a "charter" card proposes, or the standard a
-	// "standard" card proposes (shared/standards.ts).
+	// The charter entry a "charter" card proposes, the standard a
+	// "standard" card proposes (shared/standards.ts), or the suggestion a
+	// "handbook" card makes (shared/handbook.ts).
 	ref: z.number().nullable(),
 	draft: GithubDraftSchema.optional(),
 	// Where a "github" card files. Cards from before projects kept several
@@ -949,11 +951,22 @@ export const documentMax = (name: string) =>
 // name, because two names can slug alike and an id never changes.
 export const documentHref = (id: number) => `doc:${id}`
 
+// Where a document belongs: an agent's room, or the Ready Room, whose
+// documents are the crew's handbook (shared/handbook.ts).
+export const DocumentRoomSchema = z.union([
+	z.enum(roomKeys),
+	z.literal(READY_ROOM),
+])
+export type DocumentRoomType = z.infer<typeof DocumentRoomSchema>
+
+export const documentRoomName = (room: DocumentRoomType) =>
+	room === READY_ROOM ? 'Handbook' : roomNames[room]
+
 // A room's documents, as its room log lists them. Revision 0 is a document
 // nobody has written yet.
 export const DocumentSummarySchema = z.object({
 	id: z.number(),
-	room: z.enum(roomKeys),
+	room: DocumentRoomSchema,
 	name: z.string(),
 	revision: z.number(),
 	// Null at revision 0.
@@ -1139,6 +1152,9 @@ export type RoomEvent =
 	| { type: 'project-data' }
 	| { type: 'common-knowledge' }
 	| { type: 'document'; id: number }
+	// A handbook document's description, order, readers or suggestions
+	// changed, or its text (shared/handbook.ts).
+	| { type: 'handbook' }
 	| { type: 'painter-styles' }
 	// The room's copy of what is open on GitHub changed.
 	| { type: 'github' }

@@ -30,6 +30,7 @@ import {
 } from '../tools/feedback'
 import { githubTools } from '../tools/github'
 import { STANDARDS_NOTES, standardTools } from '../tools/standards'
+import { handbookTools } from '../tools/handbook'
 import { parkedTools } from '../tools/rituals'
 import type { RunKey } from '../../worker/crew/runs'
 
@@ -77,6 +78,7 @@ export function useCrewMember(
 	const thread: RunKey = conversation?.thread ?? null
 	for (const tool of crewTools(agent, thread, { seesImages })) useTool(tool)
 	for (const tool of standardTools(agent, thread)) useTool(tool)
+	for (const tool of handbookTools(agent)) useTool(tool)
 	for (const tool of parkedTools(agent, thread)) useTool(tool)
 	for (const tool of options.tools?.(thread) ?? []) useTool(tool)
 	const delivery = useDelivery()

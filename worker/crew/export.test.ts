@@ -35,6 +35,15 @@ function room() {
 			by text, by_name text, at text
 		);
 		create table message (id text primary key, body text);
+		create table handbook (
+			document integer primary key, description text not null default '',
+			position integer not null, retired_at text, updated_at text not null
+		);
+		create table handbook_reader (document integer, agent text);
+		create table handbook_suggestion (
+			id integer primary key, document integer, agent text, passage text,
+			why text, state text, message_id text, at text, decided_at text
+		);
 	`)
 	const sql: Sql = <T>(
 		strings: TemplateStringsArray,
@@ -60,6 +69,44 @@ describe('the keepsakes export', () => {
 				text: 'new plan',
 				by_name: 'Riker',
 				at: '2026-11-02',
+			},
+		])
+	})
+
+	it("keeps the handbook's descriptions, order, readers and suggestions", () => {
+		const { db, sql } = room()
+		db.exec(`
+			insert into document values (7, 'ready', 'How we name branches', 1);
+			insert into document_revision values
+				(7, 1, 'Name a branch after its issue.', 's', 'admin:u1', 'Sam', '2026-11-03');
+			insert into handbook values (7, 'How branches are named', 1, null, '2026-11-03');
+			insert into handbook_reader values (7, 'product-1');
+			insert into handbook_suggestion values
+				(1, 7, 'command-2', 'Add the issue number.', 'Easier to find.', 'kept', 'm1', '2026-11-04', '2026-11-05');
+		`)
+		const out = keepsakes(sql, '2026-12-01')
+		expect(out.documents).toContainEqual(
+			expect.objectContaining({
+				room: 'ready',
+				name: 'How we name branches',
+				text: 'Name a branch after its issue.',
+			})
+		)
+		expect(out.handbook).toEqual([
+			{
+				name: 'How we name branches',
+				position: 1,
+				description: 'How branches are named',
+				required_for: ['product-1'],
+				suggestions: [
+					{
+						agent: 'command-2',
+						state: 'kept',
+						passage: 'Add the issue number.',
+						why: 'Easier to find.',
+						at: '2026-11-04',
+					},
+				],
 			},
 		])
 	})
