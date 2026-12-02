@@ -69,7 +69,10 @@ export const KeptRefSchema = z.object({
 export type KeptRefType = z.infer<typeof KeptRefSchema>
 export type KeptKind = KeptRefType['type']
 
-const items = z.array(KeptRefSchema).min(1).max(500)
+// A batch is one transaction in the room, which handles thousands of rows;
+// the cap only stops a runaway request.
+export const KEPT_BATCH_MAX = 5000
+const items = z.array(KeptRefSchema).min(1).max(KEPT_BATCH_MAX)
 
 export const KeptDeleteSchema = z.object({ items })
 

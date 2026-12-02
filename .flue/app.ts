@@ -22,7 +22,11 @@ import {
 	projectPlace,
 	RoutingSchema,
 } from '../shared/crew'
-import { KeptDeleteSchema, KeptMoveSchema } from '../shared/kept'
+import {
+	KEPT_BATCH_MAX,
+	KeptDeleteSchema,
+	KeptMoveSchema,
+} from '../shared/kept'
 import { restoreSummary } from '../worker/crew/documents'
 import {
 	githubWebhook,
@@ -514,14 +518,17 @@ api.get('/crew/kept', async (c) => c.json(await (await roomFor()).kept()))
 
 api.post(
 	'/crew/kept/delete',
-	json(KeptDeleteSchema, 'Send { items }'),
+	json(KeptDeleteSchema, `Send { items }, at most ${KEPT_BATCH_MAX}`),
 	async (c) =>
 		c.json(await (await roomFor()).deleteKept(c.req.valid('json').items))
 )
 
 api.post(
 	'/crew/kept/move',
-	json(KeptMoveSchema, 'Send { items, to, kind? }'),
+	json(
+		KeptMoveSchema,
+		`Send { items, to, kind? }, at most ${KEPT_BATCH_MAX} items`
+	),
 	async (c) => {
 		const moved = await (await roomFor()).moveKept(c.req.valid('json'))
 		return 'error' in moved ? c.json(moved, 400) : c.json(moved)

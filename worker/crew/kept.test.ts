@@ -254,6 +254,19 @@ describe('a bulk move', () => {
 		expect(sql`select * from charter`).toEqual([])
 	})
 
+	it("refuses to move an entry with a reason into the crew's charter, which keeps none", () => {
+		const { db, sql } = room()
+		const id = charter(sql, 'command-1', 'lesson', 'Ask before spending')
+		db.exec(`update charter set why = 'The Q3 budget miss'`)
+		expect(
+			moveKept(sql, { items: [{ type: 'charter', id }], to: 'crew' }, AT)
+		).toHaveProperty('error')
+		expect(sql`select room, why from charter`).toEqual([
+			{ room: 'command-1', why: 'The Q3 budget miss' },
+		])
+		expect(sql`select * from common_knowledge`).toEqual([])
+	})
+
 	it('changes nothing when one entry is too long for a charter', () => {
 		const { db, sql } = room()
 		db.exec(`

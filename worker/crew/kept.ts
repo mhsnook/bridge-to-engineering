@@ -241,6 +241,7 @@ type CharterRow = {
 	room: string
 	kind: CharterKind
 	text: string
+	why: string | null
 	at: string
 }
 type KnowledgeRow = { id: number; text: string; at: string }
@@ -261,7 +262,7 @@ function moveCharter(
 		(ref): Array<Moving> =>
 			ref.type === 'charter'
 				? sql<CharterRow>`
-					select id, room, kind, text, at from charter
+					select id, room, kind, text, why, at from charter
 					where id = ${ref.id} and status = 'kept'`.map((row) => ({
 						from: 'charter' as const,
 						row,
@@ -279,6 +280,14 @@ function moveCharter(
 	if (tooLong) {
 		return {
 			error: `A charter entry holds at most ${CHARTER_TEXT_MAX} characters, and "${quote(tooLong.row.text, 40)}" is longer. Shorten it first.`,
+		}
+	}
+	const reasoned = rows.find(
+		(entry) => to === CREW_CHARTER && entry.from === 'charter' && entry.row.why
+	)
+	if (reasoned) {
+		return {
+			error: `"${quote(reasoned.row.text, 40)}" keeps the reason it was proposed for, and the crew's charter has no place for one. Move it to another charter, or drop it and write it again.`,
 		}
 	}
 	const charters = new Set<string>()
