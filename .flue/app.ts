@@ -24,6 +24,12 @@ import {
 import { FocusInputSchema } from '../shared/focus'
 import { ProjectDataInputSchema } from '../shared/project-data'
 import {
+	AdoptionInputSchema,
+	StandardEditSchema,
+	StandardInputSchema,
+	SweepInputSchema,
+} from '../shared/standards'
+import {
 	KEPT_BATCH_MAX,
 	KeptDeleteSchema,
 	KeptMoveSchema,
@@ -288,6 +294,67 @@ api.put(
 	}
 )
 
+// Fleet standards: only the admin writes one, or signs off on a repository
+// that differs from it (worker/crew/standards.ts).
+api.get('/standards', async (c) => c.json(await (await roomFor()).standards()))
+
+api.post(
+	'/standards',
+	json(StandardInputSchema, 'Send { name, rule, minimal, fuller, detect }'),
+	async (c) => {
+		const added = await (await roomFor()).addStandard(c.req.valid('json'))
+		return 'id' in added ? c.json(added) : c.json(added, 409)
+	}
+)
+
+api.put(
+	'/standards/:id',
+	numericId('No such standard'),
+	json(
+		StandardEditSchema,
+		'Send { name, rule, minimal, fuller, detect, notes, status }'
+	),
+	async (c) => {
+		const edited = await (
+			await roomFor()
+		).editStandard(c.req.valid('param').id, c.req.valid('json'))
+		return 'ok' in edited
+			? c.json({ ok: true })
+			: c.json({ error: edited.error }, edited.status)
+	}
+)
+
+api.put(
+	'/standards/:id/adoption',
+	numericId('No such standard'),
+	json(AdoptionInputSchema, 'Send { repo, state, note, reviewAt }'),
+	async (c) => {
+		const admin = c.get('admin')
+		const set = await (
+			await roomFor()
+		).setAdoptionByAdmin(c.req.valid('param').id, c.req.valid('json'), {
+			uid: admin.uid,
+			name: admin.name,
+		})
+		return set.ok
+			? c.json({ ok: true })
+			: c.json({ error: set.error }, set.status)
+	}
+)
+
+api.post(
+	'/standards/:id/sweep',
+	numericId('No such standard'),
+	json(SweepInputSchema, 'Send { agent }'),
+	async (c) => {
+		const swept = await (
+			await roomFor()
+		).sweepStandard(c.req.valid('param').id, c.req.valid('json').agent)
+		return swept.ok
+			? c.json({ todo: swept.todo })
+			: c.json({ error: swept.error }, swept.status)
+	}
+)
 api.get('/data', async (c) => c.json(await (await roomFor()).dataReaders()))
 
 // Only the admin sets a project's database reader; no agent tool writes it.

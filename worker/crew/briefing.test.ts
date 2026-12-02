@@ -52,6 +52,7 @@ const input = (
 	commonKnowledge: [{ id: 1, text: 'Call the admin Sam.', at: '' }],
 	projects: [],
 	focus: [],
+	standards: { standards: [], adoption: [], projects: [], today: '2026-10-28' },
 	wokenIn: null,
 	sitrep: null,
 	documents: [],

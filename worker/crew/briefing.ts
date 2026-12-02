@@ -28,6 +28,7 @@ import {
 	type ProjectType,
 } from '../../shared/crew'
 import { focusText, type BriefedFocusType } from './focus'
+import { standardsText, type BriefedStandardsType } from './standards'
 import { clip } from './steps'
 import { repoList } from './github-repos'
 
@@ -98,6 +99,8 @@ export type BriefingInput = {
 	projects: Array<BriefedProjectType>
 	// Every project's focus, in the projects' order.
 	focus: Array<BriefedFocusType>
+	// The fleet standards, for a line per project and the woken-in project's.
+	standards: BriefedStandardsType
 	// The project whose room the run was woken in, if any.
 	wokenIn: string | null
 	sitrep: Sitrep | null
@@ -156,6 +159,7 @@ export function briefingText(input: BriefingInput) {
 		commonKnowledgeText(input.commonKnowledge),
 		focusText(input.focus, input.wokenIn),
 		projectsText(input.projects),
+		standardsText(input.standards, input.agent, input.wokenIn),
 		sitrepText(input.sitrep),
 		charterText(room, input.charter),
 	]
