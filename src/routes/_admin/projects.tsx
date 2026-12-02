@@ -9,9 +9,15 @@ import { toastError, toastSuccess } from '@/components/ui/sonner'
 import { ProjectSchema, type ProjectType } from '../../../shared/crew'
 import { projectsQuery, useRemoveProject, useSaveProject } from '@/lib/projects'
 import { MobileSidebarButton } from '@/components/crew/crew-sidebar'
+import { ProjectDataForm } from '@/components/project-data-form'
+import { dataReadersQuery } from '@/lib/project-data'
 
 export const Route = createFileRoute('/_admin/projects')({
-	loader: ({ context }) => context.queryClient.ensureQueryData(projectsQuery()),
+	loader: ({ context }) =>
+		Promise.all([
+			context.queryClient.ensureQueryData(projectsQuery()),
+			context.queryClient.ensureQueryData(dataReadersQuery()),
+		]),
 	component: ProjectsPage,
 })
 
@@ -32,8 +38,9 @@ function ProjectsPage() {
 			</div>
 			<ul className="space-y-4">
 				{projects.map((project) => (
-					<li key={project.key}>
+					<li key={project.key} className="space-y-2">
 						<ProjectForm project={project} />
+						<ProjectDataForm project={project} />
 					</li>
 				))}
 				<li>

@@ -164,11 +164,6 @@ export type ProjectType = z.infer<typeof ProjectSchema>
 export const mainRepo = (project: Pick<ProjectType, 'repos'>) =>
 	project.repos[0] ?? null
 
-// The project whose database the one Hyperdrive binding reads: the Activity
-// page, run_sql and the activity charts in its room's details. The room
-// seeds it under this key.
-export const SUNLO = 'sunlo'
-
 export const crewList = crewKeys.map((key) => crew[key])
 
 export const displayName = (agent: CrewKey) => {

@@ -22,7 +22,6 @@ import {
 	type DocumentSummaryType,
 	type OpenItemType,
 	projectPlace,
-	SUNLO,
 	type ProjectType,
 } from '../../../shared/crew'
 import {
@@ -55,6 +54,8 @@ import { EditableEntry } from './editable-entry'
 import { GithubLogSection, GithubLogsByProject } from './github-log'
 import { MemoryList } from './memory-list'
 import { OverviewSection } from './overview-panel'
+import { dataReadersQuery } from '@/lib/project-data'
+import { hasActivity } from '../../../shared/project-data'
 import { PainterStyles } from './painter-styles'
 import { Empty, Section, TodoList } from './workspace-parts'
 import { SidePanel, useSidePanel } from './side-panel'
@@ -87,6 +88,7 @@ export function DetailsPanel({
 	const open = documents.find((item) => item.id === doc)
 	const closeDocument = useCloseDocument()
 	const testKey = project ? projectPlace(project.key) : room
+	const { data: readers } = useQuery(dataReadersQuery())
 
 	if (open) {
 		return (
@@ -160,12 +162,14 @@ export function DetailsPanel({
 							},
 						]
 					: []),
-				...(project.key === SUNLO
+				...(hasActivity(
+					readers?.readers.find((reader) => reader.project === project.key)
+				)
 					? [
 							{
 								key: 'overview',
 								title: 'Overview',
-								content: <OverviewSection />,
+								content: <OverviewSection project={project.key} />,
 							},
 						]
 					: []),

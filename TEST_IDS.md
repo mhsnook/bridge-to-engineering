@@ -13,12 +13,17 @@ here.
 
 ## Projects at `/projects`
 
-| ID                                | What it marks                                       |
-| --------------------------------- | --------------------------------------------------- |
-| `projects-link`                   | Sidebar footer link to the Projects page            |
-| `project-form` + `data-key=<key>` | One project's form; `new` is the form that adds one |
-| `project-save`                    | Saves the form, or adds the project                 |
-| `project-remove`                  | Removes the project                                 |
+| ID                                                                           | What it marks                                                |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `projects-link`                                                              | Sidebar footer link to the Projects page                     |
+| `project-form` + `data-key=<key>`                                            | One project's form; `new` is the form that adds one          |
+| `project-save`                                                               | Saves the form, or adds the project                          |
+| `project-remove`                                                             | Removes the project                                          |
+| `project-data-form` + `data-key=<key>`                                       | One project's database reader                                |
+| `project-data-binding`, `project-data-binding-option` + `data-key=<binding>` | The reader's binding, and one choice; an empty key is None   |
+| `project-data-activity`                                                      | Whether the activity queries fit the database                |
+| `project-data-notes`                                                         | The admin's notes on the database                            |
+| `project-data-save`                                                          | Saves the reader, or disconnects it when the binding is None |
 
 ## Settings at `/settings`
 
@@ -50,11 +55,13 @@ here.
 
 ## The activity dashboard at `/activity`
 
-| Selector                                   | Purpose                                                 |
-| ------------------------------------------ | ------------------------------------------------------- |
-| `admin-stat-tile`                          | Headline number tile (active users, new users, reviews) |
-| `admin-metric-panel` + `data-key=<metric>` | Daily chart panel for one metric (e.g. `reviews`)       |
-| `admin-range-option` + `data-key=<days>`   | Date range link: 7, 14 or 30 days                       |
+| Selector                                     | Purpose                                                      |
+| -------------------------------------------- | ------------------------------------------------------------ |
+| `admin-stat-tile`                            | Headline number tile (active users, new users, reviews)      |
+| `admin-metric-panel` + `data-key=<metric>`   | Daily chart panel for one metric (e.g. `reviews`)            |
+| `admin-range-option` + `data-key=<days>`     | Date range link: 7, 14 or 30 days                            |
+| `activity-project-option` + `data-key=<key>` | Project link, when the activity queries fit several projects |
+| `activity-none`                              | What the page says when they fit none                        |
 
 ## The Feedback page at `/feedback`
 
@@ -144,7 +151,7 @@ here.
 | `focus-milestone-text`, `focus-stance-text`                                                                                      | A focus card's milestone and stance as shown                                                                    |
 | `focus-changed`                                                                                                                  | Says an open focus form was reset to a version saved elsewhere                                                  |
 | `github-log` + `data-key=<project key>`, `github-item` + `data-key=<owner/name#number>`                                          | One project's GitHub log, in its room's details and in Miles's, and one issue or pull request                   |
-| `crew-overview`                                                                                                                  | The Overview section, in Sunlo's room's details                                                                 |
+| `crew-overview`                                                                                                                  | The Overview section, in the room's details of a project whose database the activity queries fit                |
 | `room-document` + `data-key=<name>`                                                                                              | A document in the details; a link that opens it                                                                 |
 | `crew-document-link` + `data-key=<name>`                                                                                         | A `doc:` link an agent wrote in a message or a document                                                         |
 | `crew-document-card` + `data-key=<name>`                                                                                         | The card a `doc:` link shows on hover: the document's current name, room and revision                           |

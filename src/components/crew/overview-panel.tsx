@@ -15,12 +15,13 @@ import { formatChange, formatCount } from '@/lib/format'
 import { DailyBarChart } from '@/components/daily-bar-chart'
 import { displayName } from '../../../shared/crew'
 
-// Sunlo's numbers, in Sunlo's room's details: the app's activity over the
-// chosen range, read by SQL in the Worker. The only details section built in
-// code rather than written by an agent.
-export function OverviewSection() {
+// A project's numbers, in its room's details, for a project whose database
+// the activity queries fit: the app's activity over the chosen range, read
+// by SQL in the Worker. The only details section built in code rather than
+// written by an agent.
+export function OverviewSection({ project }: { project: string }) {
 	const [days, setDays] = useState<RangeDays>(7)
-	const overview = useQuery(activityOverviewQuery(days))
+	const overview = useQuery(activityOverviewQuery(project, days))
 
 	return (
 		<section className="space-y-3" data-testid="crew-overview">
@@ -87,7 +88,7 @@ export function OverviewSection() {
 					/>
 					<Link
 						to="/activity"
-						search={{ days }}
+						search={{ project, days }}
 						className="text-primary-700 block text-center text-sm underline"
 					>
 						All activity
