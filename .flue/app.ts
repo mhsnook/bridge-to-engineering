@@ -63,7 +63,8 @@ import {
 import { imageInfo, verifyImageLink } from '../worker/images'
 import { SVG_POLICY } from '../worker/svg'
 import { crewProvider } from '../worker/models'
-import { deliver, requestReport, roomFor, startTriage, wake } from './crew'
+import { deliver, roomFor, startTriage, wake } from './crew'
+import { requestBrief, requestReport } from './weekly'
 import { pullRequestClosed, ritualRoutes } from './rituals'
 import { handbookRoutes } from './handbook'
 
@@ -441,8 +442,10 @@ api.post(
 		z.object({
 			actionId: z.string().min(1),
 			feedback: z.string().trim().max(2000).optional(),
+			// On a dismissal of a brief or a report: the older ones too.
+			older: z.boolean().optional(),
 		}),
-		'Send { actionId, feedback? }'
+		'Send { actionId, feedback?, older? }'
 	),
 	async (c) => {
 		const result = await (
@@ -452,6 +455,7 @@ api.post(
 			actionId: c.req.valid('json').actionId,
 			feedback: c.req.valid('json').feedback || null,
 			name: c.get('admin').name,
+			older: c.req.valid('json').older,
 		})
 		if (!result.ok) return c.json({ error: result.error }, result.status)
 		await Promise.all(
@@ -841,8 +845,16 @@ api.post('/crew/meeting', async (c) => {
 	).startMeeting({ uid: admin.uid, name: admin.name })
 	if (!started) return c.json({ error: 'No weekly meeting is due' }, 409)
 	await wake(started.wake, admin.name)
-	if (started.needsReport) await requestReport().catch(logFailedDelivery)
+	if (started.report) {
+		await requestReport(started.report).catch(logFailedDelivery)
+	}
 	return c.json(started.message)
+})
+
+// The admin asking for this week's brief now, instead of at Sunday 04:00.
+api.post('/crew/weekly/brief', async (c) => {
+	await requestBrief({ requestedBy: c.get('admin').name })
+	return c.json({ ok: true })
 })
 
 api.get('/crew/export', async (c) => {

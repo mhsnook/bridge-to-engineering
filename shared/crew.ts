@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { StatusLineSchema, WaitingBriefSchema } from './weekly'
 
 // The crew roster and the shapes the crew API sends. Imported by the Worker
 // (worker/, .flue/) and by the app (src/), so it holds no runtime-specific code.
@@ -728,8 +729,10 @@ export type PaintingType = z.infer<typeof PaintingSchema>
 //   escalate (needs more than the crew has), and charter (a proposed entry
 //   for the room's charter, `ref`), standard (a proposed fleet standard,
 //   `ref`), and handbook (a suggested change to a handbook document, `ref`)
-// - In the first officer's room only: brief (the weekly brief) and report
-//   (command-2's pre-meeting report)
+// - brief (the weekly brief, in the Ready Room, and its part for each
+//   project in that project's room; older ones in the first officer's room)
+//   and report (command-2's pre-meeting report, in each project's room; older
+//   ones in the first officer's room)
 // - github: a draft for GitHub (`draft`), which "File it" publishes
 // - sketches: product-2's mockups (`sketches`). As options, one action for
 //   each, which picks it. As a flow, the screens in order, and one action
@@ -1097,10 +1100,11 @@ export const RoomThreadSchema = z.object({
 })
 export type RoomThreadType = z.infer<typeof RoomThreadSchema>
 
-// What only the first officer's room has: the weekly meeting.
+// The weekly meeting, which happens in the Ready Room.
 export const CommandSchema = z.object({
 	// Set while this week's meeting is under way.
 	meetingStartedAt: z.string().nullable(),
+	waitingBriefs: z.array(WaitingBriefSchema),
 })
 export type CommandType = z.infer<typeof CommandSchema>
 
@@ -1130,6 +1134,7 @@ export const WorkspaceSchema = z.object({
 	openItems: z.array(OpenItemSchema),
 	// This agent's cards from the shared rooms and its own room, newest first.
 	cards: z.array(CrewMessageSchema),
+	statusLine: StatusLineSchema.nullable().optional(),
 })
 export type WorkspaceType = z.infer<typeof WorkspaceSchema>
 

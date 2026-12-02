@@ -3,6 +3,16 @@ import { dmThreadHref, documentHref } from '../../shared/crew'
 import { githubHref, parseRef, resolveGithubRef } from './refs'
 
 describe('parseRef', () => {
+	it("reads a shared room's link, and nothing else after room:", () => {
+		expect(parseRef('room:project:sunlo')).toEqual({
+			kind: 'room',
+			place: 'project:sunlo',
+		})
+		expect(parseRef('room:ready')).toEqual({ kind: 'room', place: 'ready' })
+		expect(parseRef('room:room:command-1')).toBeNull()
+		expect(parseRef('room:project:Sun lo')).toBeNull()
+	})
+
 	it('reads a document link and a GitHub reference', () => {
 		expect(parseRef(documentHref(3))).toEqual({ kind: 'doc', id: 3 })
 		expect(parseRef('DOC:12')).toEqual({ kind: 'doc', id: 12 })

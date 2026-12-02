@@ -31,6 +31,7 @@ import { focusText, type BriefedFocusType } from './focus'
 import { handbookText, type BriefedHandbookType } from './handbook'
 import { standardsText, type BriefedStandardsType } from './standards'
 import { clip } from './steps'
+import { isWeeklyCard } from '../../shared/weekly'
 import { repoList } from './github-repos'
 
 const flowApproval = (steps: ReadonlyArray<SketchType>) => {
@@ -453,7 +454,7 @@ function commandText(
 	const { weekly, meetingStartedAt } = command
 	const firstOfficer = displayName('command-1')
 	const meeting = meetingStartedAt
-		? `The weekly meeting is in progress in your own room: the admin started it at ${stamp(meetingStartedAt)}. Go through the agenda one item at a time, and call close_meeting with the minutes when it is done.`
+		? `The weekly meeting is in progress in the Ready Room: the admin started it at ${stamp(meetingStartedAt)}. Go through the agenda one item at a time, and call close_meeting with the minutes when it is done.`
 		: meetingDue(weekly)
 			? `The weekly meeting is due: ${firstOfficer} wrote the brief at ${stamp(weekly.briefAt ?? now)}, and the admin has not met with ${firstOfficer} since. It comes before anything else. Something truly critical becomes item 1 of the meeting; it does not replace the meeting.`
 			: `The last weekly meeting was ${weekly.meetingAt ? stamp(weekly.meetingAt) : 'never'}.`
@@ -479,10 +480,13 @@ function workspaceText(workspace: WorkspaceType) {
 	const open = workspace.openItems
 		.map((o) => `- [${o.id}] ${o.title}${o.tag ? ` (${o.tag})` : ''}`)
 		.join('\n')
-	// Cards in the agent's own room are listed with the room's cards already.
+	// Cards in the agent's own room are listed with the room's cards already,
+	// and a brief or a report asks nothing.
 	const ownRoom = placeOf(roomOf(workspace.agent))
 	const waiting = workspace.cards
-		.filter((c) => !c.answer && c.place !== ownRoom)
+		.filter(
+			(c) => !c.answer && c.place !== ownRoom && !isWeeklyCard(c.card?.kind)
+		)
 		.map((c) => `- ${stamp(c.at)}: ${c.card?.title ?? c.body}`)
 		.join('\n')
 	return [
@@ -490,6 +494,9 @@ function workspaceText(workspace: WorkspaceType) {
 		`To-do:\n${todos || '(none)'}`,
 		`Memory:\n${memory || '(none)'}`,
 		`Open with the admin:\n${open || '(none)'}`,
+		workspace.statusLine
+			? `Your status line, set ${stamp(workspace.statusLine.at)}: ${workspace.statusLine.text}`
+			: 'Your status line: (none yet; set one with set_status_line)',
 		`Your questions in the shared rooms still waiting for an answer:\n${waiting || '(none)'}`,
 	].join('\n\n')
 }

@@ -35,6 +35,7 @@ import { githubTools } from '../tools/github'
 import { STANDARDS_NOTES, standardTools } from '../tools/standards'
 import { handbookTools } from '../tools/handbook'
 import { parkedTools } from '../tools/rituals'
+import { statusLineTools } from '../tools/weekly'
 import {
 	dmOfRun,
 	MAIN_RUN,
@@ -100,6 +101,7 @@ export function useCrewMember(
 	for (const tool of standardTools(agent, run)) useTool(tool)
 	for (const tool of handbookTools(agent)) useTool(tool)
 	for (const tool of parkedTools(agent, run)) useTool(tool)
+	for (const tool of statusLineTools(agent, run)) useTool(tool)
 	for (const tool of options.tools?.(run) ?? []) useTool(tool)
 	const github = githubAccess[agent]
 	if (github) {
@@ -197,6 +199,7 @@ Every run starts with a <crew-context> block: the time, Common Knowledge, the Si
 - Memory holds durable facts and decisions. Never save numbers a query can recompute. Forget a memory that turns out wrong.
 - To-dos are your own work. Mark them done when they are done, and keep each note to a few words.
 - "Open with you" holds what waits on the admin. Close an item when it stops waiting.
+- Your status line is one line on where your work stands this week. ${firstOfficer}'s weekly brief quotes it with its date instead of asking you, so keep it true with set_status_line when it changes.
 
 ## The charter
 

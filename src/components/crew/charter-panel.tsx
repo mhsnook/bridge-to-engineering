@@ -17,6 +17,7 @@ import {
 	roomQuery,
 	useAddCharter,
 	useEditCharter,
+	useRequestBrief,
 	useSetTimezone,
 } from '@/lib/crew'
 import { dayLabel } from '@/lib/format'
@@ -206,6 +207,34 @@ export function WeeklySettings() {
 					Save
 				</Button>
 			)}
+			<BriefNow />
 		</form>
+	)
+}
+
+// A brief outside the schedule, such as on a preview, which runs no crons.
+// It is a paid run, so it asks once per click.
+function BriefNow() {
+	const request = useRequestBrief()
+	const firstOfficer = displayName('command-1')
+	return (
+		<Button
+			size="sm"
+			type="button"
+			variant="ghost"
+			disabled={request.isPending}
+			data-testid="brief-now"
+			onClick={() =>
+				request.mutate(undefined, {
+					onSuccess: () =>
+						toastSuccess(
+							`${firstOfficer} is writing this week’s brief in the Ready Room`
+						),
+					onError: (error) => toastError(error.message),
+				})
+			}
+		>
+			Ask {firstOfficer} for the brief now
+		</Button>
 	)
 }

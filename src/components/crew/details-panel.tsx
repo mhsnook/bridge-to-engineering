@@ -433,6 +433,14 @@ function MemberLog({ agent }: { agent: CrewKey }) {
 	return (
 		<div className="space-y-5" data-testid="room-member" data-key={agent}>
 			<ProfileCard agent={agent} />
+			{workspace.statusLine && (
+				<p className="text-sm" data-testid="room-status-line">
+					<span className="text-muted-foreground">
+						Status line, {dayLabel(workspace.statusLine.at)}:{' '}
+					</span>
+					{workspace.statusLine.text}
+				</p>
+			)}
 			{workspace.character && (
 				<CharacterEditor agent={agent} character={workspace.character} />
 			)}
