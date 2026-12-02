@@ -8,6 +8,14 @@ import {
 	type CrewMessageType,
 } from '../../shared/crew'
 
+// Of the admin's messages one run received in a room, oldest first, the one
+// an agent's post answers: the earliest it has not answered yet, else the
+// latest.
+export const answering = (
+	asked: ReadonlyArray<{ id: string; answered: number | boolean }>
+): string | null =>
+	(asked.find((message) => !message.answered) ?? asked.at(-1))?.id ?? null
+
 export type PickContext = {
 	question: CrewMessageType
 	answers: Array<CrewMessageType>

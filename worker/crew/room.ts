@@ -102,7 +102,7 @@ import {
 	personalDataRefusal,
 } from './github'
 import { optionLabel, paintingPickReports, sketchPickReports } from './picks'
-import { pickNotes } from './answers'
+import { answering, pickNotes } from './answers'
 import { sideBySideAnswers } from '../../shared/answers'
 import {
 	daysBefore,
@@ -1271,6 +1271,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		body: string
 		card: CardType | null
 		place: PlaceType
+		// The run that posts: null for the main run, a side-thread's first
+		// message for a thread run. Only a main run's post can answer the
+		// admin, since run_message holds the main run's messages alone.
+		thread?: RunKey
 	}): { message: CrewMessageType; wake: Array<Wake> } {
 		const message = this.insert({
 			author: input.agent,
@@ -1279,9 +1283,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			routing: null,
 			card: input.card,
 			place: input.place,
-			wokenBy: isSharedPlace(input.place)
-				? this.wokenBy(input.agent, input.place)
-				: null,
+			wokenBy:
+				input.thread === null && isSharedPlace(input.place)
+					? this.wokenBy(input.agent, input.place)
+					: null,
 		})
 		const placeRoom = roomOfPlace(input.place)
 		if (input.card) {
@@ -1305,18 +1310,21 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return { message, wake }
 	}
 
-	// The admin's message in `place` that woke the agent's current main run,
-	// the latest if several joined it.
+	// The admin's message in `place` that the agent's current main run is
+	// answering: the earliest it received there that the agent has not
+	// answered yet, else the latest, when several joined one run.
 	private wokenBy(agent: CrewKey, place: SharedPlaceType) {
-		return (
-			this.sql<{ id: string }>`
-				select message.id from run_message
-				join message on message.id = run_message.message_id
-				where run_message.agent = ${agent} and message.place = ${place}
-					and message.author like 'admin:%'
-				order by message.at desc
-				limit 1`[0]?.id ?? null
-		)
+		const asked = this.sql<{ id: string; answered: number }>`
+			select message.id, exists (
+				select 1 from message as answer
+				where answer.woken_by = message.id and answer.author = ${agent}
+			) as answered
+			from run_message
+			join message on message.id = run_message.message_id
+			where run_message.agent = ${agent} and message.place = ${place}
+				and message.author like 'admin:%'
+			order by message.at`
+		return answering(asked)
 	}
 
 	// The admin liked one of the answers two or more agents posted to their

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { ThumbsUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { MessageFooter } from '@/components/ui/message'
@@ -21,6 +21,10 @@ export function AnswerPick({
 	const pick = usePickAnswer()
 	// Null until the admin starts liking this answer; then the why they type.
 	const [why, setWhy] = useState<string | null>(null)
+	// Stable, so typing does not refocus the box and scroll a phone back to it.
+	const focus = useCallback((field: HTMLTextAreaElement | null) => {
+		field?.focus()
+	}, [])
 	const picked = group.question.pick?.answer === answer.id
 	const send = (choice: string | null, text?: string) =>
 		pick.mutate(
@@ -69,7 +73,7 @@ export function AnswerPick({
 					rows={2}
 					aria-label="Why you liked it"
 					data-testid="crew-answer-why"
-					ref={(field) => field?.focus()}
+					ref={focus}
 				/>
 				<div className="flex gap-1">
 					<Button

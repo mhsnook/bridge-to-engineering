@@ -5,7 +5,13 @@ import type {
 	CrewKey,
 	CrewMessageType,
 } from '../../shared/crew'
-import { pickNote, pickNotes, takenBackNote, type PickContext } from './answers'
+import {
+	answering,
+	pickNote,
+	pickNotes,
+	takenBackNote,
+	type PickContext,
+} from './answers'
 
 const message = (
 	id: string,
@@ -182,5 +188,25 @@ describe('pickNotes', () => {
 			takenBackNote('command-1', pick('r'), context),
 			takenBackNote('command-2', pick('r'), context),
 		])
+	})
+})
+
+describe('answering', () => {
+	it('answers the earliest message not answered yet', () => {
+		const asked = [
+			{ id: 'a', answered: 0 },
+			{ id: 'b', answered: 0 },
+		]
+		expect(answering(asked)).toBe('a')
+		expect(answering([{ id: 'a', answered: 1 }, asked[1]])).toBe('b')
+	})
+
+	it('falls back to the latest when all are answered, and to none', () => {
+		const asked = [
+			{ id: 'a', answered: 1 },
+			{ id: 'b', answered: 1 },
+		]
+		expect(answering(asked)).toBe('b')
+		expect(answering([])).toBeNull()
 	})
 })

@@ -114,7 +114,7 @@ export function crewTools(
 		const { message, wake: wakes } = await writeAndWake(
 			step,
 			input.body,
-			async () => (await roomFor()).postFromAgent({ agent, ...input })
+			async () => (await roomFor()).postFromAgent({ agent, thread, ...input })
 		)
 		return {
 			messageId: message.id,
