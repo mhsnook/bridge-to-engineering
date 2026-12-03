@@ -6,10 +6,9 @@ import {
 	displayName,
 	documentHref,
 	isFlow,
+	isSharedPlace,
 	meetingDue,
 	roomOfPlace,
-	placeOf,
-	roomOf,
 	type AdminChangeType,
 	type CharacterType,
 	type CharterEntryType,
@@ -121,8 +120,12 @@ export type BriefingInput = {
 		log: GithubLogType
 	} | null
 	workspace: WorkspaceType
-	// The cards in the agent's own room, for a run in its own room.
+	// The cards where the conversation is: the agent's own room and its
+	// threads for `memory`, or one thread for a run in it. Null in a shared
+	// room, whose cards the workspace lists.
 	cards: {
+		// What the cards cover, in words: "your own room and its threads".
+		where?: string
 		waiting: Array<CrewMessageType>
 		answered: Array<CrewMessageType>
 	} | null
@@ -431,21 +434,26 @@ function commonKnowledgeText(entries: Array<CommonKnowledgeType>) {
 	].join('\n\n')
 }
 
+// A card in a thread says which, for the `memory` conversation, which
+// lists the threads' cards with its room's.
+const inThread = (message: CrewMessageType) =>
+	message.parent ? ` (in thread ${message.parent})` : ''
+
 function cardsText(room: string, cards: NonNullable<BriefingInput['cards']>) {
 	const waiting = cards.waiting
 		.map(
 			(message) =>
-				`- [${message.card?.kind}, from ${message.authorName}] ${message.card?.title ?? message.body}`
+				`- [${message.card?.kind}, from ${message.authorName}] ${message.card?.title ?? message.body}${inThread(message)}`
 		)
 		.join('\n')
 	const answered = cards.answered
 		.map(
 			(message) =>
-				`- ${message.card?.title ?? message.body}: "${message.answer?.label}"`
+				`- ${message.card?.title ?? message.body}: "${message.answer?.label}"${inThread(message)}`
 		)
 		.join('\n')
 	return [
-		`## Cards in ${room}`,
+		`## Cards in ${cards.where ?? room}`,
 		`Waiting on the admin:\n${waiting || '(none)'}`,
 		`Recently answered:\n${answered || '(none)'}`,
 	].join('\n\n')
@@ -500,12 +508,11 @@ function workspaceText(workspace: WorkspaceType) {
 	const open = workspace.openItems
 		.map((o) => `- [${o.id}] ${o.title}${o.tag ? ` (${o.tag})` : ''}`)
 		.join('\n')
-	// Cards in the agent's own room are listed with the room's cards already,
-	// and a brief or a report asks nothing.
-	const ownRoom = placeOf(roomOf(workspace.agent))
+	// Cards in the agent's own room and its threads are listed with the
+	// room's cards already, and a brief or a report asks nothing.
 	const waiting = workspace.cards
 		.filter(
-			(c) => !c.answer && c.place !== ownRoom && !isWeeklyCard(c.card?.kind)
+			(c) => !c.answer && isSharedPlace(c.place) && !isWeeklyCard(c.card?.kind)
 		)
 		.map((c) => `- ${stamp(c.at)}: ${c.card?.title ?? c.body}`)
 		.join('\n')
@@ -517,6 +524,6 @@ function workspaceText(workspace: WorkspaceType) {
 		workspace.statusLine
 			? `Your status line, set ${stamp(workspace.statusLine.at)}: ${workspace.statusLine.text}`
 			: 'Your status line: (none yet; set one with set_status_line)',
-		`Your questions in the shared rooms still waiting for an answer:\n${waiting || '(none)'}`,
+		`Your cards in the shared rooms still waiting for an answer:\n${waiting || '(none)'}`,
 	].join('\n\n')
 }

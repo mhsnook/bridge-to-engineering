@@ -972,7 +972,9 @@ api.post(
 			await deliver(
 				result.report.agent,
 				'crew.answer',
-				result.report.body
+				result.report.body,
+				undefined,
+				result.report.run
 			).catch(logFailedDelivery)
 		}
 		return c.json({ ok: true })
