@@ -22,7 +22,7 @@ export function AddressBar({
 				<span className="text-muted-foreground flex shrink-0 [&_svg]:size-4">
 					{icon}
 				</span>
-				<h1 className="max-w-full min-w-0 shrink-0 truncate text-sm font-semibold @max-md:shrink">
+				<h1 className="min-w-0 shrink truncate text-sm font-semibold">
 					{title}
 				</h1>
 				<p className="text-muted-foreground min-w-0 flex-1 truncate text-[13px] @max-md:hidden">

@@ -19,6 +19,7 @@ import {
 	isSharedPlace,
 	displayName,
 	GITHUB_AUTHOR,
+	isAdminAuthor,
 	isCrewKey,
 	roomOf,
 	speakerOf,
@@ -232,7 +233,7 @@ function AuthorGroup({
 									>
 										<AgentAvatar agent={agent} />
 									</Link>
-								) : mine ? (
+								) : isAdminAuthor(message.author) ? (
 									<AdminAvatar name={message.authorName} />
 								) : (
 									<AgentAvatar agent="crew" />

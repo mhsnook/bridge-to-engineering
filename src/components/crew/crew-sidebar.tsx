@@ -203,10 +203,10 @@ function SidebarSection({
 }) {
 	return (
 		<section>
-			<h2 className="text-chrome-muted flex items-center justify-between px-3 pb-1 text-xs font-semibold">
-				{title}
+			<div className="flex items-center justify-between px-3 pb-1">
+				<h2 className="text-chrome-muted text-xs font-semibold">{title}</h2>
 				{action}
-			</h2>
+			</div>
 			<ul>{children}</ul>
 		</section>
 	)
@@ -434,7 +434,10 @@ export function MobileSidebarButton() {
 			>
 				<Menu />
 			</SheetTrigger>
-			<SheetContent side="left" className="bg-chrome w-72 border-none p-0">
+			<SheetContent
+				side="left"
+				className="bg-chrome text-chrome-foreground w-72 border-none p-0"
+			>
 				<SheetTitle className="sr-only">The crew</SheetTitle>
 				<CrewSidebar onNavigate={() => setOpen(false)} />
 			</SheetContent>
