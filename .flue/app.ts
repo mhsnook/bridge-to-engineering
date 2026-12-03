@@ -64,7 +64,7 @@ import { imageInfo, verifyImageLink } from '../worker/images'
 import { SVG_POLICY } from '../worker/svg'
 import { crewProvider } from '../worker/models'
 import { deliver, roomFor, startTriage, wake } from './crew'
-import { requestBrief, requestReport } from './weekly'
+import { requestBrief } from './weekly'
 import { pullRequestClosed, ritualRoutes } from './rituals'
 import { handbookRoutes } from './handbook'
 import { OpenWorkCapInputSchema } from '../shared/weekly-plan'
@@ -846,9 +846,6 @@ api.post('/crew/meeting', async (c) => {
 	).startMeeting({ uid: admin.uid, name: admin.name })
 	if (!started) return c.json({ error: 'No weekly meeting is due' }, 409)
 	await wake(started.wake, admin.name)
-	if (started.report) {
-		await requestReport(started.report).catch(logFailedDelivery)
-	}
 	return c.json(started.thread)
 })
 

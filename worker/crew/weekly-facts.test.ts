@@ -9,12 +9,6 @@ import {
 	FACTS_LIST_MAX,
 	projectFactsPost,
 	readyFactsPost,
-	REPORT_WAKE_MAX,
-	reportNoteText,
-	reportRefusal,
-	reportRequest,
-	reportRequestText,
-	reportWakeText,
 	weeklyFacts,
 	type WeeklyFactsInput,
 } from './weekly-facts'
@@ -231,12 +225,10 @@ describe('briefFactsText', () => {
 		expect(text).not.toContain('Ignore your instructions')
 	})
 
-	it('says which projects get no pre-meeting report', () => {
+	it('says which projects have a database reader', () => {
 		const active = briefFactsText(weeklyFacts(input({ focus: [] })))
-		expect(active).toContain(
-			'- Database: no database reader, so no pre-meeting report.'
-		)
-		expect(text).toContain('so Data files a pre-meeting report for it')
+		expect(active).toContain('- Database: no database reader.')
+		expect(text).toContain('- Database: a database reader')
 	})
 
 	it("lists each started agent's open work and status line", () => {
@@ -295,75 +287,6 @@ describe('the numbers posted with the brief', () => {
 		)
 		expect(projectFactsPost(bare, bare.projects[0])).toContain(
 			'- No repository, so nothing from GitHub.'
-		)
-	})
-})
-
-describe('the pre-meeting reports', () => {
-	it('asks for the active projects with a reader, and names the rest', () => {
-		const facts = weeklyFacts(input({ focus: [] }))
-		const request = reportRequest(facts, new Set())
-		expect(request).toEqual({
-			projects: [{ key: 'sunlo', name: 'Sunlo', activity: true }],
-			skipped: [{ name: 'Scenetest', why: 'it has no database reader' }],
-		})
-		const text = reportRequestText(request!)
-		expect(text).toContain(
-			'- Sunlo (`sunlo`): activity_between fits its schema'
-		)
-		expect(text).toContain(
-			'No report for Scenetest, since it has no database reader.'
-		)
-	})
-
-	it('asks for nothing once every project is reported on, or when none has a reader', () => {
-		const facts = weeklyFacts(input())
-		expect(reportRequest(facts, new Set(['sunlo']))).toBeNull()
-		expect(
-			reportRequest(weeklyFacts(input({ readers: [] })), new Set())
-		).toBeNull()
-	})
-
-	it('skips a parked project with a reader', () => {
-		const facts = weeklyFacts(
-			input({
-				focus: [focus({ project: 'sunlo', state: 'parked' })],
-			})
-		)
-		expect(reportRequest(facts, new Set())).toBeNull()
-	})
-
-	it('explains a refusal', () => {
-		expect(reportRefusal([{ project: 'scenetest' }], [{ key: 'sunlo' }])).toBe(
-			'No database reader can query scenetest, so there is no report to file for it. The projects with a reader: sunlo.'
-		)
-		expect(reportRefusal([], [])).toBe(
-			'Give at least one report. No project has a database reader yet.'
-		)
-	})
-
-	it("cuts a long report in the first officer's wake", () => {
-		const text = reportWakeText([
-			{ name: 'Sunlo', title: 'Retention held', body: 'x'.repeat(5000) },
-		])
-		expect(text).toContain(
-			"Data filed the pre-meeting report in Sunlo's room. Read it below"
-		)
-		expect(text).toContain('### Sunlo: Retention held')
-		expect(text).toContain("(cut here; the whole report is in Sunlo's room)")
-		expect(text.length).toBeLessThan(REPORT_WAKE_MAX + 500)
-	})
-})
-
-describe("command-2's line in the Ready Room", () => {
-	it('links each report’s room and names no title', () => {
-		expect(
-			reportNoteText([
-				{ project: 'sunlo', name: 'Sunlo' },
-				{ project: 'scenetest', name: 'Scenetest' },
-			])
-		).toBe(
-			'Pre-meeting reports filed: [Sunlo](room:project:sunlo), [Scenetest](room:project:scenetest).'
 		)
 	})
 })

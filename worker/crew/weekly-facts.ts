@@ -210,25 +210,16 @@ export function weeklyFacts(input: WeeklyFactsInput): WeeklyFactsType {
 	return { now: input.now, since, projects, crew: input.crew }
 }
 
-// The projects a pre-meeting report covers: the active ones whose database
-// a reader can query.
-export const reportable = (facts: WeeklyFactsType) =>
-	facts.projects.filter(
-		(project) =>
-			project.focus.state === 'active' &&
-			(project.reader === 'sql' || project.reader === 'activity')
-	)
-
 const isActive = (project: ProjectFactsType) => project.focus.state === 'active'
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
 const day = (iso: string) => iso.slice(0, 10)
 
 const readerLine = (project: ProjectFactsType) =>
 	project.reader === 'none'
-		? 'no database reader, so no pre-meeting report'
+		? 'no database reader'
 		: project.reader === 'missing'
-			? "its database reader's binding is missing, so no pre-meeting report"
-			: `a database reader${project.reader === 'activity' ? ' that the activity queries fit' : ''}, so ${displayName('command-2')} files a pre-meeting report for it`
+			? "its database reader's binding is missing"
+			: `a database reader${project.reader === 'activity' ? ' that the activity queries fit' : ''}`
 
 const checksLine = (checks: ProjectFactsType['checks']) =>
 	`${checks.passed} passed, ${checks.failed.length} failed, ${checks.skipped} skipped${checks.pending ? `; ${checks.pending} waiting` : ''}`
@@ -402,98 +393,3 @@ export function readyFactsPost(
 			.join('\n'),
 	].join('\n\n')
 }
-
-// ---- The pre-meeting reports ------------------------------------------------
-
-export type ReportRequestType = {
-	projects: Array<{ key: string; name: string; activity: boolean }>
-	// The active projects no reader can query, which get no report.
-	skipped: Array<{ name: string; why: string }>
-}
-
-// What command-2 is asked for when a meeting starts: a report on each
-// active project it can query and has not reported on. Null when there is
-// none.
-export function reportRequest(
-	facts: WeeklyFactsType,
-	reported: ReadonlySet<string>
-): ReportRequestType | null {
-	const projects = reportable(facts).filter(
-		(project) => !reported.has(project.key)
-	)
-	if (!projects.length) return null
-	return {
-		projects: projects.map((project) => ({
-			key: project.key,
-			name: project.name,
-			activity: project.reader === 'activity',
-		})),
-		skipped: facts.projects
-			.filter(
-				(project) =>
-					isActive(project) &&
-					project.reader !== 'sql' &&
-					project.reader !== 'activity'
-			)
-			.map((project) => ({
-				name: project.name,
-				why:
-					project.reader === 'missing'
-						? "its reader's binding is missing"
-						: 'it has no database reader',
-			})),
-	}
-}
-
-export function reportRequestText(request: ReportRequestType) {
-	return [
-		"The weekly meeting just started in the Ready Room, and these projects have no pre-meeting report yet. Write one for each, from the agenda in the latest brief, and file them in one file_report call with a part for each project; each goes in its project's room:",
-		request.projects
-			.map(
-				(project) =>
-					`- ${project.name} (\`${project.key}\`): ${project.activity ? 'activity_between fits its schema' : 'activity_between does not fit its schema, so write your own queries with run_sql'}`
-			)
-			.join('\n'),
-		...(request.skipped.length
-			? [
-					`No report for ${request.skipped.map((project) => `${project.name}, since ${project.why}`).join('; ')}. The brief already says so; file nothing for them.`,
-				]
-			: []),
-	].join('\n\n')
-}
-
-// Why file_report refused: a project no reader can query.
-export function reportRefusal(
-	refused: Array<{ project: string }>,
-	can: Array<{ key: string }>
-) {
-	const which = refused.length
-		? `No database reader can query ${refused.map((report) => report.project).join(', ')}, so there is no report to file for it.`
-		: 'Give at least one report.'
-	return `${which} ${can.length ? `The projects with a reader: ${can.map((project) => project.key).join(', ')}.` : 'No project has a database reader yet.'}`
-}
-
-// A report's text in command-1's wake, cut so several fit in one.
-export const REPORT_WAKE_MAX = 4000
-
-// What command-1 hears in the Ready Room when command-2 files the reports.
-export function reportWakeText(
-	filed: Array<{ name: string; title: string; body: string }>
-) {
-	return [
-		filed.length === 1
-			? `${displayName('command-2')} filed the pre-meeting report in ${filed[0].name}'s room. Read it below, and comment here on what it changes for the agenda.`
-			: `${displayName('command-2')} filed the pre-meeting reports, each in its project's room. Read them below, and comment here on what they change for the agenda.`,
-		...filed.map(
-			(report) =>
-				`### ${report.name}: ${report.title}\n\n${report.body.length > REPORT_WAKE_MAX ? `${clip(report.body, REPORT_WAKE_MAX)}\n(cut here; the whole report is in ${report.name}'s room)` : report.body}`
-		),
-	].join('\n\n')
-}
-
-// command-2's line in the Ready Room when it files: a link to each report's
-// room. It names no title, so nothing in it can @mention anyone.
-export const reportNoteText = (
-	filed: Array<{ project: string; name: string }>
-) =>
-	`Pre-meeting ${filed.length === 1 ? 'report' : 'reports'} filed: ${filed.map((report) => `[${report.name}](room:${projectPlace(report.project)})`).join(', ')}.`

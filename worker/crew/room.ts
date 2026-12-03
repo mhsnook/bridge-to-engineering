@@ -250,6 +250,7 @@ import {
 	sessionOfBrief,
 	sessionOfThread,
 	sinceFor,
+	type GithubPlanType,
 	takeSessionBriefing,
 	writeCap,
 	type SessionRow,
@@ -301,8 +302,6 @@ import { isWeeklyCard, olderThan, RETIRED } from '../../shared/weekly'
 import {
 	answerOlderBriefs,
 	readStatusLines,
-	recordProjectReport,
-	reportedProjects,
 	waitingBriefs,
 	writeStatusLine,
 } from './weekly'
@@ -310,13 +309,7 @@ import {
 	briefFactsText,
 	projectFactsPost,
 	readyFactsPost,
-	reportable,
-	reportNoteText,
-	reportRefusal,
-	reportRequest,
-	reportWakeText,
 	weeklyFacts,
-	type ReportRequestType,
 } from './weekly-facts'
 import {
 	feedbackSources,
@@ -783,20 +776,6 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				message_id text,
 				at text not null,
 				decided_at text
-			);
-			-- command-2's pre-meeting report for each week's brief, from before
-			-- reports were per project.
-			create table if not exists meeting_report (
-				brief_at text primary key,
-				message_id text not null
-			);
-			-- command-2's pre-meeting report on each project, for each week's
-			-- brief.
-			create table if not exists meeting_project_report (
-				brief_at text not null,
-				project text not null,
-				message_id text not null,
-				primary key (brief_at, project)
 			);
 			-- Each agent's one line on where its work stands this week, which
 			-- the weekly brief quotes.
@@ -2713,12 +2692,12 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					)
 				)
 		)
-		const reported = reportedProjects(sql, session.brief_at)
-		const reporting = reported.whole
-			? []
-			: reportable(this.weeklyFacts())
-					.map((project) => project.key)
-					.filter((key) => !reported.projects.has(key))
+		const github = await this.githubPlans(
+			facts.projects.filter(
+				(project) =>
+					project.focus.state === 'active' && (!only || project.key === only)
+			)
+		)
 		const brief = this.sql<MessageRow>`
 			select * from message
 			where place = ${READY_ROOM} and at >= ${session.brief_at}
@@ -2728,6 +2707,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return meetingText({
 			facts,
 			github: this.githubLog().items,
+			plans: github,
 			feedback,
 			cap: readCap(sql),
 			only,
@@ -2741,22 +2721,50 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 						body: brief.body,
 					}
 				: null,
-			reporting,
 			plan: this.weeklyPlan(),
 			log: log && this.document(log.id),
 		})
 	}
 
-	// The first officer's start_meeting: the meeting in the conversation it
-	// runs in, a thread in its room or the room itself, with what the room
-	// counted. `report` is set for the call that starts the meeting, as in
-	// recordMeetingStart.
+	// The open milestones and epics of each project's repositories, read
+	// from GitHub when the meeting starts, since the room's copy keeps
+	// neither. Null when the GitHub App is not set up.
+	private async githubPlans(
+		projects: Array<{ key: string; repos: Array<string> }>
+	): Promise<Array<GithubPlanType> | null> {
+		if (!githubConfigured(this.env)) return null
+		return Promise.all(
+			projects.flatMap((project) =>
+				project.repos.map(async (repo): Promise<GithubPlanType> => {
+					try {
+						const github = githubFor(this.env, repo)
+						if (!github) throw new Error('GitHub is not connected')
+						const [milestones, epics] = await Promise.all([
+							github.milestones('open'),
+							github.epics(),
+						])
+						return { project: project.key, repo, milestones, epics }
+					} catch (error) {
+						console.error(
+							`Could not read ${repo} for the weekly meeting`,
+							error
+						)
+						return { project: project.key, repo, milestones: null, epics: null }
+					}
+				})
+			)
+		)
+	}
+
+	// The first officer's start_meeting. In a thread in its room, that thread
+	// becomes the meeting, and the answer is what the room counted. In its
+	// room itself, the room opens the meeting in a new thread and wakes it
+	// there, so the meeting always has a thread the admin can come back to.
 	async beginMeeting(
 		agent: CrewKey,
 		run: RunKey
 	): Promise<
-		| { ok: true; text: string; report: ReportRequestType | null }
-		| { ok: false; error: string }
+		{ ok: true; text: string; wake: Array<Wake> } | { ok: false; error: string }
 	> {
 		if (agent !== COACH) {
 			return { ok: false, error: `${displayName(COACH)} holds the meeting.` }
@@ -2765,7 +2773,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			return {
 				ok: false,
 				error:
-					'Hold the weekly meeting with the admin in your own room or a thread there. Here, say so, and ask them to press "Start the weekly meeting".',
+					'Hold the weekly meeting with the admin in your own room. Here, say so, and ask them to press "Start the weekly meeting".',
 			}
 		}
 		const sql = this.sql.bind(this)
@@ -2773,9 +2781,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		if (dm && dmThreadRow(sql, dm)?.closed_at) {
 			return { ok: false, error: 'The admin closed this thread.' }
 		}
-		const start = this.recordMeetingStart()
 		const { briefAt } = this.weekly()
-		if (!start.started || !briefAt) {
+		if (!this.recordMeetingStart() || !briefAt) {
 			return {
 				ok: false,
 				error:
@@ -2790,16 +2797,57 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			}
 		}
 		const at = now()
+		if (!dm) {
+			const asked = this.sql<{ body: string }>`
+				select body from message
+				where place = ${placeOf(roomOf(COACH))} and author like 'admin:%'
+				order by at desc limit 1`[0]?.body
+			const root = this.insert({
+				author: agent,
+				authorName: displayName(agent),
+				body: MEETING_OPENING,
+				routing: null,
+				card: null,
+				place: placeOf(roomOf(COACH)),
+				run,
+			})
+			insertDmThread(sql, {
+				root: root.id,
+				agent,
+				kind: 'meeting',
+				project: null,
+				source: null,
+				started_by: agent,
+				at,
+			})
+			insertSession(sql, { briefAt, thread: root.id, at })
+			this.push({
+				type: 'dm-thread',
+				thread: this.toDmThread(dmThreadRow(sql, root.id)!, null)!,
+			})
+			this.push({ type: 'command' })
+			const link = dmThreadHref(roomOf(COACH), root.id)
+			return {
+				ok: true,
+				text: `This week's meeting is now in [its own thread](${link}), where you hold it. Say so here in one line, with the link; you carry on there.`,
+				wake: [
+					{
+						agent,
+						body: `You opened this week's meeting in this thread, because the admin asked for it in your room${asked ? `: ${asked}` : ''}. Open the meeting here with post_to_room; after that, the admin's messages here reach you directly.`,
+						messageId: root.id,
+						place: placeOf(roomOf(COACH)),
+						dm: root.id,
+						opensThread: true,
+					},
+				],
+			}
+		}
 		const session =
 			sessionIn(sql, briefAt, dm) ??
 			insertSession(sql, { briefAt, thread: dm, at })
 		takeSessionBriefing(sql, session.id, at)
 		this.push({ type: 'command' })
-		return {
-			ok: true,
-			text: await this.meetingBriefing(session),
-			report: start.report,
-		}
+		return { ok: true, text: await this.meetingBriefing(session), wake: [] }
 	}
 
 	// Every card can also be dismissed, with or without feedback, which the
@@ -3075,7 +3123,6 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					? {
 							weekly: this.weekly(),
 							meetingStartedAt: this.meetingStartedAt(),
-							meetingThread: this.meetingThread(),
 						}
 					: null,
 			unread: {
@@ -4644,15 +4691,14 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// room, whose first message wakes it there. The meeting counts as
 	// started until it closes it; starting again opens the same thread.
 	startMeeting(input: { uid: string; name: string }) {
-		const start = this.recordMeetingStart()
 		const { briefAt } = this.weekly()
-		if (!start.started || !briefAt) return null
+		if (!this.recordMeetingStart() || !briefAt) return null
 		const sql = this.sql.bind(this)
 		const held = this.meetingThread()
 		const open = held ? dmThreadRow(sql, held) : null
 		if (open) {
 			const thread = this.toDmThread(open, input.uid)
-			if (thread) return { thread, wake: [], report: start.report }
+			if (thread) return { thread, wake: [] }
 		}
 		const at = now()
 		const author = adminAuthor(input.uid)
@@ -4680,91 +4726,18 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return {
 			thread,
 			wake: this.dmWake(COACH, root.id, root.id, MEETING_OPENING),
-			report: start.report,
 		}
 	}
 
-	// command-1 calls this too, when the admin asks for the meeting somewhere
-	// other than the start button. `report` is set only for the call that
-	// starts the meeting, and only when command-2 has projects left to report
-	// on for this week's brief, so a second start never asks again.
-	recordMeetingStart(): { started: boolean; report: ReportRequestType | null } {
+	// Marks this week's meeting started, once; false when none is due.
+	recordMeetingStart() {
 		const { briefAt } = this.weekly()
-		if (!briefAt || !meetingDue(this.weekly())) {
-			return { started: false, report: null }
-		}
-		const inserted = this.sql`
+		if (!briefAt || !meetingDue(this.weekly())) return false
+		this.sql`
 			insert or ignore into meeting (brief_at, started_at)
-			values (${briefAt}, ${now()})
-			returning brief_at`
+			values (${briefAt}, ${now()})`
 		this.push({ type: 'command' })
-		if (!inserted.length) return { started: true, report: null }
-		const reported = reportedProjects(this.sql.bind(this), briefAt)
-		return {
-			started: true,
-			report: reported.whole
-				? null
-				: reportRequest(this.weeklyFacts(), reported.projects),
-		}
-	}
-
-	// command-2's pre-meeting reports: a folded card in each project's room,
-	// and a wake for command-1 in the Ready Room with all of them.
-	fileReport(
-		reports: Array<{ project: string; title: string; body: string }>
-	): { ok: true; wake: Wake } | { ok: false; error: string } {
-		const can = reportable(this.weeklyFacts())
-		const refused = reports.filter(
-			(report) => !can.some((project) => project.key === report.project)
-		)
-		if (refused.length || !reports.length) {
-			return { ok: false, error: reportRefusal(refused, can) }
-		}
-		const keys = reports.map((report) => report.project)
-		if (new Set(keys).size < keys.length) {
-			return { ok: false, error: 'Give each project one report.' }
-		}
-		const { briefAt } = this.weekly()
-		const filed = reports.map((report) => {
-			const project = can.find((one) => one.key === report.project)
-			const messageId = this.bringToAdmin({
-				author: 'command-2',
-				place: projectPlace(report.project),
-				kind: 'report',
-				title: report.title,
-				body: report.body,
-				actions: [],
-			})
-			if (briefAt) {
-				recordProjectReport(
-					this.sql.bind(this),
-					briefAt,
-					report.project,
-					messageId
-				)
-			}
-			return { ...report, name: project?.name ?? report.project, messageId }
-		})
-		this.push({ type: 'command' })
-		// A line in the Ready Room, and a wake for command-1 where it holds the
-		// meeting: the meeting's thread while it is open, else its own room.
-		const { message } = this.postFromAgent({
-			agent: 'command-2',
-			body: reportNoteText(filed),
-			card: null,
-			place: READY_ROOM,
-		})
-		const dm = this.meetingThread() ?? undefined
-		return {
-			ok: true,
-			wake: {
-				agent: COACH,
-				body: reportWakeText(filed),
-				messageId: message.id,
-				place: placeOf(roomOf(COACH)),
-				dm,
-			},
-		}
+		return true
 	}
 
 	// The agent's one line on where its work stands, for the weekly brief.

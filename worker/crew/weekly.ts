@@ -44,8 +44,8 @@ export function writeStatusLine(
 		on conflict (agent) do update set text = excluded.text, at = excluded.at`
 }
 
-// The briefs and pre-meeting reports still waiting on the admin, oldest
-// first.
+// The briefs still waiting on the admin, oldest first, with the pre-meeting
+// reports Data filed before the weekly meeting became a thread.
 export const waitingBriefs = (sql: Sql): Array<WaitingBriefType> =>
 	sql<WaitingBriefType>`
 		select id, at from message
@@ -67,29 +67,4 @@ export function answerOlderBriefs(
 			and json_extract(card, '$.kind') in ('brief', 'report')
 			and at < ${before}
 		returning id`.map((row) => row.id)
-}
-
-// The projects command-2 has reported on for the brief written at
-// `briefAt`, and whether it filed a report before reports were per project.
-export function reportedProjects(sql: Sql, briefAt: string) {
-	return {
-		projects: new Set(
-			sql<{ project: string }>`
-				select project from meeting_project_report
-				where brief_at = ${briefAt}`.map((row) => row.project)
-		),
-		whole:
-			sql`select 1 from meeting_report where brief_at = ${briefAt}`.length > 0,
-	}
-}
-
-export function recordProjectReport(
-	sql: Sql,
-	briefAt: string,
-	project: string,
-	messageId: string
-) {
-	sql`
-		insert or replace into meeting_project_report (brief_at, project, message_id)
-		values (${briefAt}, ${project}, ${messageId})`
 }

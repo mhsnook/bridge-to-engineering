@@ -121,6 +121,7 @@ const factsInput = (
 ): MeetingFactsInput => ({
 	facts: facts(),
 	github,
+	plans: null,
 	feedback: [
 		{
 			project: 'sunlo',
@@ -284,6 +285,73 @@ describe('what the room counted', () => {
 		expect(only).toContain('No project is active.')
 	})
 
+	it("reads milestones and epics as GitHub has them, with each checklist's progress", () => {
+		const text = meetingFactsText(
+			factsInput({
+				plans: [
+					{
+						project: 'sunlo',
+						repo: 'mhsnook/sunlo',
+						milestones: [
+							{
+								title: 'Onboarding v2',
+								dueOn: '2026-12-15',
+								openIssues: 3,
+								closedIssues: 5,
+							},
+							{ title: 'Later', dueOn: null, openIssues: 1, closedIssues: 0 },
+							{ title: 'Polish', dueOn: null, openIssues: 0, closedIssues: 2 },
+						],
+						epics: [
+							{
+								number: 3,
+								title: 'Onboarding epic',
+								milestone: { title: 'Onboarding v2' },
+								checklist: { done: 4, total: 7 },
+							},
+							{
+								number: 9,
+								title: 'Ideas',
+								milestone: null,
+								checklist: { done: 0, total: 0 },
+							},
+						],
+					},
+				],
+			})
+		)
+		expect(text).toContain(
+			'- Open milestones (3): "Onboarding v2", due 2026-12-15, 5 of 8 issues closed; "Later", 0 of 1 issues closed; "Polish", 2 of 2 issues closed'
+		)
+		expect(text).toContain(
+			'- Open epics (2): sunlo#3 "Onboarding epic" in "Onboarding v2", 4 of 7 steps ticked; sunlo#9 "Ideas", in no milestone, no checklist'
+		)
+		expect(text).not.toContain("the room's copy")
+		expect(text).toMatch(
+			/3 milestones and 2 epics are open.*over it: milestones by 1/
+		)
+	})
+
+	it("falls back to the room's copy when GitHub is not set up, or could not be read", () => {
+		expect(meetingFactsText(factsInput())).toContain(
+			"The GitHub App is not set up, so these come from the room's copy"
+		)
+		const failed = meetingFactsText(
+			factsInput({
+				plans: [
+					{
+						project: 'sunlo',
+						repo: 'mhsnook/sunlo',
+						milestones: null,
+						epics: null,
+					},
+				],
+			})
+		)
+		expect(failed).toContain('GitHub could not be read just now')
+		expect(failed).toContain('- Open epics (1): sunlo#3 "Item 3"')
+	})
+
 	it('says when a project has no feedback source, or one that failed', () => {
 		const text = meetingFactsText(
 			factsInput({
@@ -327,7 +395,6 @@ describe("the meeting's section", () => {
 			lastMeetingAt: DAYS_AGO(7),
 			ritual: coach,
 			brief: { id: 'b1', title: 'Week 49', body: 'Onboarding first.' },
-			reporting: ['sunlo'],
 			plan: null,
 			log: null,
 			...change,
@@ -342,7 +409,6 @@ describe("the meeting's section", () => {
 		expect(text).toContain(
 			'Your brief in the Ready Room, "Week 49":\n\nOnboarding first.'
 		)
-		expect(text).toContain('writing the pre-meeting reports for `sunlo`')
 		expect(text).toContain('### What the room counted')
 		expect(text).toContain("#### Last week's plan\n\nThere is none yet.")
 		expect(text).not.toMatch(/week \d of a \d-week/i)
@@ -352,12 +418,10 @@ describe("the meeting's section", () => {
 		const text = section({
 			lastMeetingAt: null,
 			ritual: null,
-			reporting: [],
 			brief: null,
 		})
 		expect(text).toContain('There has been no weekly meeting before this one.')
 		expect(text).toContain('run the meeting from the brief and the numbers')
-		expect(text).toContain('files no pre-meeting report this time')
 	})
 
 	it("carries last week's plan and the end of the log", () => {

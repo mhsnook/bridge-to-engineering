@@ -132,8 +132,6 @@ export type BriefingInput = {
 	command: {
 		weekly: WeeklyType
 		meetingStartedAt: string | null
-		// The meeting's thread in the first officer's room, if it is held in one.
-		meetingThread: string | null
 	} | null
 	// The rooms this run's conversation follows: the shared room it is in,
 	// or the agent's own room.
@@ -473,10 +471,10 @@ function commandText(
 	command: NonNullable<BriefingInput['command']>,
 	now: string
 ) {
-	const { weekly, meetingStartedAt, meetingThread } = command
+	const { weekly, meetingStartedAt } = command
 	const firstOfficer = displayName('command-1')
 	const meeting = meetingStartedAt
-		? `The weekly meeting is in progress in ${meetingThread ? `a thread in ${firstOfficer}'s room` : `${firstOfficer}'s room`}: the admin started it at ${stamp(meetingStartedAt)}. It ends in the week's plan, which close_meeting saves.`
+		? `The weekly meeting is in progress in a thread in ${firstOfficer}'s room: the admin started it at ${stamp(meetingStartedAt)}. It ends in the week's plan, which close_meeting saves.`
 		: meetingDue(weekly)
 			? `The weekly meeting is due: ${firstOfficer} wrote the brief at ${stamp(weekly.briefAt ?? now)}, and the admin has not met with ${firstOfficer} since. It comes before anything else. Something truly critical becomes item 1 of the meeting; it does not replace the meeting.`
 			: `The last weekly meeting was ${weekly.meetingAt ? stamp(weekly.meetingAt) : 'never'}.`

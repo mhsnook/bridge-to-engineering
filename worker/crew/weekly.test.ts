@@ -7,8 +7,6 @@ import {
 	answerOlderBriefs,
 	briefDue,
 	readStatusLines,
-	recordProjectReport,
-	reportedProjects,
 	waitingBriefs,
 	writeStatusLine,
 } from './weekly'
@@ -54,11 +52,7 @@ function weeklyRoom() {
 			`create table if not exists ${name} \\([\\s\\S]*?\\n\\t\\t\\t\\);`
 		).exec(source)?.[0] ?? ''
 	const db = new DatabaseSync(':memory:')
-	db.exec(
-		['message', 'status_line', 'meeting_report', 'meeting_project_report']
-			.map(table)
-			.join('\n')
-	)
+	db.exec(['message', 'status_line'].map(table).join('\n'))
 	const sql: Sql = <T>(
 		strings: TemplateStringsArray,
 		...values: Array<string | number | null>
@@ -127,22 +121,6 @@ describe('status lines', () => {
 			at: '2026-11-02T00:00:00Z',
 		})
 		expect(lines.size).toBe(2)
-	})
-})
-
-describe('the pre-meeting reports filed', () => {
-	it('are per project and per brief, and count a report from before', () => {
-		const { sql } = weeklyRoom()
-		const week = '2026-11-22T04:00:00Z'
-		recordProjectReport(sql, week, 'sunlo', 'm1')
-		recordProjectReport(sql, week, 'sunlo', 'm2')
-		recordProjectReport(sql, '2026-11-15T04:00:00Z', 'scenetest', 'm3')
-		expect(reportedProjects(sql, week)).toEqual({
-			projects: new Set(['sunlo']),
-			whole: false,
-		})
-		sql`insert into meeting_report (brief_at, message_id) values (${week}, 'm0')`
-		expect(reportedProjects(sql, week).whole).toBe(true)
 	})
 })
 

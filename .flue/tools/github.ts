@@ -122,14 +122,14 @@ function readTools(target: Target) {
 	const listEpics = defineTool({
 		name: 'list_epics',
 		description:
-			'List the open epics on a project\'s repository: the issues labelled "epic", with their milestones. Read one with read_issue for its checklist.' +
+			'List the open epics on a project\'s repository: the issues labelled "epic", with their milestones and how far each checklist is ticked (`checklist`: done of total). Read one with read_issue for its steps.' +
 			WHERE,
 		input: v.object({ ...Where }),
 		annotations: { readOnlyHint: true },
 		async run({ data }) {
 			const { at, github } = await target(data)
 			return {
-				output: { ...at, epics: await github.issues({ labels: 'epic' }) },
+				output: { ...at, epics: await github.epics() },
 			}
 		},
 	})

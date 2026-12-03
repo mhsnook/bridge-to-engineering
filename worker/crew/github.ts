@@ -74,6 +74,23 @@ const toIssue = (data: IssueData) => ({
 		: null,
 })
 
+// How far an issue's task list is ticked: its `- [x]` and `- [ ]` lines,
+// outside fenced code.
+export function checklistOf(body: string | null | undefined) {
+	const lines = (body ?? '')
+		.replace(/^\s*(```|~~~)[\s\S]*?^\s*\1/gm, '')
+		.split('\n')
+	let done = 0
+	let total = 0
+	for (const line of lines) {
+		const box = /^\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[([ xX])\]/.exec(line)
+		if (!box) continue
+		total++
+		if (box[1] !== ' ') done++
+	}
+	return { done, total }
+}
+
 const toMilestone = (data: MilestoneData) => ({
 	number: data.number,
 	title: data.title,
@@ -234,6 +251,24 @@ export function githubClient(request: Request, repository: string) {
 				per_page: 100,
 			})
 			return (data as Array<MilestoneData>).map(toMilestone)
+		},
+
+		// The open epics, each with its milestone and how far its checklist
+		// is ticked.
+		async epics() {
+			const { data } = await request('GET /repos/{owner}/{repo}/issues', {
+				...at,
+				state: 'open',
+				labels: 'epic',
+				sort: 'updated',
+				per_page: 100,
+			})
+			return (data as Array<IssueData>)
+				.filter((issue) => !issue.pull_request)
+				.map((issue) => ({
+					...toIssue(issue),
+					checklist: checklistOf(issue.body),
+				}))
 		},
 
 		// Open epics, or every issue and pull request updated since a time.
