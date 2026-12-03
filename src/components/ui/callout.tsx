@@ -49,7 +49,7 @@ export default function Callout({
 			{!Icon ? null : (
 				<div
 					className={cn(
-						'flex size-12 shrink-0 items-center justify-center rounded-2xl p-2 [&>svg]:size-6',
+						'flex size-12 shrink-0 items-center justify-center rounded-lg p-2 [&>svg]:size-6',
 						iconCircleVariants[variant]
 					)}
 				>

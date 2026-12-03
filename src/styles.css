@@ -1,11 +1,5 @@
 @import './styles/globals.css';
 
-/* The app tints its dividers with the brand hue; the admin keeps its chrome
-   grey so the brand colour marks only avatars and badges. */
-:root {
-	--border: var(--color-neutral-200);
-}
-
 /* The shimmer on a running step's title (components/ai-elements/trace.tsx),
    copied from shadcn 4.23.0's tailwind.css (MIT). That file also defines
    data-active and other custom variants, which would change how the shared

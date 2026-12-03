@@ -10,28 +10,60 @@ import { SketchesCard } from './sketches-card'
 import { MermaidBlock } from './mermaid-block'
 import { remarkCrew } from './remark-crew'
 import { useState, type ReactNode } from 'react'
-import { Check, Copy, Users, X, type LucideIcon } from 'lucide-react'
+import { Check, Copy, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { MessageMarker } from '@/components/ui/message'
 import { toastError, toastSuccess } from '@/components/ui/sonner'
 import {
+	crew,
 	displayName,
 	isCrewKey,
 	isFlow,
 	type CardType,
 	type CrewKey,
 	type CrewMessageType,
+	type ProjectType,
 } from '../../../shared/crew'
-import { crewIcons, useAnswerCard, useOlderBriefs } from '@/lib/crew'
+import { crewTints, useAnswerCard, useOlderBriefs } from '@/lib/crew'
 import { RETIRED } from '../../../shared/weekly'
 import { RefLink } from './ref-links'
 import { parseRef } from '@/lib/refs'
-import { projectsQuery } from '@/lib/projects'
+import { projectTint, projectsQuery } from '@/lib/projects'
 import { useQuery } from '@tanstack/react-query'
 
 type AvatarSize = 'sm' | 'md' | 'lg'
+
+// A tinted square with a letter. `sm` is a sidebar row's, `md` a
+// message's, `lg` an empty room's.
+function LetterAvatar({
+	letters,
+	tint,
+	size,
+	className,
+}: {
+	letters: string
+	tint: string
+	size: AvatarSize
+	className?: string
+}) {
+	return (
+		<span
+			aria-hidden
+			className={cn(
+				'text-graphite-900/75 grid shrink-0 place-items-center rounded font-semibold select-none',
+				size === 'sm' && 'size-5 text-[10px]',
+				size === 'md' && 'text-meta size-8',
+				size === 'lg' && 'size-14 rounded-md text-xl',
+				tint,
+				className
+			)}
+		>
+			{letters}
+		</span>
+	)
+}
 
 export function AgentAvatar({
 	agent,
@@ -42,37 +74,56 @@ export function AgentAvatar({
 	size?: AvatarSize
 	className?: string
 }) {
+	if (agent === 'crew') {
+		return (
+			<LetterAvatar
+				letters="RR"
+				tint="bg-chrome-border text-chrome-accent tracking-tight"
+				size={size}
+				className={cn(size === 'sm' && 'text-[8px]', className)}
+			/>
+		)
+	}
+	const { name, active } = crew[agent]
 	return (
-		<IconAvatar
-			icon={agent === 'crew' ? Users : crewIcons[agent]}
+		<LetterAvatar
+			letters={name.slice(0, 1)}
+			tint={active ? crewTints[agent] : 'bg-tint-idle text-chrome-muted'}
 			size={size}
 			className={className}
 		/>
 	)
 }
 
-function IconAvatar({
-	icon: Icon,
-	size,
-	className,
+export function ProjectAvatar({
+	project,
+	size = 'sm',
 }: {
-	icon: LucideIcon
-	size: AvatarSize
-	className?: string
+	project: Pick<ProjectType, 'key' | 'name'>
+	size?: AvatarSize
 }) {
 	return (
-		<span
-			aria-hidden
-			className={cn(
-				'bg-primary-100 text-primary-700 grid shrink-0 place-items-center rounded-xl',
-				size === 'sm' && 'size-7 [&_svg]:size-4',
-				size === 'md' && 'size-9 [&_svg]:size-5',
-				size === 'lg' && 'size-14 rounded-2xl [&_svg]:size-8',
-				className
-			)}
-		>
-			<Icon />
-		</span>
+		<LetterAvatar
+			letters={project.name.slice(0, 1).toUpperCase()}
+			tint={projectTint(project.key)}
+			size={size}
+		/>
+	)
+}
+
+export function AdminAvatar({
+	name,
+	size = 'md',
+}: {
+	name: string
+	size?: AvatarSize
+}) {
+	return (
+		<LetterAvatar
+			letters={name.slice(0, 1).toUpperCase()}
+			tint="bg-tint-steel"
+			size={size}
+		/>
 	)
 }
 
@@ -81,23 +132,12 @@ export function WorkingMarker({ agents }: { agents: Array<CrewKey> }) {
 	if (!agents.length) return null
 	return (
 		<MessageMarker
-			className="mx-auto max-w-3xl px-4 pb-4"
+			className="mx-auto max-w-3xl px-4 pb-4 md:px-7"
 			data-testid="crew-working"
 		>
 			{agents.map(displayName).join(' and ')}{' '}
 			{agents.length === 1 ? 'is' : 'are'} working…
 		</MessageMarker>
-	)
-}
-
-export function AdminAvatar({ name }: { name: string }) {
-	return (
-		<span
-			aria-hidden
-			className="bg-primary-100 text-primary-700 grid size-8 shrink-0 place-items-center rounded-full text-sm font-semibold"
-		>
-			{name.slice(0, 1).toUpperCase()}
-		</span>
 	)
 }
 
@@ -343,7 +383,7 @@ export function CardActions({
 // A proposed change to an agent's plan.
 export function ChangeCard({ message }: { message: CrewMessageType }) {
 	return (
-		<div className="bg-card w-full max-w-sm space-y-2 rounded-2xl border p-3">
+		<div className="bg-card w-full max-w-sm space-y-2 rounded-lg border p-3">
 			<p className="text-muted-foreground text-xs font-medium">
 				Change to the plan
 			</p>
@@ -405,7 +445,7 @@ export function RoomCard({ message }: { message: CrewMessageType }) {
 				<p className="text-muted-foreground text-sm italic">{fold}</p>
 				<Button
 					variant="neutral"
-					className="bg-card hover:bg-primary-50 border-border h-auto w-full flex-col items-start gap-1 rounded-2xl p-3 text-start whitespace-normal shadow-none"
+					className="bg-card hover:bg-primary-50 border-border h-auto w-full flex-col items-start gap-1 rounded-lg p-3 text-start whitespace-normal shadow-none"
 					data-testid="room-card"
 					data-key={card.kind}
 					aria-expanded={false}
@@ -466,7 +506,7 @@ export function CardFrame({
 }) {
 	return (
 		<div
-			className="bg-card w-full max-w-xl space-y-2 rounded-2xl border p-3"
+			className="bg-card w-full max-w-xl space-y-2 rounded-lg border p-3"
 			data-testid="room-card"
 			data-key={kind}
 		>

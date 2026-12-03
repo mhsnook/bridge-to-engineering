@@ -211,7 +211,7 @@ export function LiveRuns({ runs }: { runs: Array<RunType> }) {
 	if (!runs.length) return null
 	return (
 		<div
-			className="mx-auto w-full max-w-3xl space-y-3 px-4 pb-4"
+			className="mx-auto w-full max-w-3xl space-y-3 px-4 pb-4 md:px-7"
 			data-testid="crew-live-runs"
 		>
 			{runs.map((run) => (

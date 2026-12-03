@@ -628,6 +628,7 @@ Browser Rendering starts a Chrome that miniflare downloads. As root, as in a con
 - `src/` is the app, and `@/…` resolves to it. `src/components/ui/` is a shadcn-style kit copied from Sunlo.
 - `worker/` and `.flue/` are one TypeScript project (`tsconfig.worker.json`), and import nothing from `src/` except, in tests, the Zod schemas.
 - `shared/` holds what both sides need: the crew roster and the crew API's Zod schemas.
+- The app's look is set out in [docs/design.md](docs/design.md). Its colours are tokens in `src/styles/theme.css` and its type in `src/styles/globals.css`.
 
 ## Deploying
 

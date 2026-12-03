@@ -25,6 +25,7 @@ import {
 	type CrewMessageType,
 } from '../../../shared/crew'
 import {
+	AdminAvatar,
 	AgentAvatar,
 	RoomCard,
 	CardActions,
@@ -119,7 +120,7 @@ export function RoomTimeline({
 	) : null
 
 	return (
-		<div className="@container mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-6">
+		<div className="@container mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-5 md:px-7">
 			{groups.map((group, index) => {
 				const day = dayLabel(group.messages[0].at)
 				const previous = groups[index - 1]?.messages.at(-1)
@@ -206,7 +207,6 @@ function AuthorGroup({
 	return (
 		<MessageGroup data-testid="crew-message-group" data-key={first.id}>
 			{messages.map((message, index) => {
-				const last = index === messages.length - 1
 				const asksYou = !!message.card && message.card.kind === 'question'
 				const blocks = hasBlocks(message.body)
 				const noteOn = cardsByNote.get(message.id)
@@ -215,31 +215,34 @@ function AuthorGroup({
 					<Message
 						key={message.id}
 						id={messageElementId(message.id)}
-						align={mine ? 'end' : 'start'}
 						data-testid="crew-message"
 						data-key={message.id}
 						data-pending={isPendingMessage(message) || undefined}
 						className="group/message data-pending:opacity-60"
 					>
-						{!mine && (
-							<MessageAvatar className={cn(!last && 'invisible')}>
+						{index > 0 ? (
+							<span className="w-8 shrink-0" />
+						) : (
+							<MessageAvatar>
 								{agent ? (
 									<Link
 										to="/room/$room"
 										params={{ room: roomOf(agent) }}
 										aria-label={displayName(agent)}
 									>
-										<AgentAvatar agent={agent} size="sm" />
+										<AgentAvatar agent={agent} />
 									</Link>
+								) : mine ? (
+									<AdminAvatar name={message.authorName} />
 								) : (
-									<AgentAvatar agent="crew" size="sm" />
+									<AgentAvatar agent="crew" />
 								)}
 							</MessageAvatar>
 						)}
 						<MessageContent>
 							{index === 0 && (
 								<MessageHeader>
-									<span className="text-foreground font-semibold">
+									<span className="text-foreground text-sm font-semibold">
 										{mine ? 'You' : message.authorName}
 									</span>
 									<span>{timeLabel(message.at)}</span>
@@ -251,10 +254,7 @@ function AuthorGroup({
 								place="above"
 							/>
 							{message.images.length > 0 && (
-								<MessageImages
-									images={message.images}
-									align={mine ? 'end' : 'start'}
-								/>
+								<MessageImages images={message.images} align="start" />
 							)}
 							{message.card?.kind === 'change' ? (
 								<ChangeCard message={message} />
@@ -268,23 +268,10 @@ function AuthorGroup({
 									blocks={blocks}
 								>
 									<Bubble
-										variant={
-											mine
-												? 'primary'
-												: asksYou && !message.answer
-													? 'soft'
-													: blocks
-														? 'outline'
-														: 'muted'
-										}
-										align={mine ? 'end' : 'start'}
+										variant={asksYou && !message.answer ? 'waiting' : 'plain'}
 										className={cn(
-											'min-w-0 whitespace-normal',
-											blocks
-												? 'w-full max-w-2xl'
-												: 'max-w-full @md:max-w-[80%]',
-											// A reference link's own colour is the bubble's.
-											mine && '[&_a]:text-inherit'
+											'max-w-full min-w-0 whitespace-normal',
+											blocks && 'w-full max-w-2xl'
 										)}
 									>
 										<CrewText text={message.body} />

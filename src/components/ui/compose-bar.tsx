@@ -6,8 +6,8 @@ import { Button } from '@/components/ui/button'
 
 /**
  * The text compose bar for a conversation: one bordered box holding an
- * auto-growing textarea and, under it, a row of tools with the send button at
- * its end. Modelled on shadcn's Prompt Input
+ * auto-growing textarea and, beside it, the tools and the send button.
+ * Modelled on shadcn's Prompt Input
  * (ui.shadcn.com/docs/ai-elements/base/prompt-input).
  *
  * Enter sends and Shift+Enter starts a new line, which is what people expect
@@ -29,7 +29,7 @@ type ComposeBarProps = Omit<
 	/** Blocks sending while a send is in flight, without dimming the draft. */
 	busy?: boolean
 	maxRows?: number
-	/** Tools at the start of the bottom row — attachment and share buttons. */
+	/** Tools before the send button: attachment and share buttons. */
 	startSlot?: React.ReactNode
 	/** Above the textarea, inside the box — such as thumbnails of attachments. */
 	topSlot?: React.ReactNode
@@ -92,46 +92,48 @@ const ComposeBar = ({
 				send()
 			}}
 			className={cn(
-				'border-primary-300 hover:border-primary bg-card ring-offset-background ring-ring flex w-full flex-col rounded-2xl border inset-shadow-sm has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-offset-2',
+				'border-input hover:border-neutral-300 bg-card ring-ring flex w-full flex-col rounded-lg border has-[textarea:focus-visible]:border-primary-500 has-[textarea:focus-visible]:ring-1',
 				disabled && 'opacity-50',
 				className
 			)}
 			{...props}
 		>
 			{topSlot}
-			<textarea
-				ref={textareaRef}
-				rows={1}
-				value={value}
-				disabled={disabled}
-				placeholder={placeholder}
-				aria-label={inputLabel ?? placeholder}
-				autoComplete="off"
-				data-slot="compose-bar-input"
-				data-testid={inputTestId}
-				onChange={(e) => onValueChange(e.target.value)}
-				onKeyDown={(e) => {
-					if (e.key !== 'Enter' || e.shiftKey) return
-					e.preventDefault()
-					send()
-				}}
-				className="placeholder:text-muted-foreground text-foreground max-h-40 min-h-10 w-full resize-none bg-transparent px-3 py-2 text-base focus-visible:outline-hidden disabled:cursor-not-allowed md:text-sm"
-			/>
-			<div
-				data-slot="compose-bar-tools"
-				className="flex items-center gap-1 px-2 pb-2"
-			>
-				{startSlot}
-				<Button
-					type="submit"
-					size="icon"
-					disabled={!canSend}
-					aria-label={sendLabel}
-					data-testid={sendTestId}
-					className="ms-auto"
+			<div className="flex items-end">
+				<textarea
+					ref={textareaRef}
+					rows={1}
+					value={value}
+					disabled={disabled}
+					placeholder={placeholder}
+					aria-label={inputLabel ?? placeholder}
+					autoComplete="off"
+					data-slot="compose-bar-input"
+					data-testid={inputTestId}
+					onChange={(e) => onValueChange(e.target.value)}
+					onKeyDown={(e) => {
+						if (e.key !== 'Enter' || e.shiftKey) return
+						e.preventDefault()
+						send()
+					}}
+					className="placeholder:text-muted-foreground text-foreground md:text-body max-h-40 min-h-[2.625rem] min-w-0 flex-1 resize-none bg-transparent px-3.5 py-2.5 text-base focus-visible:outline-hidden disabled:cursor-not-allowed"
+				/>
+				<div
+					data-slot="compose-bar-tools"
+					className="flex shrink-0 items-center gap-0.5 pe-1.5 pb-1.5"
 				>
-					<Send />
-				</Button>
+					{startSlot}
+					<Button
+						type="submit"
+						size="icon"
+						disabled={!canSend}
+						aria-label={sendLabel}
+						data-testid={sendTestId}
+						className="ms-1"
+					>
+						<Send />
+					</Button>
+				</div>
 			</div>
 		</form>
 	)

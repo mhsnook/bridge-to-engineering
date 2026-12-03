@@ -9,15 +9,6 @@ import {
 	type QueryClient,
 } from '@tanstack/react-query'
 import {
-	BookOpen,
-	Cpu,
-	Martini,
-	Palette,
-	Star,
-	Wrench,
-	type LucideIcon,
-} from 'lucide-react'
-import {
 	CharterEntrySchema,
 	isSharedPlace,
 	projectOfPlace,
@@ -70,13 +61,15 @@ import { parkedQuery, ritualsQuery } from './rituals'
 import { uploadOnce } from './images'
 import { verificationsQuery } from './verify'
 
-export const crewIcons: Record<CrewKey, LucideIcon> = {
-	'command-1': Star,
-	'command-2': Cpu,
-	'product-1': Wrench,
-	'product-2': Palette,
-	'library-1': BookOpen,
-	'learnership-1': Martini,
+// Each agent's avatar colour, by key. A planned agent shows grey until it
+// starts (see AgentAvatar).
+export const crewTints: Record<CrewKey, string> = {
+	'command-1': 'bg-tint-wheat',
+	'command-2': 'bg-tint-sea',
+	'product-1': 'bg-tint-sky',
+	'product-2': 'bg-tint-lilac',
+	'library-1': 'bg-tint-coral',
+	'learnership-1': 'bg-tint-moss',
 }
 
 // Every shared room's snapshot carries the room's synced state, so a caller

@@ -96,7 +96,7 @@ export function CheckMark({
 		return (
 			<Tooltip>
 				<TooltipTrigger
-					className="text-muted-foreground hover:text-foreground shrink-0 rounded-2xl disabled:opacity-50"
+					className="text-muted-foreground hover:text-foreground shrink-0 rounded-lg disabled:opacity-50"
 					aria-label="Verify this"
 					data-testid="crew-verify-request"
 					disabled={request.isPending}
@@ -123,7 +123,7 @@ export function CheckMark({
 		<>
 			<Tooltip>
 				<TooltipTrigger
-					className={cn('shrink-0 rounded-2xl', className)}
+					className={cn('shrink-0 rounded-lg', className)}
 					aria-label={label}
 					data-testid="crew-verify-mark"
 					data-state={check.state}
@@ -270,7 +270,7 @@ export function CheckCard({ message }: { message: CrewMessageType }) {
 	const check = checks?.find((item) => item.id === message.card?.verification)
 	return (
 		<div
-			className="bg-card border-danger-200 w-full max-w-xl space-y-2 rounded-2xl border p-3"
+			className="bg-card border-danger-200 w-full max-w-xl space-y-2 rounded-lg border p-3"
 			data-testid="room-card"
 			data-key="verification"
 		>

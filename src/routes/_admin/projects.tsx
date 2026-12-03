@@ -94,7 +94,7 @@ function ProjectForm({ project }: { project: ProjectType | null }) {
 	return (
 		<form
 			onSubmit={submit}
-			className="bg-card space-y-3 rounded-2xl border p-4"
+			className="bg-card space-y-3 rounded-lg border p-4"
 			data-testid="project-form"
 			data-key={project?.key ?? 'new'}
 		>

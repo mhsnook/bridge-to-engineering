@@ -57,7 +57,7 @@ function FeedbackPage() {
 						crew's triage.
 					</p>
 				</div>
-				<div className="flex gap-1 rounded-2xl border p-1 text-sm">
+				<div className="flex gap-1 rounded-lg border p-1 text-sm">
 					<FilterLink active={!all} all={false} label="Waiting" />
 					<FilterLink active={!!all} all label="All" />
 				</div>
@@ -283,7 +283,7 @@ function FilterLink({
 			data-testid="admin-feedback-filter"
 			data-key={all ? 'all' : 'waiting'}
 			className={cn(
-				'rounded-2xl px-3 py-1',
+				'rounded-lg px-3 py-1',
 				active ? 'bg-primary-100 font-medium' : 'hover:bg-neutral-100'
 			)}
 		>

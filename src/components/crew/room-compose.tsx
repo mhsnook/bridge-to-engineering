@@ -65,7 +65,7 @@ export function RoomCompose({
 	}
 
 	return (
-		<div className="mx-auto w-full max-w-3xl space-y-1 px-4 pt-2 pb-3">
+		<div className="mx-auto w-full max-w-3xl space-y-1.5 px-4 pt-2 pb-4 md:px-7">
 			{place === READY_ROOM && !text && <StartMeeting />}
 			{text && (
 				<RoutingMenu
@@ -74,7 +74,7 @@ export function RoomCompose({
 					disabled={locked}
 					testId="crew-clef-chip"
 					className={cn(
-						'bg-primary-50 text-primary-800 hover:bg-primary-100 ms-1 inline-flex items-center gap-1 rounded-2xl px-3 py-1 text-xs font-medium',
+						'bg-primary-100 text-primary-800 hover:bg-primary-200 text-meta inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium',
 						locked && 'cursor-default'
 					)}
 				>

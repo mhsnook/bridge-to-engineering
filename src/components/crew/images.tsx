@@ -220,10 +220,10 @@ export function RemovableThumbnail({
 				<img
 					src={src}
 					alt={alt}
-					className="size-16 rounded-xl border object-cover"
+					className="size-16 rounded-md border object-cover"
 				/>
 			) : (
-				<div className="bg-muted flex size-16 items-center justify-center rounded-xl border">
+				<div className="bg-muted flex size-16 items-center justify-center rounded-md border">
 					{pending && (
 						<Loader2
 							aria-label={alt}

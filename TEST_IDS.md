@@ -15,7 +15,7 @@ here.
 
 | ID                                                                           | What it marks                                                |
 | ---------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `projects-link`                                                              | Sidebar footer link to the Projects page                     |
+| `projects-link`                                                              | The icon by the sidebar's Projects heading, to the page      |
 | `project-form` + `data-key=<key>`                                            | One project's form; `new` is the form that adds one          |
 | `project-save`                                                               | Saves the form, or adds the project                          |
 | `project-remove`                                                             | Removes the project                                          |
@@ -89,7 +89,7 @@ In an agent's room's details (Rituals), a project's room's details (Parked), and
 
 | Selector                                                                                  | Purpose                                                          |
 | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `admin-feedback-link`                                                                     | Sidebar footer link to the Feedback page                         |
+| `admin-feedback-link`                                                                     | Sidebar link to the Feedback page                                |
 | `admin-feedback-filter` + `data-key`                                                      | Filter link: `waiting` (not triaged yet) or `all`                |
 | `admin-feedback-item` + `data-key=<id>`                                                   | One feedback item                                                |
 | `admin-feedback-triage`                                                                   | The crew's triage of an item: outcome, issue, room, agent, note  |

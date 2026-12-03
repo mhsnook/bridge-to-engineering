@@ -41,3 +41,24 @@ export const useRemoveProject = () =>
 			adminFetch(`projects/${projectKey}`, { method: 'DELETE' }),
 		onSuccess: useProjectsChanged(),
 	})
+
+// A project's favicon colour, by key. The design names three; any other
+// project takes one of the rest by a hash of its key, so it keeps its colour.
+const projectTintsByKey: Record<string, string> = {
+	sunlo: 'bg-tint-gold',
+	'ready-room': 'bg-tint-sky',
+	emju: 'bg-tint-sea',
+}
+const otherTints = [
+	'bg-tint-coral',
+	'bg-tint-moss',
+	'bg-tint-lilac',
+	'bg-tint-wheat',
+]
+
+export const projectTint = (key: string) =>
+	projectTintsByKey[key] ??
+	otherTints[
+		[...key].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) >>> 0, 7) %
+			otherTints.length
+	]

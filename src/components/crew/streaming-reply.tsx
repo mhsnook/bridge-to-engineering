@@ -22,21 +22,21 @@ export function StreamingReply({
 	const live = useDmLive(agent, thread)
 	if (!live) return null
 	return (
-		<div className="mx-auto max-w-3xl px-4 pb-4">
+		<div className="mx-auto max-w-3xl px-4 pb-4 md:px-7">
 			<Message align="start" data-testid="crew-streaming-reply">
 				<MessageAvatar>
-					<AgentAvatar agent={agent} size="sm" />
+					<AgentAvatar agent={agent} />
 				</MessageAvatar>
 				<MessageContent>
 					<MessageHeader>
-						<span className="text-foreground font-semibold">
+						<span className="text-foreground text-sm font-semibold">
 							{displayName(agent)}
 						</span>
 					</MessageHeader>
 					<Bubble
-						variant="muted"
+						variant="plain"
 						align="start"
-						className="max-w-full min-w-0 whitespace-normal @md:max-w-[80%]"
+						className="max-w-full min-w-0 whitespace-normal"
 					>
 						<CrewText text={live.text} />
 					</Bubble>

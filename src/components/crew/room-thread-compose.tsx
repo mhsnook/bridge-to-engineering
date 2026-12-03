@@ -54,7 +54,7 @@ export function RoomThreadCompose({
 		post.mutate({ body, images }, { onError })
 	}
 	return (
-		<div className="mx-auto w-full max-w-3xl space-y-2 px-4 pt-2 pb-3">
+		<div className="mx-auto w-full max-w-3xl space-y-2 px-4 pt-2 pb-4 md:px-7">
 			{room === COACH && !draft.trim() && <StartMeeting />}
 			<ComposeBar
 				value={draft}
