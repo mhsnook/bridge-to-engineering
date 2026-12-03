@@ -7,7 +7,7 @@ import {
 } from '../../shared/crew'
 import { dmThreadRow } from './dm-threads'
 import type { Sql } from './paintings'
-import { dmOfRun, MAIN_RUN, runOfPlace, type RunKey } from './runs'
+import { dmOfRun, MAIN_RUN, runOfPlace, threadOfRun, type RunKey } from './runs'
 
 // Where cards wait: an agent's room together with the threads in it, or
 // one thread. A card lands where the run that brought it was talking
@@ -76,7 +76,8 @@ export const openCardCounts = (sql: Sql) =>
 
 // The conversation that posted a message, which hears what becomes of it,
 // else the one of its place. A closed thread's conversation is left alone,
-// so what was for it goes to `memory`.
+// and so is a closed side-thread's, whose helper brings its cards to its
+// own room: what was for either goes to `memory`.
 export function conversationOf(
 	sql: Sql,
 	message: { id: string; place: MessagePlaceType }
@@ -85,5 +86,11 @@ export function conversationOf(
 		select run from message where id = ${message.id}`[0]?.run
 	const dm = run ? dmOfRun(run) : null
 	if (dm && dmThreadRow(sql, dm)?.closed_at) return MAIN_RUN
+	const side = run ? threadOfRun(run) : null
+	if (side) {
+		const closed = sql<{ closed: string | null }>`
+			select thread_closed_at as closed from message where id = ${side}`[0]
+		if (!closed || closed.closed) return MAIN_RUN
+	}
 	return run ?? runOfPlace(message.place)
 }

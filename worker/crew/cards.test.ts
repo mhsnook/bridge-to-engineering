@@ -10,7 +10,14 @@ import {
 } from './cards'
 import { closeDmThread, insertDmThread } from './dm-threads'
 import type { Sql } from './paintings'
-import { dmRun, MAIN_RUN, placeForRun, sharedRun, type RunKey } from './runs'
+import {
+	dmRun,
+	MAIN_RUN,
+	placeForRun,
+	sharedRun,
+	threadRun,
+	type RunKey,
+} from './runs'
 
 const ROOT = 'mhw1-root'
 
@@ -31,6 +38,7 @@ function cardsRoom() {
 		['message', 'dm_thread'].map((name) => table(source, name)).join('\n')
 	)
 	db.exec('alter table message add column run text')
+	db.exec('alter table message add column thread_closed_at text')
 	const sql: Sql = <T>(
 		strings: TemplateStringsArray,
 		...values: Array<string | number | null>
@@ -112,6 +120,29 @@ describe('a card brought from a thread', () => {
 		expect(ids(cardsAnswered(sql, { room: 'product-2' }))).toEqual(['a2', 'a1'])
 		expect(ids(cardsAnswered(sql, { thread: ROOT }))).toEqual(['a2'])
 		expect(cardsWaiting(sql, { room: 'product-2' })).toEqual([])
+	})
+})
+
+describe('a card a helper brings from a side-thread', () => {
+	it("waits in the helper's own room, and its answer follows the favour", () => {
+		const { sql, card } = cardsRoom()
+		sql`
+			insert into message (id, at, author, author_name, body, place)
+			values ('favour', '2026-12-01T09:30:00.000Z', 'command-1', 'Riker',
+				'One number, please', 'room:command-1')`
+		card('helped', threadRun('favour'))
+		const [row] = sql<{ place: string }>`
+			select place from message where id = 'helped'`
+		expect(row.place).toBe('room:product-2')
+		expect(openCardCounts(sql)['product-2']).toBe(1)
+		expect(conversationOf(sql, { id: 'helped', place: 'room:product-2' })).toBe(
+			threadRun('favour')
+		)
+		sql`update message set thread_closed_at = '2026-12-01T11:00:00.000Z'
+			where id = 'favour'`
+		expect(conversationOf(sql, { id: 'helped', place: 'room:product-2' })).toBe(
+			MAIN_RUN
+		)
 	})
 })
 
