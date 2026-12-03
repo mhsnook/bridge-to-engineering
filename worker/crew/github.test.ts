@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { GithubDraftType } from '../../shared/crew'
 import {
+	checklistOf,
 	describeIssueEdit,
 	describeMilestoneEdit,
 	draftText,
@@ -376,5 +377,30 @@ describe('draftText', () => {
 			await refused(draftText({ ...epic, labels: ['epic', 'garlicface'] }))
 		).toMatch(/garlicface/)
 		expect(await refused(draftText(epic))).toBeNull()
+	})
+})
+
+describe('checklistOf', () => {
+	it('counts ticked and open boxes, with any bullet, quoted or nested', () => {
+		expect(
+			checklistOf(
+				[
+					'Steps:',
+					'- [x] Ask once',
+					'  - [ ] Nested step',
+					'* [X] Upper-case tick',
+					'1. [ ] Numbered',
+					'> - [x] Quoted',
+					'- not a box',
+					'```',
+					'- [ ] in code, not counted',
+					'```',
+				].join('\n')
+			)
+		).toEqual({ done: 3, total: 5 })
+	})
+
+	it('reads no body as no checklist', () => {
+		expect(checklistOf(null)).toEqual({ done: 0, total: 0 })
 	})
 })

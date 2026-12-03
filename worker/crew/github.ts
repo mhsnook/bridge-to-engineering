@@ -2,6 +2,9 @@ import { createAppAuth } from '@octokit/auth-app'
 import { Octokit } from '@octokit/core'
 import { draftTitle, type GithubDraftType } from '../../shared/crew'
 
+// The most open Dependabot alerts one request returns.
+export const ALERTS_PAGE = 100
+
 // Every issue the crew files carries this label.
 export const ISSUE_LABEL = 'from-crew'
 // Loop guards for one run: cards drafted for GitHub, and direct edits.
@@ -70,6 +73,23 @@ const toIssue = (data: IssueData) => ({
 		? { merged: !!data.pull_request.merged_at }
 		: null,
 })
+
+// How far an issue's task list is ticked: its `- [x]` and `- [ ]` lines,
+// outside fenced code.
+export function checklistOf(body: string | null | undefined) {
+	const lines = (body ?? '')
+		.replace(/^\s*(```|~~~)[\s\S]*?^\s*\1/gm, '')
+		.split('\n')
+	let done = 0
+	let total = 0
+	for (const line of lines) {
+		const box = /^\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[([ xX])\]/.exec(line)
+		if (!box) continue
+		total++
+		if (box[1] !== ' ') done++
+	}
+	return { done, total }
+}
 
 const toMilestone = (data: MilestoneData) => ({
 	number: data.number,
@@ -233,6 +253,24 @@ export function githubClient(request: Request, repository: string) {
 			return (data as Array<MilestoneData>).map(toMilestone)
 		},
 
+		// The open epics, each with its milestone and how far its checklist
+		// is ticked.
+		async epics() {
+			const { data } = await request('GET /repos/{owner}/{repo}/issues', {
+				...at,
+				state: 'open',
+				labels: 'epic',
+				sort: 'updated',
+				per_page: 100,
+			})
+			return (data as Array<IssueData>)
+				.filter((issue) => !issue.pull_request)
+				.map((issue) => ({
+					...toIssue(issue),
+					checklist: checklistOf(issue.body),
+				}))
+		},
+
 		// Open epics, or every issue and pull request updated since a time.
 		async issues(query: { labels?: string; since?: string }) {
 			const { data } = await request('GET /repos/{owner}/{repo}/issues', {
@@ -270,6 +308,17 @@ export function githubClient(request: Request, repository: string) {
 				if (data.length < 100) return { items, complete: true }
 			}
 			return { items, complete: false }
+		},
+
+		// One page of the open Dependabot alerts, newest first, as GitHub
+		// returns them (worker/crew/security.ts), optionally of some
+		// severities only. Needs the App's "Dependabot alerts: read".
+		async dependabotAlerts(severity?: string): Promise<Array<unknown>> {
+			const { data } = await request(
+				'GET /repos/{owner}/{repo}/dependabot/alerts',
+				{ ...at, state: 'open', severity, per_page: ALERTS_PAGE }
+			)
+			return data
 		},
 	}
 }

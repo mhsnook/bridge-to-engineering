@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { SITREP, type DocumentSummaryType } from '../../shared/crew'
+import {
+	SITREP,
+	WEEKLY_PLAN,
+	type DocumentSummaryType,
+} from '../../shared/crew'
 import { CREW, documentLinkOptions, roomDocuments } from './documents'
 
 const doc = (
@@ -34,6 +38,23 @@ describe('roomDocuments', () => {
 
 	it('leaves out a room that keeps nothing', () => {
 		expect(roomDocuments('library-1', [roadmap])).toEqual([])
+	})
+
+	it("pins the first officer's weekly plan after the Situation Report everywhere", () => {
+		const weekly = doc('command-1', WEEKLY_PLAN)
+		const withPlan = [roadmap, weekly, plan, sitrep]
+		expect(roomDocuments(CREW, withPlan)).toEqual([sitrep, weekly])
+		expect(roomDocuments('product-1', withPlan)).toEqual([
+			sitrep,
+			weekly,
+			roadmap,
+		])
+		expect(roomDocuments('command-1', withPlan)).toEqual([sitrep, weekly, plan])
+	})
+
+	it('pins no other room’s document of that name', () => {
+		const other = doc('product-1', WEEKLY_PLAN)
+		expect(roomDocuments(CREW, [other, sitrep])).toEqual([sitrep])
 	})
 })
 

@@ -1,24 +1,29 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link, useMatchRoute } from '@tanstack/react-router'
+import { useMatchRoute } from '@tanstack/react-router'
 import { CalendarClock } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { toastError } from '@/components/ui/sonner'
 import { displayName, meetingDue } from '../../../shared/crew'
+import { COACH } from '../../../shared/weekly-plan'
 import { commandQuery, roomQuery, useStartMeeting } from '@/lib/crew'
 import { dayLabel } from '@/lib/format'
+import { useOpenThread } from './dm-thread'
 
 // The weekly meeting's standing invitation. It shows from the moment the
-// weekly brief lands until the meeting closes, wherever the admin is. The
-// meeting itself happens in the Ready Room.
+// weekly brief lands until the meeting closes, wherever the admin is but the
+// Ready Room and the first officer's room, which have the button itself.
+// The meeting happens in a thread in the first officer's room.
 export function MeetingBanner() {
 	const { data: room } = useQuery(roomQuery())
 	const { data: command } = useQuery(commandQuery())
 	const matchRoute = useMatchRoute()
-	const inReadyRoom = !!matchRoute({ to: '/' })
-	if (inReadyRoom || !room?.weekly.briefAt || !meetingDue(room.weekly)) {
+	const hasButton =
+		!!matchRoute({ to: '/' }) ||
+		!!matchRoute({ to: '/room/$room', params: { room: COACH } })
+	if (hasButton || !room?.weekly.briefAt || !meetingDue(room.weekly)) {
 		return null
 	}
-	const firstOfficer = displayName('command-1')
+	const firstOfficer = displayName(COACH)
 	return (
 		<aside
 			aria-label="Weekly meeting"
@@ -28,28 +33,37 @@ export function MeetingBanner() {
 			<CalendarClock className="size-4 shrink-0" />
 			<span className="me-auto">
 				{command?.meetingStartedAt
-					? `Your weekly meeting with ${firstOfficer} is under way in the Ready Room.`
+					? `Your weekly meeting with ${firstOfficer} is under way.`
 					: `${firstOfficer}’s brief is ready (${dayLabel(room.weekly.briefAt)}), and your weekly meeting hasn’t happened yet.`}
 			</span>
-			<Button size="sm" asChild>
-				<Link to="/" data-testid="crew-go-to-meeting">
-					{command?.meetingStartedAt
-						? 'Back to the meeting'
-						: 'Go to the meeting'}
-				</Link>
-			</Button>
+			<StartMeeting />
 		</aside>
 	)
 }
 
-// In the Ready Room, while the weekly meeting is due and not yet started,
-// one tap starts it.
+// While the weekly meeting is due: one tap starts it, as a thread in the
+// first officer's room, and opens it; while that thread is open, it opens
+// it again. A meeting under way with no open thread, such as one held in
+// the room itself, can still move to a new thread.
 export function StartMeeting() {
 	const { data: room } = useQuery(roomQuery())
 	const { data: command } = useQuery(commandQuery())
 	const start = useStartMeeting()
-	if (!room || !meetingDue(room.weekly) || !command || command.meetingStartedAt)
-		return null
+	const open = useOpenThread()
+	if (!room || !command || !meetingDue(room.weekly)) return null
+	if (command.meetingThread) {
+		const thread = command.meetingThread
+		return (
+			<Button
+				size="sm"
+				variant="soft"
+				data-testid="crew-go-to-meeting"
+				onClick={() => open(COACH, thread)}
+			>
+				Back to the weekly meeting
+			</Button>
+		)
+	}
 	return (
 		<Button
 			size="sm"
@@ -57,9 +71,10 @@ export function StartMeeting() {
 			disabled={start.isPending}
 			data-testid="room-start-meeting"
 			onClick={() =>
-				start.mutate(undefined, {
-					onError: (error) => toastError(error.message),
-				})
+				void start.mutateAsync().then(
+					(thread) => open(COACH, thread.root.id),
+					(error: Error) => toastError(error.message)
+				)
 			}
 		>
 			Start the weekly meeting

@@ -236,13 +236,6 @@ export function describeTool(
 				],
 				detail('text')
 			)
-		case 'file_report':
-			return step([
-				'Filing',
-				'Filed',
-				'file',
-				named('the pre-meeting report', text(args, 'title')),
-			])
 		case 'look_at_screen': {
 			const sketch = number(args, 'sketch')
 			const url = text(args, 'url')

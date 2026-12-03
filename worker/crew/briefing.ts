@@ -22,6 +22,7 @@ import {
 	type SketchType,
 	type WeeklyType,
 	type WorkspaceType,
+	WEEKLY_PLAN_MAX,
 	withImageLines,
 	ruleLine,
 	rulesThatFit,
@@ -106,6 +107,8 @@ export type BriefingInput = {
 	// The project whose room the run was woken in, if any.
 	wokenIn: string | null
 	sitrep: Sitrep | null
+	// The first officer's weekly plan from the last weekly meeting, if any.
+	plan: Sitrep | null
 	// The handbook's documents, and the text of the ones the agent must read.
 	handbook: BriefedHandbookType
 	// The agent's own room's documents, without their text.
@@ -171,6 +174,7 @@ export function briefingText(input: BriefingInput) {
 		projectsText(input.projects),
 		standardsText(input.standards, input.agent, input.wokenIn),
 		sitrepText(input.sitrep),
+		...planText(input.plan),
 		handbookText(input.handbook),
 		charterText(room, input.charter),
 	]
@@ -201,6 +205,7 @@ export type ThreadBriefingInput = Pick<
 	| 'projects'
 	| 'focus'
 	| 'sitrep'
+	| 'plan'
 	| 'handbook'
 	| 'charter'
 	| 'workspace'
@@ -222,6 +227,7 @@ export function threadBriefingText(input: ThreadBriefingInput) {
 		focusText(input.focus),
 		projectsText(input.projects),
 		sitrepText(input.sitrep),
+		...planText(input.plan),
 		handbookText(input.handbook),
 		charterText('your own room', input.charter),
 		workspaceText(input.workspace),
@@ -298,6 +304,20 @@ export function sitrepText(sitrep: Sitrep | null) {
 			? `${sitrep.text}\n\n(Revision ${sitrep.revision}, saved by ${sitrep.byName}, ${stamp(sitrep.at)}. Link to it as [the Situation Report](${documentHref(sitrep.id)}).)`
 			: '(Nobody has written it yet.)',
 	].join('\n\n')
+}
+
+// The plan from the last weekly meeting, which tells the whole crew what
+// this week is for. Capped at WEEKLY_PLAN_MAX when it is saved.
+export function planText(plan: Sitrep | null) {
+	if (!plan?.at) return []
+	return [
+		[
+			"## This week's plan",
+			`The plan the admin agreed with ${displayName('command-1')} at the last weekly meeting: what this week is for. Weigh your work against it.`,
+			clip(plan.text, WEEKLY_PLAN_MAX),
+			`(Revision ${plan.revision}, saved by ${plan.byName}, ${stamp(plan.at)}. Link to it as [the weekly plan](${documentHref(plan.id)}).)`,
+		].join('\n\n'),
+	]
 }
 
 type GithubProject = Pick<ProjectType, 'key' | 'name' | 'repos'>
@@ -454,7 +474,7 @@ function commandText(
 	const { weekly, meetingStartedAt } = command
 	const firstOfficer = displayName('command-1')
 	const meeting = meetingStartedAt
-		? `The weekly meeting is in progress in the Ready Room: the admin started it at ${stamp(meetingStartedAt)}. Go through the agenda one item at a time, and call close_meeting with the minutes when it is done.`
+		? `The weekly meeting is in progress in a thread in ${firstOfficer}'s room: the admin started it at ${stamp(meetingStartedAt)}. It ends in the week's plan, which close_meeting saves.`
 		: meetingDue(weekly)
 			? `The weekly meeting is due: ${firstOfficer} wrote the brief at ${stamp(weekly.briefAt ?? now)}, and the admin has not met with ${firstOfficer} since. It comes before anything else. Something truly critical becomes item 1 of the meeting; it does not replace the meeting.`
 			: `The last weekly meeting was ${weekly.meetingAt ? stamp(weekly.meetingAt) : 'never'}.`

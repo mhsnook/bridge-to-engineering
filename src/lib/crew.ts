@@ -594,6 +594,18 @@ export function useRequestBrief() {
 	})
 }
 
+export function useSetCap() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (cap: number | null) =>
+			CommandSchema.parse(
+				await adminFetch('crew/weekly/cap', { method: 'PUT', json: { cap } })
+			),
+		onSuccess: (command) =>
+			queryClient.setQueryData(commandQuery().queryKey, command),
+	})
+}
+
 export function useSetTimezone() {
 	return useMutation({
 		mutationFn: (timezone: string) =>
@@ -777,17 +789,25 @@ export function usePostToThread(room: RoomKey, myAuthor: string) {
 	})
 }
 
+// The meeting is a thread in the first officer's room, which comes back for
+// the app to open.
 export function useStartMeeting() {
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: async () =>
-			CrewMessageSchema.parse(
+			DmThreadSchema.parse(
 				await adminFetch('crew/meeting', { method: 'POST' })
 			),
-		onSuccess: (message) => {
-			upsertMessage(queryClient, message)
+		onSuccess: (thread) => {
+			upsertThread(queryClient, thread)
 			queryClient.setQueryData(commandQuery().queryKey, (command) =>
-				command ? { ...command, meetingStartedAt: message.at } : command
+				command
+					? {
+							...command,
+							meetingStartedAt: command.meetingStartedAt ?? thread.at,
+							meetingThread: thread.root.id,
+						}
+					: command
 			)
 		},
 	})

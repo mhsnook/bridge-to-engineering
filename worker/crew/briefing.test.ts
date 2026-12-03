@@ -16,6 +16,7 @@ import {
 	projectsText,
 	rulesText,
 	sitrepText,
+	planText,
 	threadBriefingText,
 	timelineText,
 	type BriefingInput,
@@ -55,6 +56,7 @@ const input = (
 	standards: { standards: [], adoption: [], projects: [], today: '2026-10-28' },
 	wokenIn: null,
 	sitrep: null,
+	plan: null,
 	handbook: { documents: [], required: [] },
 	documents: [],
 	github: null,
@@ -303,6 +305,40 @@ describe('sitrepText', () => {
 		expect(
 			sitrepText({ id: 1, text: '', revision: 0, byName: null, at: null })
 		).toContain('(Nobody has written it yet.)')
+	})
+})
+
+describe('planText', () => {
+	const plan = {
+		id: 7,
+		text: 'Mon–Tue: sunlo#12 and sunlo#14.\nWed: thinking time.',
+		revision: 2,
+		byName: 'Cmdr Riker',
+		at: '2026-11-30T09:12:00Z',
+	}
+
+	it('gives the whole plan after the Situation Report, in every run', () => {
+		const text = briefingText(input('product-1', { plan }))
+		expect(text).toContain(
+			"## This week's plan\n\nThe plan the admin agreed with Cmdr Riker at the last weekly meeting"
+		)
+		expect(text).toContain(
+			'Mon–Tue: sunlo#12 and sunlo#14.\nWed: thinking time.'
+		)
+		expect(text).toContain('[the weekly plan](doc:7)')
+		expect(text.indexOf("## This week's plan")).toBeGreaterThan(
+			text.indexOf('## The Situation Report')
+		)
+	})
+
+	it('leaves the section out until there is a plan', () => {
+		expect(planText(null)).toEqual([])
+		expect(planText({ ...plan, revision: 0, at: null, byName: null })).toEqual(
+			[]
+		)
+		expect(briefingText(input('product-1', {}))).not.toContain(
+			"## This week's plan"
+		)
 	})
 })
 
@@ -661,6 +697,7 @@ describe('threadBriefingText', () => {
 		projects: [],
 		focus: [],
 		sitrep: null,
+		plan: null,
 		handbook: { documents: [], required: [] },
 		charter: [],
 		adminChanges: [{ what: 'deleted your memory: "Old plan"', at: '' }],

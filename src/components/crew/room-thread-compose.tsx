@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/button'
 import { ComposeBar } from '@/components/ui/compose-bar'
 import { toastError } from '@/components/ui/sonner'
 import { displayName, type RoomKey } from '../../../shared/crew'
+import { COACH } from '../../../shared/weekly-plan'
+import { StartMeeting } from './meeting-banner'
 import { usePostToThread, useStartThread } from '@/lib/crew'
 import { useOpenThread } from './dm-thread'
 import { VoiceControls } from './voice-controls'
@@ -53,6 +55,7 @@ export function RoomThreadCompose({
 	}
 	return (
 		<div className="mx-auto w-full max-w-3xl space-y-2 px-4 pt-2 pb-3">
+			{room === COACH && !draft.trim() && <StartMeeting />}
 			<ComposeBar
 				value={draft}
 				onValueChange={setDraft}

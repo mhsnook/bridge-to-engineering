@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { COACH_RITUAL } from '../../shared/weekly-plan'
 import { defaultRituals, PARK_AND_MOVE_ON } from '../../shared/rituals'
 import { ritualRoom } from './rituals.fixture'
 import { boxesOf, parkBoxes, parkedItems } from './parked'
@@ -33,6 +34,17 @@ describe('rituals', () => {
 				agent: 'product-1',
 				prompt: original,
 				original,
+				editedAt: null,
+				enabled: true,
+				project: null,
+			},
+			{
+				key: COACH_RITUAL,
+				name: 'Weekly meeting',
+				trigger: 'meeting',
+				agent: 'command-1',
+				prompt: defaultRituals[1].prompt,
+				original: defaultRituals[1].prompt,
 				editedAt: null,
 				enabled: true,
 				project: null,
@@ -80,7 +92,10 @@ describe('rituals', () => {
 			insert into ritual (key, name, trigger, agent, prompt, enabled, updated_at)
 			values ('weekly', 'Weekly', 'schedule.weekly', 'product-1', 'x', 1, ${AT}),
 				('gone', 'Gone', 'pull_request.closed', 'nobody', 'x', 1, ${AT})`
-		expect(rituals(sql).map((one) => one.key)).toEqual([PARK_AND_MOVE_ON])
+		expect(rituals(sql).map((one) => one.key)).toEqual([
+			PARK_AND_MOVE_ON,
+			COACH_RITUAL,
+		])
 	})
 
 	it("tells the ritual's agent what the admin changed, in one line", () => {

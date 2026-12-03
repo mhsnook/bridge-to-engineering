@@ -140,7 +140,7 @@ function DocumentEditor({
 	// one fails, and then counts as stale.
 	const stale =
 		document.revision !== mode.base && !save.isPending && !save.isSuccess
-	const max = documentMax(document.name)
+	const max = documentMax(document.name, document.room)
 	return (
 		<div className="space-y-2">
 			{stale && (

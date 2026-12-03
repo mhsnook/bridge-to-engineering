@@ -5,7 +5,7 @@ import { CREW_DURABILITY, useCrewMember } from './use-crew-member'
 export function Command1() {
 	return useCrewMember('command-1', {
 		database: false,
-		tools: () => firstOfficerTools(),
+		tools: (run) => firstOfficerTools(run),
 	})
 }
 

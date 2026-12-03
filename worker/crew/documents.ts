@@ -22,6 +22,7 @@ export type SavedDocument =
 // a save from revision 0 lands, and it starts the document.
 export function checkSave(input: {
 	name: string
+	room: string
 	current: number | null
 	base: number
 	text: string
@@ -41,7 +42,7 @@ export function checkSave(input: {
 			error: `Nothing was saved: "${name}" is at revision ${current}, and this save started from revision ${base}. Read the current text, put your change into it, and save again from revision ${current}.`,
 		}
 	}
-	const max = documentMax(name)
+	const max = documentMax(name, input.room)
 	if (text.length > max) {
 		return {
 			ok: false,

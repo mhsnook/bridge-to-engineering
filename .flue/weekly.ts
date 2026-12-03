@@ -1,9 +1,5 @@
 import { READY_ROOM } from '../shared/crew'
 import { sharedRun } from '../worker/crew/runs'
-import {
-	reportRequestText,
-	type ReportRequestType,
-} from '../worker/crew/weekly-facts'
 import { deliver, roomFor } from './crew'
 
 // Asks command-1 for this week's brief in the Ready Room's conversation,
@@ -18,8 +14,3 @@ export async function requestBrief(attributes: Record<string, string>) {
 		sharedRun(READY_ROOM)
 	)
 }
-
-// Asks command-2 for the pre-meeting reports, when a meeting starts without
-// them. command-2 files them from its desk.
-export const requestReport = (request: ReportRequestType) =>
-	deliver('command-2', 'meeting.report', reportRequestText(request))

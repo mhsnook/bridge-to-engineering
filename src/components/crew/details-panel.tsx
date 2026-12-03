@@ -46,6 +46,7 @@ import { dayLabel } from '@/lib/format'
 import { CharacterEditor } from './character-editor'
 import {
 	CharterPanel,
+	OpenWorkCap,
 	ProjectRulesPanel,
 	WeeklySettings,
 } from './charter-panel'
@@ -254,7 +255,12 @@ export function DetailsPanel({
 								{
 									key: 'weekly',
 									title: 'Weekly meeting',
-									content: <WeeklySettings />,
+									content: (
+										<>
+											<WeeklySettings />
+											<OpenWorkCap />
+										</>
+									),
 								},
 							]
 						: []),

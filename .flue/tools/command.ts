@@ -3,16 +3,21 @@ import * as v from 'valibot'
 import {
 	crewKeys,
 	displayName,
+	WEEKLY_PLAN_MAX,
 	handleOf,
 	resolveHandle,
 } from '../../shared/crew'
 import type { RunKey } from '../../worker/crew/runs'
+import {
+	COACH,
+	LOG_ENTRY_MAX,
+	MEETING_SUMMARY_MAX,
+} from '../../shared/weekly-plan'
 import { roomFor, wake } from '../crew'
-import { requestReport } from '../weekly'
 import { assertBlocks, Text } from './posting'
 
 // The weekly cycle, which the first officer runs.
-export function firstOfficerTools() {
+export function firstOfficerTools(run: RunKey) {
 	const writeBrief = defineTool({
 		name: 'write_brief',
 		description:
@@ -49,26 +54,23 @@ export function firstOfficerTools() {
 	const startMeeting = defineTool({
 		name: 'start_meeting',
 		description:
-			'Mark the weekly meeting as started, when the admin asks for it anywhere but the "Start the weekly meeting" button. Then open the meeting in the Ready Room with post_to_shared_room.',
+			"Hold the weekly meeting with the admin when they ask for it anywhere but the \"Start the weekly meeting\" button (\"what have we got?\"). In a thread in your own room, that thread becomes the meeting; in your room itself, the meeting opens in a thread of its own and you continue there. In the meeting's thread it returns what the room counted: today's date and the last meeting's, your brief, each project's milestones and epics on GitHub with how far each epic's checklist is ticked, its focus and open work, what moved since the last meeting, the cap on open milestones and epics, parked follow-ups and feedback waiting, last week's plan, the end of the attention log, and the admin's coach prompt, which you follow. A meeting the admin started with the button already has all this in your briefing; call it there only to read the numbers again.",
 		input: v.object({}),
 		async run() {
-			const start = await (await roomFor()).recordMeetingStart()
-			if (!start.started) {
-				return 'No weekly meeting is due: there is no brief since the last meeting.'
-			}
-			if (start.report) await requestReport(start.report)
-			return start.report
-				? `The meeting is marked as started, and ${displayName('command-2')} is writing the pre-meeting reports. Open the meeting in the Ready Room.`
-				: 'The meeting is marked as started. Open it in the Ready Room.'
+			const begun = await (await roomFor()).beginMeeting(COACH, run)
+			if (!begun.ok) return begun.error
+			await wake(begun.wake, displayName(COACH))
+			return begun.text
 		},
 	})
 
 	const closeMeeting = defineTool({
 		name: 'close_meeting',
-		description:
-			'End the weekly meeting with the admin, once they say it is done. Posts the minutes in the Ready Room, then one message to each crew member you name, with their directive: the priority in a sentence, and any suggested edits as a short list, each marked as a command or a suggestion.',
+		description: `Close the weekly meeting once the admin agrees the plan. \`plan\` replaces the weekly plan, which every crew member reads at the top of every run: a Markdown list with an item for each day or pair of days, naming the project and the two or three items that matter (issues and pull requests as sunlo#12), an item for any break, then the advice, at most ${WEEKLY_PLAN_MAX} characters in all. \`log\` is this week's entry in the attention log: what shipped, what stayed open, signs of order or of thrash, and anything that fizzled. \`summary\` is one line for the Ready Room, which links the plan and this meeting. \`directives\` go to a crew member only where the plan gives them something specific: the priority in a sentence, and any suggested edits as a short list, each marked as a command or a suggestion.`,
 		input: v.object({
-			minutes: v.pipe(Text, v.maxLength(6000)),
+			plan: v.pipe(Text, v.maxLength(WEEKLY_PLAN_MAX)),
+			log: v.optional(v.pipe(Text, v.maxLength(LOG_ENTRY_MAX))),
+			summary: v.pipe(Text, v.maxLength(MEETING_SUMMARY_MAX)),
 			directives: v.optional(
 				v.array(
 					v.object({
@@ -82,20 +84,26 @@ export function firstOfficerTools() {
 		}),
 		durable: true,
 		async run({ data, step }) {
-			assertBlocks(data.minutes)
-			const wakes = await step.do('close', async () =>
+			assertBlocks(data.plan, 'saved')
+			if (data.log) assertBlocks(data.log, 'saved')
+			const closed = await step.do('close', async () =>
 				(await roomFor()).closeMeeting({
-					minutes: data.minutes,
+					agent: COACH,
+					run,
+					plan: data.plan,
+					log: data.log ?? null,
+					summary: data.summary.replace(/\s+/g, ' '),
 					directives: data.directives.flatMap((directive) => {
 						const to = resolveHandle(directive.to)
 						return to ? [{ to, text: directive.text }] : []
 					}),
 				})
 			)
+			if (!closed.ok) return closed.error
 			await step.do('wake', () =>
-				wake(wakes, displayName('command-1')).then(() => true)
+				wake(closed.wakes, displayName(COACH)).then(() => true)
 			)
-			return 'The meeting is closed, and the minutes and directives are in the Ready Room.'
+			return `The meeting is closed: [the weekly plan](${closed.plan})${closed.log ? ` and [the attention log](${closed.log})` : ''} are saved, and the Ready Room has a line that links them${closed.wakes.length ? ', with the directives' : ''}. Every crew member reads the plan from their next run. Tell the admin; they close the thread.`
 		},
 	})
 
@@ -127,37 +135,5 @@ export function scienceOfficerTools(run: RunKey) {
 			return { output: { id } }
 		},
 	})
-	const fileReport = defineTool({
-		name: 'file_report',
-		description:
-			"File the pre-meeting reports for this week's meeting, all in one call: one for each project you were asked about, each with the numbers behind the brief's agenda for that project, charts or tables where they help, and the caveats. Each goes in its project's room, folded to its title and opening lines, so lead with the finding. Only a project with a database reader gets one. Use this whenever the admin asks for a pre-meeting briefing too, so the meeting does not ask for a second one.",
-		input: v.object({
-			reports: v.pipe(
-				v.array(
-					v.object({
-						// A project's key.
-						project: v.pipe(v.string(), v.maxLength(60)),
-						title: v.pipe(Text, v.maxLength(140)),
-						body: v.pipe(Text, v.maxLength(12000)),
-					})
-				),
-				v.minLength(1),
-				v.maxLength(10)
-			),
-		}),
-		durable: true,
-		async run({ data, step }) {
-			for (const report of data.reports) assertBlocks(report.body)
-			const filed = await step.do('report', async () =>
-				(await roomFor()).fileReport(data.reports)
-			)
-			if (!filed.ok) return filed.error
-			// The reports first, then the first officer's read of them.
-			await step.do('first-officer', () =>
-				wake([filed.wake], displayName('command-2')).then(() => true)
-			)
-			return { output: { messageId: filed.wake.messageId } }
-		},
-	})
-	return [notePlaybook, fileReport]
+	return [notePlaybook]
 }
