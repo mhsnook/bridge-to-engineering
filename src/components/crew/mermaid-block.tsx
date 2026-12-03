@@ -22,6 +22,13 @@ const loadMermaid = () =>
 
 let drawings = 0
 
+type Drawn = {
+	missing: boolean
+	svg?: string
+	renderId?: string
+	image?: { url: string; width: number; height: number }
+}
+
 async function drawMermaid(source: string, mode: Mode) {
 	const mermaid = await loadMermaid()
 	// initialize() replaces the whole config, so every option goes in here;
@@ -126,6 +133,18 @@ async function withSketches(
 	return { drawn, missing }
 }
 
+// Opt in with localStorage.setItem('ready-room:diagrams', 'tldraw') and a
+// reload. Flowcharts, sequence, state and mindmap diagrams then draw as
+// tldraw shapes; every other kind, and any diagram with a sketch node,
+// draws with Mermaid as before.
+const wantsTldraw = () => {
+	try {
+		return localStorage.getItem('ready-room:diagrams') === 'tldraw'
+	} catch {
+		return false
+	}
+}
+
 const useMode = (): Mode => {
 	const { theme } = useTheme()
 	if (theme !== 'system') return theme
@@ -141,9 +160,15 @@ export function MermaidBlock({ source }: { source: string }) {
 	const queryClient = useQueryClient()
 	const { screens, sketchByNode } = sketchNodes(source)
 	const [viewing, setViewing] = useState<number | null>(null)
+	const tldraw = wantsTldraw() && screens.length === 0
 	const diagram = useQuery({
-		queryKey: ['mermaid', mode, source],
-		queryFn: async () => {
+		queryKey: ['mermaid', tldraw ? 'tldraw' : 'mermaid', mode, source],
+		queryFn: async (): Promise<Drawn> => {
+			if (tldraw) {
+				const { drawWithTldraw } = await import('./tldraw-mermaid')
+				const image = await drawWithTldraw(source, mode === 'dark')
+				if (image) return { image, missing: false }
+			}
 			void loadMermaid()
 			const { drawn, missing } = await withSketches(
 				source,
@@ -196,9 +221,21 @@ export function MermaidBlock({ source }: { source: string }) {
 				onClick={screens.length ? openSketch : undefined}
 				// Mermaid's strict mode sanitizes the SVG it returns.
 				dangerouslySetInnerHTML={
-					diagram.data ? { __html: diagram.data.svg } : undefined
+					diagram.data?.svg === undefined
+						? undefined
+						: { __html: diagram.data.svg }
 				}
-			/>
+			>
+				{diagram.data?.image && (
+					<img
+						src={diagram.data.image.url}
+						width={diagram.data.image.width}
+						height={diagram.data.image.height}
+						alt="Diagram"
+						className="mx-auto h-auto max-w-full"
+					/>
+				)}
+			</figure>
 			{screens.length > 0 && (
 				<>
 					<Button
