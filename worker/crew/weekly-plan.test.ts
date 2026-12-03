@@ -10,6 +10,7 @@ import {
 	capText,
 	endSession,
 	insertSession,
+	labelCounts,
 	logTail,
 	meetingFactsText,
 	meetingLine,
@@ -292,6 +293,7 @@ describe('what the room counted', () => {
 					{
 						project: 'sunlo',
 						repo: 'mhsnook/sunlo',
+						alerts: { bySeverity: { low: 1, critical: 2 }, complete: false },
 						milestones: [
 							{
 								title: 'Onboarding v2',
@@ -327,6 +329,9 @@ describe('what the room counted', () => {
 			'- Open epics (2): sunlo#3 "Onboarding epic" in "Onboarding v2", 4 of 7 steps ticked; sunlo#9 "Ideas", in no milestone, no checklist'
 		)
 		expect(text).not.toContain("the room's copy")
+		expect(text).toContain(
+			'- Open Dependabot alerts in mhsnook/sunlo: 3 or more (2 critical, 1 low).'
+		)
 		expect(text).toMatch(
 			/3 milestones and 2 epics are open.*over it: milestones by 1/
 		)
@@ -344,12 +349,39 @@ describe('what the room counted', () => {
 						repo: 'mhsnook/sunlo',
 						milestones: null,
 						epics: null,
+						alerts: { error: 'GitHub could not be read just now.' },
 					},
 				],
 			})
 		)
 		expect(failed).toContain('GitHub could not be read just now')
 		expect(failed).toContain('- Open epics (1): sunlo#3 "Item 3"')
+	})
+
+	it('counts open issues and pull requests by label, most first', () => {
+		const items = [
+			item(30, { kind: 'pr', labels: ['dependencies'] }),
+			item(31, { kind: 'pr', labels: ['dependencies', 'security'] }),
+			item(32, { labels: ['security'] }),
+			item(33, { labels: ['bug'], state: 'closed' }),
+			item(34, { project: 'tide', labels: ['dependencies'] }),
+		]
+		expect(labelCounts([...github, ...items], 'sunlo')).toEqual({
+			labels: [
+				{ label: 'dependencies', issues: 0, prs: 2 },
+				{ label: 'security', issues: 1, prs: 1 },
+				{ label: 'Epic', issues: 1, prs: 0 },
+			],
+			unlabelled: 4,
+		})
+		const all = [...github, ...items]
+		expect(
+			meetingFactsText(
+				factsInput({ github: all, facts: facts(undefined, all) })
+			)
+		).toContain(
+			'- Open by label: "dependencies" 2 pull requests; "security" 1 issue and 1 pull request; "Epic" 1 issue; 4 unlabelled.'
+		)
 	})
 
 	it('says when a project has no feedback source, or one that failed', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ALERTS_MAX, alertsRefusal, readAlerts } from './security'
+import { ALERTS_MAX, alertCounts, alertsRefusal, readAlerts } from './security'
 
 const raw = (number: number, severity: string, change: object = {}) => ({
 	number,
@@ -92,5 +92,19 @@ describe('reading two pages', () => {
 			raw(2, 'low'),
 		])
 		expect(alerts.map((alert) => alert.number)).toEqual([1, 2])
+	})
+})
+
+describe('alertCounts', () => {
+	it('counts every alert by severity, and says when the page was full', () => {
+		const many = Array.from({ length: 40 }, (_, at) => raw(at + 1, 'medium'))
+		expect(alertCounts([raw(99, 'high'), ...many], 41)).toEqual({
+			bySeverity: { high: 1, medium: 40 },
+			complete: false,
+		})
+		expect(alertCounts([raw(1, 'low')])).toEqual({
+			bySeverity: { low: 1 },
+			complete: true,
+		})
 	})
 })

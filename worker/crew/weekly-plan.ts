@@ -235,7 +235,44 @@ export type GithubPlanType = {
 		milestone: { title: string } | null
 		checklist: { done: number; total: number }
 	}> | null
+	// The open Dependabot alerts by severity, or why they could not be read
+	// (the App needs "Dependabot alerts: read").
+	alerts:
+		| { bySeverity: Record<string, number>; complete: boolean }
+		| { error: string }
 }
+
+// How many open issues and pull requests carry each label, most first, from
+// the room's copy: where security work and dependency bumps pile up.
+export function labelCounts(items: Array<GithubItemType>, project: string) {
+	const open = items.filter(
+		(item) => item.project === project && item.state === 'open'
+	)
+	const counts = new Map<string, { issues: number; prs: number }>()
+	let unlabelled = 0
+	for (const item of open) {
+		if (!item.labels.length) unlabelled++
+		for (const label of item.labels) {
+			const count = counts.get(label) ?? { issues: 0, prs: 0 }
+			if (item.kind === 'pr') count.prs++
+			else count.issues++
+			counts.set(label, count)
+		}
+	}
+	return {
+		labels: [...counts.entries()]
+			.map(([label, count]) => ({ label, ...count }))
+			.toSorted(
+				(a, b) =>
+					b.issues + b.prs - (a.issues + a.prs) ||
+					a.label.localeCompare(b.label)
+			),
+		unlabelled,
+	}
+}
+
+// How many labels a project's line names; the rest are counted.
+export const LABELS_MAX = 12
 
 export type MeetingFactsInput = {
 	facts: WeeklyFactsType
@@ -308,6 +345,37 @@ export function meetingFactsText(input: MeetingFactsInput) {
 		})
 	}
 
+	const labelLine = (key: string) => {
+		const { labels, unlabelled } = labelCounts(input.github, key)
+		const shown = labels.slice(0, LABELS_MAX)
+		const left = labels.length - shown.length
+		const count = (one: { issues: number; prs: number }) =>
+			[
+				one.issues ? plural(one.issues, 'issue', 'issues') : null,
+				one.prs ? plural(one.prs, 'pull request', 'pull requests') : null,
+			]
+				.filter(Boolean)
+				.join(' and ')
+		return `- Open by label: ${shown.map((one) => `${quoted(one.label)} ${count(one)}`).join('; ') || 'no labels'}${left ? `; and ${left} more labels` : ''}; ${unlabelled} unlabelled.`
+	}
+
+	// The open Dependabot alerts as GitHub has them now.
+	const alertLines = (key: string) =>
+		(input.plans ?? [])
+			.filter((plan) => plan.project === key)
+			.map((plan) => {
+				if ('error' in plan.alerts) {
+					return `- Dependabot alerts in ${plan.repo}: ${plan.alerts.error}`
+				}
+				const order = ['critical', 'high', 'medium', 'low']
+				const entries = Object.entries(plan.alerts.bySeverity).toSorted(
+					([a], [b]) =>
+						(order.indexOf(a) + 1 || 9) - (order.indexOf(b) + 1 || 9)
+				)
+				const total = entries.reduce((sum, [, n]) => sum + n, 0)
+				return `- Open Dependabot alerts in ${plan.repo}: ${total}${plan.alerts.complete ? '' : ' or more'}${entries.length ? ` (${entries.map(([severity, n]) => `${n} ${severity}`).join(', ')})` : ''}.`
+			})
+
 	const projectText = (project: ProjectFactsType) => {
 		const { focus } = project
 		const lines = [
@@ -334,10 +402,12 @@ export function meetingFactsText(input: MeetingFactsInput) {
 			)
 			lines.push(
 				...planLines(project),
+				...alertLines(project.key),
 				`- Open pull requests (${stale.length}), least recently touched first${list(stale, (item) => `${named(item)}, last touched ${ago(daysAgo(facts.now, item.updatedAt))}`)}`,
 				`- Since ${day(facts.since)}: ${plural(project.merged.length, 'pull request', 'pull requests')} merged${list(project.merged)}; ${plural(project.closed.length, 'issue', 'issues')} closed${list(project.closed)}; ${plural(project.moved.length, 'open item', 'open items')} touched.`,
 				`- ${project.planned.inFocus ? 'Open issues in the focus milestone' : 'Open issues in any milestone'} (${project.planned.items.length})${list(project.planned.items)}`,
-				`- Open issues in all: ${project.openIssues.length}`
+				`- Open issues in all: ${project.openIssues.length}`,
+				labelLine(project.key)
 			)
 		}
 		lines.push(

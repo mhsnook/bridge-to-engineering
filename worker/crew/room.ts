@@ -262,6 +262,7 @@ import {
 	MEETING_OPENING,
 } from '../../shared/weekly-plan'
 import { feedbackWaiting } from '../feedback'
+import { alertCounts, alertsRefusal } from './security'
 import {
 	dmOfRun,
 	dmRun,
@@ -2739,17 +2740,27 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					try {
 						const github = githubFor(this.env, repo)
 						if (!github) throw new Error('GitHub is not connected')
-						const [milestones, epics] = await Promise.all([
+						const [milestones, epics, alerts] = await Promise.all([
 							github.milestones('open'),
 							github.epics(),
+							github.dependabotAlerts().then(
+								(raw) => alertCounts(raw),
+								(error: unknown) => ({ error: alertsRefusal(error, repo) })
+							),
 						])
-						return { project: project.key, repo, milestones, epics }
+						return { project: project.key, repo, milestones, epics, alerts }
 					} catch (error) {
 						console.error(
 							`Could not read ${repo} for the weekly meeting`,
 							error
 						)
-						return { project: project.key, repo, milestones: null, epics: null }
+						return {
+							project: project.key,
+							repo,
+							milestones: null,
+							epics: null,
+							alerts: { error: 'GitHub could not be read just now.' },
+						}
 					}
 				})
 			)

@@ -58,14 +58,11 @@ const rank = (severity: string) => {
 	return at === -1 ? severityRank.length : at
 }
 
-// Alerts GitHub returned in a shape this code does not know are dropped,
-// and an alert read twice counts once.
-export function readAlerts(raw: Array<unknown>): {
-	alerts: Array<SecurityAlertType>
-	more: number
-} {
+// Every alert, most severe first. Alerts GitHub returned in a shape this
+// code does not know are dropped, and an alert read twice counts once.
+function parseAlerts(raw: Array<unknown>): Array<SecurityAlertType> {
 	const seen = new Set<number>()
-	const alerts = raw
+	return raw
 		.flatMap((one) => {
 			const parsed = RawAlertSchema.safeParse(one)
 			if (!parsed.success) return []
@@ -105,6 +102,14 @@ export function readAlerts(raw: Array<unknown>): {
 				rank(a.severity) - rank(b.severity) ||
 				a.openedAt.localeCompare(b.openedAt)
 		)
+}
+
+// What security_alerts hands over: at most ALERTS_MAX, and how many more.
+export function readAlerts(raw: Array<unknown>): {
+	alerts: Array<SecurityAlertType>
+	more: number
+} {
+	const alerts = parseAlerts(raw)
 	return {
 		alerts: alerts.slice(0, ALERTS_MAX),
 		more: Math.max(0, alerts.length - ALERTS_MAX),
@@ -128,4 +133,14 @@ export function alertsRefusal(error: unknown, repo: string) {
 		return `GitHub does not show ${repo} to the App. Check that the App is installed on it.`
 	}
 	return `GitHub would not list the alerts on ${repo}${status ? ` (${status})` : ''}. Try once more later.`
+}
+
+// One page of open alerts, counted by severity. `complete` is false when
+// GitHub had more than the page held.
+export function alertCounts(raw: Array<unknown>, page = 100) {
+	const bySeverity: Record<string, number> = {}
+	for (const alert of parseAlerts(raw)) {
+		bySeverity[alert.severity] = (bySeverity[alert.severity] ?? 0) + 1
+	}
+	return { bySeverity, complete: raw.length < page }
 }

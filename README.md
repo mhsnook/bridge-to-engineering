@@ -360,7 +360,7 @@ The weekly meeting is where you and Riker review the week and agree the plan for
   - the coach prompt;
   - how the meeting runs here: planning at the level of milestones and epics, cards, ticking off;
   - the brief, as he wrote it in the Ready Room;
-  - for each active project: the focus; its open milestones on GitHub, with due dates and how many of their issues are closed; its open epics, with their milestones and how many of each epic's checklist steps are ticked; open pull requests with the least recently touched first; what merged and closed since the last meeting (the last week when there was none, at most two); the open issues in the focus milestone; parked follow-ups waiting; and feedback waiting;
+  - for each active project: the focus; its open milestones on GitHub, with due dates and how many of their issues are closed; its open epics, with their milestones and how many of each epic's checklist steps are ticked; its open Dependabot alerts by severity; how many open issues and pull requests carry each label, from the room's copy, so security work and dependency bumps that pile up show; open pull requests with the least recently touched first; what merged and closed since the last meeting (the last week when there was none, at most two); the open issues in the focus milestone; parked follow-ups waiting; and feedback waiting;
   - the open milestones and epics across active projects against your cap;
   - last week's plan, and the latest entries of the attention log.
 
