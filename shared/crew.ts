@@ -614,6 +614,16 @@ export const isFlow = (card: CardType | null | undefined) =>
 // The step's picture now: its newest version, or the sketch it began as.
 export const currentSketch = (step: SketchType) => step.versions?.at(-1) ?? step
 
+// A card waiting on the admin's answer, as the room counts it
+// (worker/crew/cards.ts): one with actions, or a flow with a step not yet
+// approved.
+export const waitsOnAdmin = (message: CrewMessageType) =>
+	!!message.card &&
+	!message.answer &&
+	(message.card.actions.length > 0 ||
+		(message.card.layout === 'flow' &&
+			!!message.card.sketches?.some((step) => step.status == null)))
+
 // ---- The painter ------------------------------------------------------------
 
 // The image models product-2's painter can use, all through the Worker's AI

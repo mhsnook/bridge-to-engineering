@@ -273,6 +273,53 @@ describe('briefingText', () => {
 		expect(text).toContain('Recently answered:\n- Hide the streak?: "Yes"')
 	})
 
+	it("lists a thread's cards with the room's, and not as shared rooms'", () => {
+		const sketches = message({
+			body: 'Three takes',
+			place: 'thread:mhw1-root',
+			parent: 'mhw1-root',
+			author: 'product-2',
+			authorName: 'Keiko',
+			card: {
+				kind: 'sketches',
+				title: 'Onboarding',
+				actions: [{ id: 'sketch-1', label: 'Go with A' }],
+				ref: null,
+			},
+		})
+		const asked = message({
+			body: 'Hide it?',
+			place: 'project:sunlo',
+			author: 'product-2',
+			card: {
+				kind: 'question',
+				title: null,
+				actions: [{ id: 'option-1', label: 'Hide it' }],
+				ref: null,
+			},
+		})
+		const text = briefingText(
+			input('product-2', {
+				workspace: {
+					...input('product-2').workspace,
+					cards: [sketches, asked],
+				},
+				cards: {
+					where: 'your own room and its threads',
+					waiting: [sketches],
+					answered: [],
+				},
+			})
+		)
+		expect(text).toContain(
+			'## Cards in your own room and its threads\n\nWaiting on the admin:\n- [sketches, from Keiko] Onboarding (in thread mhw1-root)'
+		)
+		expect(text).toContain(
+			'Your cards in the shared rooms still waiting for an answer:\n- 2026-10-28 09:15 UTC: Hide it?'
+		)
+		expect(text).not.toContain('UTC: Onboarding')
+	})
+
 	it('gives the weekly cycle to the agent briefed with it only', () => {
 		const command: BriefingInput['command'] = {
 			weekly: { briefAt: null, meetingAt: null, timezone: 'Europe/Lisbon' },
