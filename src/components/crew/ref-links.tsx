@@ -19,7 +19,7 @@ import { RefCard } from './ref-card'
 
 const refLinkClass = 'text-primary-700 underline'
 
-// `block` is a link alone on its line (remarkCrew), which a document draws
+// `block` is a link alone in its paragraph (remarkCrew), which a document draws
 // as a chip.
 export function RefLink({
 	target,
@@ -59,7 +59,7 @@ export function RefLink({
 	}
 }
 
-// A document on a line of its own (`block`) is a chip with its current
+// A document alone in its paragraph (`block`) is a chip with its current
 // name, room and date. One in a sentence stays a link, with the author's
 // text, or the current name for empty text as in `[](doc:3)`, and a card on
 // hover.

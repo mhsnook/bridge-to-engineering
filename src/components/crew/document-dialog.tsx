@@ -9,7 +9,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Loader } from '@/components/ui/loader'
 import { READY_ROOM } from '../../../shared/crew'
-import { documentsQuery } from '@/lib/crew'
+import { documentQuery, documentsQuery } from '@/lib/crew'
 import { DocumentView } from './document-view'
 import { HandbookSuggestions } from './handbook-panel'
 import { Empty } from './workspace-parts'
@@ -70,23 +70,44 @@ export function DocumentDialog() {
 	)
 }
 
+// The document loads here, not by suspending, so a failed load shows in the
+// dialog instead of replacing the whole layout.
 function DocumentBody({ id }: { id: number }) {
-	const { data: summary, isPending } = useQuery({
+	const list = useQuery({
 		...documentsQuery(),
 		select: (documents) => documents.find((item) => item.id === id),
 	})
-	if (isPending) return <Loader className="mx-auto my-16 opacity-50" />
-	if (!summary) {
+	const document = useQuery({ ...documentQuery(id), enabled: !!list.data })
+	const error = list.error ?? document.error
+	if (error)
+		return <Notice title="This document did not load" text={error.message} />
+	if (list.isSuccess && !list.data) {
 		return (
-			<div className="space-y-3 p-6">
-				<DialogTitle>No such document</DialogTitle>
-				<Empty>No document has the id {id}.</Empty>
-			</div>
+			<Notice title="No such document" text={`No document has the id ${id}.`} />
+		)
+	}
+	if (!document.data) {
+		return (
+			<>
+				<DialogTitle className="sr-only">Document</DialogTitle>
+				<Loader className="mx-auto my-16 opacity-50" />
+			</>
 		)
 	}
 	return (
-		<DocumentView id={id}>
-			{summary.room === READY_ROOM && <HandbookSuggestions document={id} />}
+		// A link inside one document replaces `?doc=`; a fresh view for the
+		// next one starts it in read mode, not in the last one's editor.
+		<DocumentView key={id} id={id}>
+			{list.data?.room === READY_ROOM && <HandbookSuggestions document={id} />}
 		</DocumentView>
+	)
+}
+
+function Notice({ title, text }: { title: string; text: string }) {
+	return (
+		<div className="space-y-3 p-6">
+			<DialogTitle>{title}</DialogTitle>
+			<Empty>{text}</Empty>
+		</div>
 	)
 }

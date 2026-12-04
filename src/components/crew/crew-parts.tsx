@@ -147,7 +147,7 @@ const keepRefLinks = (url: string) =>
 	parseRef(url) ? url : defaultUrlTransform(url)
 
 // Agents write markdown, with GitHub's checklists and tables. @mentions
-// render bold, as in the design, a `doc:` link on its own line is a chip, a
+// render bold, as in the design, a `doc:` link alone in its paragraph is a chip, a
 // `doc:` link in a sentence or a "#854" shows a card on hover, and a fenced
 // block in a component's language (```chart, ```stats,
 // ```table, ```mermaid) renders as that component.

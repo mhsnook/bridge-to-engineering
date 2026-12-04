@@ -32,7 +32,14 @@ import { Empty } from './workspace-parts'
 
 type Mode =
 	| { kind: 'read' }
-	| { kind: 'edit'; base: number; draft: string; summary: string }
+	| {
+			kind: 'edit'
+			base: number
+			// The text the edit started from, to tell whether the draft changed.
+			start: string
+			draft: string
+			summary: string
+	  }
 	| { kind: 'revision'; revision: number }
 
 const fail = (error: Error) => toastError(error.message)
@@ -54,6 +61,7 @@ export function DocumentView({
 		setMode({
 			kind: 'edit',
 			base: document.revision,
+			start: document.text,
 			draft: document.text,
 			summary: '',
 		})
@@ -163,7 +171,7 @@ function DocumentEditor({
 		document.revision !== mode.base && !save.isPending && !save.isSuccess
 	const max = documentMax(document.name, document.room)
 	const unsaved =
-		(mode.draft !== document.text || mode.summary.trim() !== '') &&
+		(mode.draft !== mode.start || mode.summary.trim() !== '') &&
 		!save.isPending &&
 		!save.isSuccess
 	// Closing the dialog, by its button, Escape, a click outside or the back
