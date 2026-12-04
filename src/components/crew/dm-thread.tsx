@@ -306,7 +306,7 @@ export function ThreadPanel({
 			aria-label="Thread"
 			data-testid="crew-dm-thread"
 			data-key={root}
-			className="bg-background flex h-full w-full flex-col border-s md:w-xl"
+			className="bg-card flex h-full w-full flex-col border-s md:w-xl"
 		>
 			<div className="flex items-center gap-2 border-b px-4 py-3">
 				<div className="me-auto min-w-0">

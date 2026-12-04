@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { Info, MessagesSquare } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import { MessageScroller } from '@/components/ui/message-scroller'
 import {
 	adminAuthor,
@@ -34,7 +33,7 @@ import {
 } from '@/components/crew/dm-thread'
 import { AgentAvatar, WorkingMarker } from '@/components/crew/crew-parts'
 import { LiveRuns, useRunParts } from '@/components/crew/run-steps'
-import { MobileSidebarButton } from '@/components/crew/crew-sidebar'
+import { AddressBar, AddressBarButton } from '@/components/crew/address-bar'
 import { SidePanelSlot } from '@/components/crew/side-panel'
 import { RoomThreadCompose } from '@/components/crew/room-thread-compose'
 import { DetailsPanel, useDetailsPanel } from '@/components/crew/details-panel'
@@ -108,122 +107,118 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 		0
 	)
 	const openCount = thread.threads.filter((one) => !one.closedAt).length
+	// The details panel stays open under a thread or the thread list, hidden.
+	const detailsShown = details.open && !openThread && !listOpen
 
 	return (
-		<div className="flex h-full min-h-0">
-			<section className="@container flex min-w-0 flex-1 flex-col">
-				<header className="flex items-center gap-2 border-b px-4 py-3 @sm:gap-3">
-					<MobileSidebarButton />
-					<AgentAvatar agent={room} />
-					<div className="me-auto min-w-0">
-						<h1 className="truncate leading-tight font-semibold">
-							{roomNames[room]}
-						</h1>
-						<p className="text-muted-foreground truncate text-xs">
-							{crew[room].title}
-						</p>
-					</div>
-					<Button
-						variant="ghost"
-						data-testid="threads-button"
-						className="@max-sm:px-2.5"
-						aria-pressed={listOpen && !openThread}
-						onClick={() => {
-							if (openThread) openThreadIn(room, null)
-							setListOpen(!listOpen || !!openThread)
-						}}
-					>
-						<MessagesSquare /> <span className="@max-sm:sr-only">Threads</span>
-						{openCount > 0 && (
-							<span
-								className={
-									threadsUnread
-										? 'text-primary-700 text-xs font-semibold'
-										: 'text-muted-foreground text-xs'
-								}
-								data-testid="threads-count"
-							>
-								{threadsUnread || openCount}
-							</span>
-						)}
-					</Button>
-					<Button
-						variant="ghost"
-						data-testid="details-button"
-						className="@max-sm:px-2.5"
-						aria-pressed={details.open}
-						onClick={() => {
-							setListOpen(false)
-							if (!openThread) return details.toggle()
-							openThreadIn(room, null)
-							if (!details.open) details.toggle()
-						}}
-					>
-						<Info /> <span className="@max-sm:sr-only">Details</span>
-					</Button>
-				</header>
-				<MessageScroller
-					dependency={
-						thread.messages.length + working.length + liveSteps + streamed
-					}
+		<div className="flex h-full min-h-0 flex-col bg-neutral-50">
+			<AddressBar
+				icon={<AgentAvatar agent={room} size="sm" />}
+				title={roomNames[room]}
+				about={crew[room].title}
+			>
+				<AddressBarButton
+					label="Threads"
+					testId="threads-button"
+					pressed={listOpen && !openThread}
+					onClick={() => {
+						if (openThread) openThreadIn(room, null)
+						setListOpen(!listOpen || !!openThread)
+					}}
 				>
-					{thread.messages.length ? (
-						<RoomTimeline
-							messages={thread.messages}
-							replies={thread.replies}
-							myAuthor={myAuthor}
-							newSince={newSince}
-							runs={runs}
-							messageExtra={(message) => {
-								const one = threads.get(message.id)
-								if (one) {
-									return (
-										<ThreadFooter
-											thread={one}
-											replies={thread.replies[message.id] ?? []}
-											myAuthor={myAuthor}
-										/>
-									)
-								}
-								return message.thread || message.receipt ? null : (
-									<StartThreadButton room={room} message={message} />
-								)
-							}}
-						/>
-					) : (
-						<EmptyThread room={room} />
+					<MessagesSquare />
+					{openCount > 0 && (
+						<span
+							className={
+								threadsUnread
+									? 'text-primary-700 text-meta font-semibold'
+									: 'text-muted-foreground text-meta'
+							}
+							data-testid="threads-count"
+						>
+							{threadsUnread || openCount}
+						</span>
 					)}
-					<WorkingMarker agents={working} />
-					<LiveRuns runs={runs.live} />
-					<StreamingReply agent={room} />
-				</MessageScroller>
-				<RoomThreadCompose room={room} myAuthor={myAuthor} />
-			</section>
-			{openThread ? (
-				<SidePanelSlot>
-					<ThreadPanel
-						key={openThread}
-						room={room}
-						root={openThread}
-						myAuthor={myAuthor}
-						onClose={() => openThreadIn(room, null)}
-					/>
-				</SidePanelSlot>
-			) : listOpen ? (
-				<SidePanelSlot>
-					<ThreadList
-						room={room}
-						myAuthor={myAuthor}
-						onClose={() => setListOpen(false)}
-					/>
-				</SidePanelSlot>
-			) : (
-				details.open && (
+				</AddressBarButton>
+				<AddressBarButton
+					label="Details"
+					testId="details-button"
+					pressed={detailsShown}
+					onClick={() => {
+						if (detailsShown) return details.toggle()
+						setListOpen(false)
+						if (openThread) openThreadIn(room, null)
+						if (!details.open) details.toggle()
+					}}
+				>
+					<Info />
+				</AddressBarButton>
+			</AddressBar>
+			<div className="flex min-h-0 flex-1">
+				<section className="@container flex min-w-0 flex-1 flex-col">
+					<MessageScroller
+						dependency={
+							thread.messages.length + working.length + liveSteps + streamed
+						}
+					>
+						{thread.messages.length ? (
+							<RoomTimeline
+								messages={thread.messages}
+								replies={thread.replies}
+								myAuthor={myAuthor}
+								newSince={newSince}
+								runs={runs}
+								messageExtra={(message) => {
+									const one = threads.get(message.id)
+									if (one) {
+										return (
+											<ThreadFooter
+												thread={one}
+												replies={thread.replies[message.id] ?? []}
+												myAuthor={myAuthor}
+											/>
+										)
+									}
+									return message.thread || message.receipt ? null : (
+										<StartThreadButton room={room} message={message} />
+									)
+								}}
+							/>
+						) : (
+							<EmptyThread room={room} />
+						)}
+						<WorkingMarker agents={working} />
+						<LiveRuns runs={runs.live} />
+						<StreamingReply agent={room} />
+					</MessageScroller>
+					<RoomThreadCompose room={room} myAuthor={myAuthor} />
+				</section>
+				{openThread ? (
 					<SidePanelSlot>
-						<DetailsPanel room={room} onClose={details.close} />
+						<ThreadPanel
+							key={openThread}
+							room={room}
+							root={openThread}
+							myAuthor={myAuthor}
+							onClose={() => openThreadIn(room, null)}
+						/>
 					</SidePanelSlot>
-				)
-			)}
+				) : listOpen ? (
+					<SidePanelSlot>
+						<ThreadList
+							room={room}
+							myAuthor={myAuthor}
+							onClose={() => setListOpen(false)}
+						/>
+					</SidePanelSlot>
+				) : (
+					details.open && (
+						<SidePanelSlot>
+							<DetailsPanel room={room} onClose={details.close} />
+						</SidePanelSlot>
+					)
+				)}
+			</div>
 		</div>
 	)
 }

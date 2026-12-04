@@ -230,7 +230,7 @@ function ProjectPicker({
 	return (
 		<nav
 			aria-label="Project"
-			className="bg-card flex flex-wrap gap-1 rounded-2xl border p-1"
+			className="bg-card flex flex-wrap gap-1 rounded-lg border p-1"
 		>
 			{able.map((key) => (
 				<Link
@@ -241,7 +241,7 @@ function ProjectPicker({
 					data-key={key}
 					aria-current={key === project ? 'page' : undefined}
 					className={cn(
-						'rounded-xl px-3 py-1 text-sm',
+						'rounded-md px-3 py-1 text-sm',
 						key === project
 							? 'bg-primary-700 text-paper'
 							: 'hover:bg-neutral-200'
@@ -258,7 +258,7 @@ function RangePicker({ project, days }: { project: string; days: RangeDays }) {
 	return (
 		<nav
 			aria-label="Date range"
-			className="bg-card flex gap-1 rounded-2xl border p-1"
+			className="bg-card flex gap-1 rounded-lg border p-1"
 		>
 			{rangeOptions.map((option) => (
 				<Link
@@ -269,7 +269,7 @@ function RangePicker({ project, days }: { project: string; days: RangeDays }) {
 					data-key={option}
 					aria-current={option === days ? 'page' : undefined}
 					className={cn(
-						'rounded-xl px-3 py-1 text-sm',
+						'rounded-md px-3 py-1 text-sm',
 						option === days
 							? 'bg-primary-700 text-paper'
 							: 'hover:bg-neutral-200'

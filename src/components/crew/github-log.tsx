@@ -200,7 +200,7 @@ function MergeTicks({
 	return (
 		<Tooltip>
 			<TooltipTrigger
-				className={cn('shrink-0 rounded-2xl', className)}
+				className={cn('shrink-0 rounded-lg', className)}
 				aria-label={label}
 				data-testid="crew-github-ticks"
 				data-state={state}
@@ -387,7 +387,7 @@ export function GithubItemCard({
 			<div className="text-muted-foreground flex items-center gap-2 text-xs">
 				<span
 					className={cn(
-						'inline-flex items-center gap-1 rounded-2xl px-2 py-0.5 font-medium capitalize',
+						'inline-flex items-center gap-1 rounded-lg px-2 py-0.5 font-medium capitalize',
 						stateClasses[item.kind][item.state]
 					)}
 				>

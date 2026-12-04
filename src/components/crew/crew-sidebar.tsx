@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useRouteContext, useRouterState } from '@tanstack/react-router'
 import {
 	BarChart3,
-	FolderGit2,
+	FolderCog,
 	LogOut,
 	Menu,
 	MessageSquareText,
@@ -42,8 +42,7 @@ import {
 } from '@/lib/crew'
 import { projectsQuery } from '@/lib/projects'
 import { focusQuery } from '@/lib/focus'
-import { AdminAvatar, AgentAvatar } from './crew-parts'
-import { shortWhen } from '@/lib/format'
+import { AdminAvatar, AgentAvatar, ProjectAvatar } from './crew-parts'
 
 // Zero until the admin first opens the timeline: a room they have never
 // read shows no count, however much is in it.
@@ -59,6 +58,8 @@ const previewOf = (message: CrewMessageType, myAuthor: string) =>
 const imagesNote = (count: number) =>
 	count === 1 ? 'an image' : `${count} images`
 
+// The app's frame: dark in both modes, like a browser's chrome around the
+// light page.
 export function CrewSidebar({ onNavigate }: { onNavigate?: () => void }) {
 	const { me } = useRouteContext({ from: '/_admin' })
 	const email = me.email
@@ -69,23 +70,47 @@ export function CrewSidebar({ onNavigate }: { onNavigate?: () => void }) {
 		select: (state) => state.location.pathname,
 	})
 	return (
-		<nav aria-label="The crew" className="flex h-full flex-col">
-			<div className="px-5 py-4 font-semibold">Ready Room</div>
-			<div className="flex-1 space-y-3 overflow-y-auto px-2">
-				<ul className="space-y-1">
+		<nav
+			aria-label="The crew"
+			className="bg-chrome text-chrome-foreground flex h-full flex-col"
+		>
+			<div className="flex items-center gap-2.5 px-5 pt-5 pb-4">
+				<span aria-hidden className="bg-chrome-accent h-2 w-6 rounded-full" />
+				<span className="font-wordmark text-chrome-accent text-[22px] leading-none font-semibold tracking-[.16em]">
+					READY ROOM
+				</span>
+			</div>
+			<div className="flex-1 space-y-4 overflow-y-auto px-2.5 pb-3">
+				<ul>
 					<SharedRoomItem
 						place={READY_ROOM}
+						avatar={<AgentAvatar agent="crew" size="sm" />}
 						name="Ready Room"
 						here={pathname === '/'}
 						myAuthor={myAuthor}
 						onNavigate={onNavigate}
 					/>
 				</ul>
-				<SidebarSection title="Projects">
+				<SidebarSection
+					title="Projects"
+					action={
+						<Link
+							to="/projects"
+							onClick={onNavigate}
+							data-testid="projects-link"
+							aria-label="Projects"
+							title="Projects"
+							className="text-chrome-muted hover:text-chrome-foreground -my-1 rounded p-1"
+						>
+							<FolderCog className="size-3.5" />
+						</Link>
+					}
+				>
 					{(projects ?? []).map((project) => (
 						<SharedRoomItem
 							key={project.key}
 							place={projectPlace(project.key)}
+							avatar={<ProjectAvatar project={project} />}
 							name={project.name}
 							parked={focus?.some(
 								(item) =>
@@ -97,7 +122,7 @@ export function CrewSidebar({ onNavigate }: { onNavigate?: () => void }) {
 						/>
 					))}
 				</SidebarSection>
-				<SidebarSection title="Direct messages">
+				<SidebarSection title="Crew">
 					{roomKeys.map((room) => (
 						<AgentRoomItem
 							key={room}
@@ -108,82 +133,119 @@ export function CrewSidebar({ onNavigate }: { onNavigate?: () => void }) {
 						/>
 					))}
 				</SidebarSection>
-			</div>
-			<div className="space-y-2 border-t px-4 py-3 text-sm">
-				<div className="flex flex-wrap gap-x-4 gap-y-1">
-					<Link
-						to="/projects"
-						onClick={onNavigate}
-						data-testid="projects-link"
-						className="text-muted-foreground hover:text-foreground flex items-center gap-1"
-					>
-						<FolderGit2 className="size-4" /> Projects
-					</Link>
-					<Link
+				<ul>
+					<UtilityLink
 						to="/activity"
-						onClick={onNavigate}
-						className="text-muted-foreground hover:text-foreground flex items-center gap-1"
-					>
-						<BarChart3 className="size-4" /> Activity
-					</Link>
-					<Link
+						icon={<BarChart3 />}
+						label="Activity"
+						onNavigate={onNavigate}
+					/>
+					<UtilityLink
 						to="/feedback"
-						onClick={onNavigate}
-						data-testid="admin-feedback-link"
-						className="text-muted-foreground hover:text-foreground flex items-center gap-1"
-					>
-						<MessageSquareText className="size-4" /> Feedback
-					</Link>
-				</div>
-				<div className="flex items-center gap-2">
-					<AdminAvatar name={email} />
-					<span className="text-muted-foreground min-w-0 flex-1 truncate">
-						{email}
-					</span>
-					<Button variant="ghost" size="icon" asChild>
-						<Link
-							to="/settings"
-							onClick={onNavigate}
-							aria-label="Settings"
-							title="Settings"
-							data-testid="settings-link"
-						>
-							<Settings />
-						</Link>
-					</Button>
-					<Button
-						variant="ghost"
-						size="icon"
-						aria-label="Sign out"
-						onClick={signOut}
-					>
-						<LogOut />
-					</Button>
-				</div>
+						icon={<MessageSquareText />}
+						label="Feedback"
+						testId="admin-feedback-link"
+						onNavigate={onNavigate}
+					/>
+				</ul>
+			</div>
+			<div className="text-chrome-muted flex flex-wrap gap-x-4 gap-y-1 px-5 pb-2.5 text-[11.5px]">
+				<span className="flex items-center gap-1.5">
+					<span className="bg-chrome-accent size-2.5 rounded-full" />
+					unread
+				</span>
+				<span className="flex items-center gap-1.5">
+					<span className="border-chrome-muted size-2.5 rounded-full border" />
+					cards for you
+				</span>
+			</div>
+			<div className="border-chrome-border mx-2.5 flex items-center gap-2.5 border-t px-2.5 py-3">
+				<AdminAvatar name={email} size="sm" />
+				<span className="min-w-0 flex-1 truncate text-[13px]">{email}</span>
+				<Link
+					to="/settings"
+					onClick={onNavigate}
+					aria-label="Settings"
+					title="Settings"
+					data-testid="settings-link"
+					className={chromeIconButton}
+				>
+					<Settings />
+				</Link>
+				<button
+					type="button"
+					aria-label="Sign out"
+					title="Sign out"
+					onClick={signOut}
+					className={chromeIconButton}
+				>
+					<LogOut />
+				</button>
 			</div>
 		</nav>
 	)
 }
 
+const chromeIconButton =
+	'text-chrome-muted hover:bg-chrome-active hover:text-chrome-foreground data-[status=active]:bg-chrome-active data-[status=active]:text-chrome-accent grid size-7 shrink-0 cursor-pointer place-items-center rounded-md [&_svg]:size-4'
+
+const rowClass =
+	'hover:bg-chrome-active/60 data-[status=active]:bg-chrome-active flex h-9 items-center gap-3 rounded-md px-3 data-[status=active]:font-semibold data-[status=active]:text-white'
+
 function SidebarSection({
 	title,
+	action,
 	children,
 }: {
 	title: string
+	action?: ReactNode
 	children: ReactNode
 }) {
 	return (
 		<section>
-			<h2 className="text-muted-foreground px-3 pb-1 text-xs font-semibold tracking-wide uppercase">
-				{title}
-			</h2>
-			<ul className="space-y-1">{children}</ul>
+			<div className="flex items-center justify-between px-3 pb-1">
+				<h2 className="text-chrome-muted text-xs font-semibold">{title}</h2>
+				{action}
+			</div>
+			<ul>{children}</ul>
 		</section>
+	)
+}
+
+function UtilityLink({
+	to,
+	icon,
+	label,
+	testId,
+	onNavigate,
+}: {
+	to: '/activity' | '/feedback'
+	icon: ReactNode
+	label: string
+	testId?: string
+	onNavigate?: () => void
+}) {
+	return (
+		<li>
+			<Link
+				to={to}
+				onClick={onNavigate}
+				data-testid={testId}
+				className={cn(
+					rowClass,
+					'text-chrome-muted hover:text-chrome-foreground [&_svg]:size-4'
+				)}
+			>
+				<span className="grid size-5 place-items-center">{icon}</span>
+				{label}
+			</Link>
+		</li>
 	)
 }
 
 function SharedRoomItem({
 	place,
+	avatar,
 	name,
 	parked = false,
 	here,
@@ -191,6 +253,7 @@ function SharedRoomItem({
 	onNavigate,
 }: {
 	place: SharedPlaceType
+	avatar: ReactNode
 	name: string
 	parked?: boolean
 	here: boolean
@@ -202,13 +265,13 @@ function SharedRoomItem({
 	const last = messages.at(-1)
 	return (
 		<SidebarItem
-			avatar={<AgentAvatar agent="crew" />}
+			avatar={avatar}
 			name={name}
 			preview={
 				last ? previewOf(last, myAuthor) : 'Nobody has said anything yet'
 			}
-			when={last?.at}
 			unread={here ? 0 : unreadCount(messages, room?.seenAt ?? null, myAuthor)}
+			note={parked ? 'parked' : undefined}
 			parked={parked}
 			target={place}
 			onNavigate={onNavigate}
@@ -231,12 +294,13 @@ function AgentRoomItem({
 	const { data: thread } = useQuery(threadQuery(agent))
 	const last = thread?.messages.at(-1)
 	const { active } = crew[agent]
+	const working = isWorkingIn(crewRoom?.statuses[agent], inOwnRoom)
 	return (
 		<SidebarItem
-			avatar={<AgentAvatar agent={agent} />}
+			avatar={<AgentAvatar agent={agent} size="sm" />}
 			name={roomNames[agent]}
 			preview={
-				isWorkingIn(crewRoom?.statuses[agent], inOwnRoom)
+				working
 					? 'Working…'
 					: last
 						? previewOf(last, myAuthor)
@@ -244,7 +308,8 @@ function AgentRoomItem({
 							? crew[agent].title
 							: 'Has not started yet'
 			}
-			when={last?.at}
+			note={working ? 'working…' : active ? undefined : 'not started'}
+			working={working}
 			unread={
 				here || !thread
 					? 0
@@ -268,7 +333,8 @@ function SidebarItem({
 	avatar,
 	name,
 	preview,
-	when,
+	note,
+	working = false,
 	unread,
 	cards = 0,
 	dim = false,
@@ -278,8 +344,11 @@ function SidebarItem({
 }: {
 	avatar: ReactNode
 	name: string
+	// The last message, shown on hover.
 	preview: string
-	when?: string
+	// A word after the name: "parked", "not started", "working…".
+	note?: string
+	working?: boolean
 	unread: number
 	// Cards that wait on the admin.
 	cards?: number
@@ -297,62 +366,47 @@ function SidebarItem({
 				data-testid="crew-sidebar-item"
 				data-key={target}
 				data-parked={parked || undefined}
+				title={preview.replaceAll('**', '').replace(/\s+/g, ' ')}
 				activeOptions={{ exact: true, includeSearch: false }}
-				className={cn(
-					'flex items-center gap-3 rounded-2xl px-3 py-2 hover:bg-neutral-100 data-[status=active]:bg-neutral-200',
-					parked && 'opacity-60'
-				)}
+				className={cn(rowClass, (dim || parked) && 'text-chrome-muted')}
 			>
 				{avatar}
-				<span className="min-w-0 flex-1">
-					<span className="flex items-baseline justify-between gap-2">
-						<span className="truncate font-semibold">{name}</span>
-						{parked && (
-							<span className="me-auto shrink-0 text-xs text-neutral-600">
-								parked
-							</span>
+				<span className="min-w-0 flex-1 truncate">{name}</span>
+				{note && (
+					<span
+						className={cn(
+							'shrink-0 text-[11.5px] font-normal',
+							working ? 'text-chrome-accent' : 'text-chrome-muted'
 						)}
-						{when && (
-							<span className="shrink-0 text-xs text-neutral-600">
-								{shortWhen(when)}
-							</span>
-						)}
+					>
+						{note}
 					</span>
-					<span className="flex items-center justify-between gap-2">
-						<span
-							className={cn(
-								'text-neutral-600 truncate text-sm',
-								dim && 'italic'
-							)}
-						>
-							{preview.replaceAll('**', '').replace(/\s+/g, ' ')}
-						</span>
-						<span className="flex shrink-0 gap-1">
-							{cards > 0 && (
-								<span
-									className="border-primary-700 text-primary-800 rounded-full border px-1.5 text-xs font-semibold"
-									title={`${cards} ${cards === 1 ? 'card waits' : 'cards wait'} on you`}
-									data-testid="crew-sidebar-cards"
-								>
-									{cards}
-								</span>
-							)}
-							{unread > 0 && (
-								<span
-									className="bg-primary-700 text-paper rounded-full px-1.5 text-xs font-semibold"
-									title={`${unread} unread`}
-									data-testid="crew-sidebar-unread"
-								>
-									{unread}
-								</span>
-							)}
-						</span>
+				)}
+				{cards > 0 && (
+					<span
+						className={cn(countPill, 'border-chrome-muted border')}
+						title={`${cards} ${cards === 1 ? 'card waits' : 'cards wait'} on you`}
+						data-testid="crew-sidebar-cards"
+					>
+						{cards}
 					</span>
-				</span>
+				)}
+				{unread > 0 && (
+					<span
+						className={cn(countPill, 'bg-chrome-accent text-chrome')}
+						title={`${unread} unread`}
+						data-testid="crew-sidebar-unread"
+					>
+						{unread}
+					</span>
+				)}
 			</Link>
 		</li>
 	)
 }
+
+const countPill =
+	'grid h-[18px] min-w-[18px] shrink-0 place-items-center rounded-full px-1 text-[11px] leading-none font-semibold'
 
 const sidebarLink = (target: RoomKey | SharedPlaceType) => {
 	if (target === READY_ROOM) return { to: '/' as const }
@@ -380,7 +434,10 @@ export function MobileSidebarButton() {
 			>
 				<Menu />
 			</SheetTrigger>
-			<SheetContent side="left" className="w-80 bg-neutral-50 p-0">
+			<SheetContent
+				side="left"
+				className="bg-chrome text-chrome-foreground w-72 border-none p-0"
+			>
 				<SheetTitle className="sr-only">The crew</SheetTitle>
 				<CrewSidebar onNavigate={() => setOpen(false)} />
 			</SheetContent>

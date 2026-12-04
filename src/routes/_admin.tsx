@@ -22,7 +22,7 @@ function CrewLayout() {
 	return (
 		<div className="flex h-dvh">
 			<CrewLive />
-			<aside className="hidden w-72 shrink-0 border-e bg-neutral-50 md:block">
+			<aside className="bg-chrome hidden w-61 shrink-0 md:block">
 				<CrewSidebar />
 			</aside>
 			<main className="flex min-w-0 flex-1 flex-col overflow-y-auto">

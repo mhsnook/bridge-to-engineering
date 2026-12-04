@@ -225,6 +225,7 @@ export const isCrewKey = (value: string): value is CrewKey =>
 
 // A message's author: a crew key, or this for an admin.
 export const adminAuthor = (uid: string) => `admin:${uid}`
+export const isAdminAuthor = (author: string) => author.startsWith('admin:')
 
 // The handle people and agents write for a crew member: its name, lower-cased,
 // with only letters, digits and hyphens kept.

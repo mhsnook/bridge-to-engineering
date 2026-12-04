@@ -40,7 +40,7 @@ const Message = ({
 			data-slot="message"
 			data-align={align}
 			className={cn(
-				'flex w-full items-end gap-2',
+				'flex w-full items-start gap-3',
 				align === 'end' ? 'flex-row-reverse' : 'flex-row',
 				className
 			)}
@@ -52,8 +52,7 @@ const Message = ({
 )
 
 /**
- * The avatar slot. Anchors to the bottom of the row so it sits beside the last
- * line of the bubble rather than floating next to the header.
+ * The avatar slot, level with the header.
  */
 const MessageAvatar = ({
 	className,
@@ -61,7 +60,7 @@ const MessageAvatar = ({
 }: React.ComponentProps<'div'>) => (
 	<div
 		data-slot="message-avatar"
-		className={cn('mb-1 shrink-0 self-end', className)}
+		className={cn('mt-0.5 shrink-0', className)}
 		{...props}
 	/>
 )
@@ -75,7 +74,7 @@ const MessageContent = ({
 		<div
 			data-slot="message-content"
 			className={cn(
-				'flex min-w-0 flex-1 flex-col gap-1',
+				'flex min-w-0 flex-1 flex-col gap-0.5',
 				align === 'end' ? 'items-end' : 'items-start',
 				className
 			)}
@@ -93,7 +92,7 @@ const MessageHeader = ({
 		<div
 			data-slot="message-header"
 			className={cn(
-				'text-muted-foreground flex items-center gap-2 px-1 text-xs',
+				'text-muted-foreground text-meta flex items-baseline gap-2',
 				align === 'end' ? 'flex-row-reverse text-end' : 'flex-row',
 				className
 			)}
@@ -111,7 +110,7 @@ const MessageFooter = ({
 		<div
 			data-slot="message-footer"
 			className={cn(
-				'text-muted-foreground flex items-center gap-2 px-1 text-xs',
+				'text-muted-foreground text-meta flex items-baseline gap-2',
 				align === 'end' ? 'flex-row-reverse text-end' : 'flex-row',
 				className
 			)}
@@ -146,7 +145,7 @@ const MessageMarker = ({
 	<div
 		data-slot="message-marker"
 		className={cn(
-			'text-muted-foreground flex w-full items-center gap-3 py-1 text-xs',
+			'text-muted-foreground text-meta flex w-full items-center gap-3 py-1',
 			className
 		)}
 		{...props}

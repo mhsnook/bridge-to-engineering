@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
 import { Slot } from '@/lib/slot'
 
 /**
- * The message surface — the coloured pill a message sits in. Modelled on
+ * The message surface: plain text on the page, or a tinted box. Modelled on
  * shadcn's Bubble (ui.shadcn.com/docs/components/base/bubble), restyled onto
  * our flipping palette: shade numbers only, no opacity tints, and `text-paper`
  * on every filled surface.
@@ -14,7 +14,7 @@ import { Slot } from '@/lib/slot'
  * in `./message`.
  */
 const bubbleVariants = cva(
-	'w-fit max-w-[80%] px-4 py-2 text-sm break-words whitespace-pre-wrap',
+	'w-fit max-w-[80%] px-3 py-2 text-body break-words whitespace-pre-wrap',
 	{
 		variants: {
 			variant: {
@@ -23,22 +23,26 @@ const bubbleVariants = cva(
 				// names that appear literally in the source.
 				primary: 'bg-primary-700 text-paper',
 				soft: 'bg-primary-100 text-primary-900',
-				accent: 'bg-accent-100 text-accent-900',
 				muted: 'bg-muted text-foreground',
 				outline: 'border-border bg-card text-foreground border',
 				// Unframed. For a message whose content brings its own card —
 				// a phrase preview, a playlist — where a second frame would read
 				// as a box inside a box.
 				ghost: 'w-full max-w-full bg-transparent p-0',
+				// A message as plain text on the page, the timeline's default.
+				plain: 'bg-transparent p-0',
+				// A question that waits on the admin's answer.
+				waiting: 'bg-waiting text-foreground',
 			},
 			align: {
-				start: 'me-auto rounded-2xl rounded-es-sm',
-				end: 'ms-auto rounded-2xl rounded-ee-sm',
+				start: 'me-auto rounded-lg',
+				end: 'ms-auto rounded-lg',
 			},
 		},
 		compoundVariants: [
 			// A ghost bubble has no surface, so it has no corner to flatten.
 			{ variant: 'ghost', className: 'rounded-none' },
+			{ variant: 'plain', className: 'rounded-none' },
 		],
 		defaultVariants: {
 			variant: 'muted',

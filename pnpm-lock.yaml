@@ -17,8 +17,11 @@ importers:
       '@flue/runtime':
         specifier: ^2.3.0
         version: 2.3.1(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.6)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(typescript@6.0.3)(undici@7.30.2)(ws@8.23.0)(zod@4.6.7)
-      '@fontsource-variable/atkinson-hyperlegible-next':
-        specifier: ^5.2.6
+      '@fontsource/antonio':
+        specifier: ^5.3.0
+        version: 5.3.0
+      '@fontsource/barlow':
+        specifier: ^5.3.0
         version: 5.3.0
       '@modelcontextprotocol/sdk':
         specifier: 1.32.1
@@ -825,8 +828,11 @@ packages:
     peerDependencies:
       vite: ^8.0.0
 
-  '@fontsource-variable/atkinson-hyperlegible-next@5.3.0':
-    resolution: {integrity: sha512-UnLzNUy1RWoLDfydAatP4NaRm99X/WbQEph7q/PymJnCFIOOwKOx3pBmp5ys8trO0dM+CKGuJgeZP9fAR4mQpA==}
+  '@fontsource/antonio@5.3.0':
+    resolution: {integrity: sha512-LB0XN3BDXKLWsHaR9qouHKGs6PT7NhVmIOPv+a3Kv8UpZSZs67lLH7vX99pOXE0v0rh9bToJQWqvO6X0fiVKxA==}
+
+  '@fontsource/barlow@5.3.0':
+    resolution: {integrity: sha512-tGR0y6QObRtKv71MOth44222+mdNFM/ZWFWDV1VLzNbG4oK9PNRlyJzmkck4vHAi9ibHBXgt4SlY51amFP55CA==}
 
   '@google/genai@3.6.1':
     resolution: {integrity: sha512-DQIkZkl+VoZc+RUSaJ41vRuywjQDpP0t/oUf5/ddQhNW6JsPjVULW2EgHmuJ1mrr6ACtrmUdPlqtNXF1yfKySg==}
@@ -5504,7 +5510,9 @@ snapshots:
       - ws
       - zod
 
-  '@fontsource-variable/atkinson-hyperlegible-next@5.3.0': {}
+  '@fontsource/antonio@5.3.0': {}
+
+  '@fontsource/barlow@5.3.0': {}
 
   '@google/genai@3.6.1(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.6)(zod@4.6.7))':
     dependencies:

@@ -1,5 +1,10 @@
-@import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
-@import '@fontsource-variable/atkinson-hyperlegible-next/wght-italic.css';
+@import '@fontsource/barlow/400.css';
+@import '@fontsource/barlow/400-italic.css';
+@import '@fontsource/barlow/500.css';
+@import '@fontsource/barlow/600.css';
+@import '@fontsource/barlow/700.css';
+@import '@fontsource/barlow/700-italic.css';
+@import '@fontsource/antonio/600.css';
 @import 'tailwindcss';
 @import './theme.css';
 
@@ -11,17 +16,15 @@
 
 /* ShadCN's named surface tokens, built from the palettes in theme.css.
    Because the palettes flip, most of these need one definition rather than
-   two — `--muted: var(--color-neutral-100)` is a pale grey in light mode and
-   a dark one in dark mode on its own. Only the tokens that must NOT flip are
-   repeated in the `.dark` block below. */
+   two: `--muted: var(--color-neutral-100)` is a pale grey in light mode and
+   a dark one in dark mode on its own. */
 :root {
+	/* The page. The timeline's column is neutral-50 and cards are paper. */
 	--background: var(--color-neutral-100);
-	/* Neutral, not primary — purple-900 is saturated enough to tint body
-	   text noticeably. */
-	--foreground: var(--color-neutral-800);
+	--foreground: var(--color-neutral-900);
 	/* Paper, not a palette shade. A card has to sit ABOVE the page in both
-	   modes, and "above" is lighter either way — which is not something a
-	   flipping shade can express relative to a flipping page. */
+	   modes, and "above" is lighter either way, which a flipping shade
+	   cannot express against a flipping page. */
 	--card: var(--paper);
 	--card-foreground: var(--color-neutral-900);
 	--popover: var(--paper);
@@ -29,49 +32,17 @@
 	--secondary: var(--color-neutral-100);
 	--secondary-foreground: var(--color-neutral-800);
 	--muted: var(--color-neutral-100);
-	--muted-foreground: var(--color-neutral-500);
+	--muted-foreground: var(--color-neutral-600);
 	--destructive: var(--color-danger-600);
 	--destructive-foreground: var(--paper);
-	--border: oklch(
-		from light-dark(var(--color-purple-200), var(--color-purple-800)) l c
-			var(--hue, h)
-	);
+	--border: var(--color-neutral-200);
 	--input: var(--color-neutral-200);
-	--ring: oklch(
-		from light-dark(var(--color-purple-500), var(--color-purple-500)) l c
-			var(--hue, h)
-	);
-	--chart-1: oklch(
-		from light-dark(var(--color-purple-500), var(--color-purple-500)) l c
-			var(--hue, h)
-	);
-	--chart-2: oklch(
-		from light-dark(var(--color-teal-500), var(--color-teal-500)) l c
-			var(--hue, h)
-	);
+	--ring: var(--color-primary-500);
+	--chart-1: var(--color-primary-600);
+	--chart-2: var(--color-primary-300);
 	--chart-3: var(--color-info-600);
 	--chart-4: var(--color-warning-500);
 	--chart-5: var(--color-danger-500);
-	--sidebar-background: var(--paper);
-	--sidebar-foreground: var(--color-neutral-700);
-	--sidebar-primary: oklch(
-		from light-dark(var(--color-purple-700), var(--color-purple-300)) l c
-			var(--hue, h)
-	);
-	--sidebar-primary-foreground: var(--paper);
-	--sidebar-accent: oklch(
-		from light-dark(var(--color-teal-100), var(--color-teal-900)) l c
-			var(--hue, h)
-	);
-	--sidebar-accent-foreground: oklch(
-		from light-dark(var(--color-teal-800), var(--color-teal-200)) l c
-			var(--hue, h)
-	);
-	--sidebar-border: var(--color-neutral-200);
-	--sidebar-ring: oklch(
-		from light-dark(var(--color-purple-500), var(--color-purple-500)) l c
-			var(--hue, h)
-	);
 	--shadow-color-1: rgba(0, 0, 0, 0.05);
 	--shadow-color-2: rgba(0, 0, 0, 0.1);
 	--shadow-color-3: rgba(0, 0, 0, 0.25);
@@ -90,10 +61,17 @@
 	--breakpoint-md: 768px;
 	--breakpoint-lg: 1024px;
 
-	--font-atkinson:
-		'Atkinson Hyperlegible Next Variable', -apple-system, BlinkMacSystemFont,
-		'Segoe UI', 'Helvetica Neue', Oxygen-Sans, Cantarell, sans-serif;
-	--font-sans: var(--font-atkinson);
+	--font-sans:
+		'Barlow', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue',
+		Oxygen-Sans, Cantarell, sans-serif;
+	--font-wordmark: 'Antonio', 'Barlow', sans-serif;
+
+	/* The design's type: messages and most text at 14.5px, metadata (times,
+	   counts, section labels) at 12.5px. Names are text-sm (14px) at 600. */
+	--text-body: 0.90625rem;
+	--text-body--line-height: 1.5;
+	--text-meta: 0.78125rem;
+	--text-meta--line-height: 1.35;
 
 	--shadow-2xs: 0 1px var(--shadow-color-1);
 	--shadow-xs: 0 1px 2px 0 var(--shadow-color-1);
@@ -112,39 +90,13 @@
 	--color-background: var(--background);
 	--color-foreground: var(--foreground);
 
-	/* Shade-less aliases, for UI primitives that want one primary or accent
-	   color rather than a point on the scale. The expression is spelled out
-	   again rather than referencing --color-primary-600, for the reason in
-	   theme.css: inline theme values are not emitted as variables. */
-	--color-primary: oklch(
-		from light-dark(var(--color-purple-600), var(--color-purple-400)) l c
-			var(--hue, h)
-	);
-	--color-primary-foresoft: oklch(
-		from light-dark(var(--color-purple-700), var(--color-purple-300)) l c
-			var(--hue, h)
-	);
-	--color-accent: oklch(
-		from light-dark(var(--color-teal-600), var(--color-teal-400)) l c
-			var(--hue, h)
-	);
-	--color-accent-foresoft: oklch(
-		from light-dark(var(--color-teal-700), var(--color-teal-300)) l c
-			var(--hue, h)
-	);
-	--color-accent-invert: oklch(
-		from light-dark(var(--color-teal-100), var(--color-teal-900)) l c
-			var(--hue, h)
-	);
-	--color-accent-foreground: oklch(
-		from light-dark(var(--color-teal-900), var(--color-teal-100)) l c
-			var(--hue, h)
-	);
-
-	/* Text ON a filled surface — see the `paper` note in theme.css. */
+	/* Shade-less aliases, for UI primitives that want one primary colour
+	   rather than a point on the scale. */
+	--color-primary: var(--color-primary-700);
+	--color-primary-foresoft: var(--color-primary-800);
+	/* Text ON a filled surface: see the `paper` note in theme.css. */
 	--color-primary-foreground: var(--paper);
 
-	/* Static tokens — separate light/dark definitions above */
 	--color-secondary: var(--secondary);
 	--color-secondary-foreground: var(--secondary-foreground);
 	--color-destructive: var(--destructive);
@@ -157,16 +109,7 @@
 	--color-card-foreground: var(--card-foreground);
 	--color-border: var(--border);
 
-	--color-sidebar: var(--sidebar-background);
-	--color-sidebar-foreground: var(--sidebar-foreground);
-	--color-sidebar-primary: var(--sidebar-primary);
-	--color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-	--color-sidebar-accent: var(--sidebar-accent);
-	--color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-	--color-sidebar-border: var(--sidebar-border);
-	--color-sidebar-ring: var(--sidebar-ring);
-
-	--radius: 0.3rem;
+	--radius: 0.375rem;
 	--radius-lg: var(--radius);
 	--radius-md: calc(var(--radius) - 2px);
 	--radius-sm: calc(var(--radius) - 4px);
@@ -288,24 +231,7 @@
 @utility h5 {
 	@apply my-2 text-lg font-bold;
 }
-@utility s-language-name {
-	@apply text-accent-foreground font-semibold italic;
-}
-
-@utility rounded-squircle {
-	@supports (corner-shape: superellipse(1.6)) {
-		corner-shape: superellipse(
-			1.6
-		) !important; /* equivalent to superellipse(2) */
-		border-radius: 50% !important; /* Full height/width value for corner-shape to work as expected */
-	}
-}
-
 @layer base {
-	html {
-		font-size: 112.5%; /* 18px base — bump from the 16px default */
-		scrollbar-gutter: stable;
-	}
 	body {
 		padding-top: env(safe-area-inset-top);
 		padding-bottom: env(safe-area-inset-bottom);
@@ -316,6 +242,6 @@
 		@apply border-border;
 	}
 	body {
-		@apply text-foreground bg-neutral-50;
+		@apply text-foreground bg-background text-body;
 	}
 }

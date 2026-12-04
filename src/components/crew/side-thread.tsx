@@ -57,16 +57,16 @@ export function SideThread({
 						) : (
 							<li
 								key={reply.id}
-								className="flex gap-2"
+								className="flex gap-3"
 								data-testid="crew-thread-reply"
 								data-key={reply.id}
 							>
 								{isCrewKey(reply.author) && (
-									<AgentAvatar agent={reply.author} size="sm" />
+									<AgentAvatar agent={reply.author} />
 								)}
-								<div className="min-w-0 space-y-1">
-									<p className="text-muted-foreground text-xs">
-										<span className="text-foreground font-semibold">
+								<div className="min-w-0 space-y-0.5">
+									<p className="text-muted-foreground text-meta">
+										<span className="text-foreground text-sm font-semibold">
 											{reply.authorName}
 										</span>{' '}
 										{timeLabel(reply.at)}
@@ -78,7 +78,7 @@ export function SideThread({
 										blocks={hasBlocks(reply.body)}
 									>
 										<Bubble
-											variant="muted"
+											variant="plain"
 											align="start"
 											className="min-w-0 whitespace-normal"
 										>

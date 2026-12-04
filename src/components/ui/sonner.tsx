@@ -10,10 +10,10 @@ export function Toasters() {
 
 // Ephemeral toast styles (auto-dismiss, variable width)
 const ephemeralClass =
-	'flex w-fit items-center gap-3 rounded-2xl border px-4 py-3 shadow-lg'
+	'flex w-fit items-center gap-3 rounded-lg border px-4 py-3 shadow-lg'
 // Persistent toast styles (fixed width, dismiss/copy actions)
 const persistentClass =
-	'flex w-80 items-center gap-3 rounded-2xl border px-4 py-3 shadow-lg'
+	'flex w-80 items-center gap-3 rounded-lg border px-4 py-3 shadow-lg'
 const toastWrapper = '!bg-transparent !border-0 !shadow-none !p-0'
 
 function copyToClipboard(message: string) {

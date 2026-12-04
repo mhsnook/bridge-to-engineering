@@ -31,7 +31,7 @@ export function OverviewSection({ project }: { project: string }) {
 				</h2>
 				<nav
 					aria-label="Date range"
-					className="flex gap-1 rounded-2xl border p-0.5"
+					className="flex gap-1 rounded-lg border p-0.5"
 				>
 					{rangeOptions.map((option) => (
 						<Button

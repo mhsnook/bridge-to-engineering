@@ -81,7 +81,7 @@ export function GalleryTile({
 	return (
 		<figure
 			className={cn(
-				'space-y-2 rounded-2xl border p-2',
+				'space-y-2 rounded-lg border p-2',
 				picked && 'border-primary-500 bg-primary-50'
 			)}
 			data-testid={testId}
@@ -140,7 +140,7 @@ export function SketchFrame({
 			<Button
 				size="sm"
 				variant="soft"
-				className="absolute inset-x-2 bottom-2 rounded-2xl opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+				className="absolute inset-x-2 bottom-2 rounded-lg opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
 				onClick={onView}
 				aria-label={viewLabel}
 				data-testid={testId}
