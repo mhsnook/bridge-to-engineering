@@ -43,6 +43,9 @@ async function drawMermaid(source: string, mode: Mode) {
 	mermaid.initialize({
 		startOnLoad: false,
 		securityLevel: 'strict',
+		// Otherwise a failed render leaves Mermaid's own error drawing in
+		// <body>, once for each redraw on focus.
+		suppressErrorRendering: true,
 		theme: mode === 'dark' ? 'dark' : 'neutral',
 		// A gantt chart is laid out at this width, then scaled to fit, and
 		// mermaid's own default of 1200 shrinks its text to half size in a

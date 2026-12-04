@@ -11,42 +11,72 @@ export type SketchNode = {
 }
 
 const SKETCH_IMG = /img:\s*"sketch:(\d+)"/g
-const NODE_START = /([\w-]+)@\{/g
+// An id may hold single hyphens, but "a---b@{" is a link to b.
+const NODE_START = /([A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*)@\{/g
+const QUOTED = /"((?:[^"\\]|\\.)*)"/g
 
-const number = (text: string, name: string) => {
-	const value = new RegExp(`\\b${name}:\\s*"?(\\d+(?:\\.\\d+)?)"?`).exec(
-		text
+type NodeData = { id: string; start: number; end: number; body: string }
+
+// Each `id@{ … }` outside a %% comment, to its closing brace. A label may
+// hold a "}", so a brace inside quotes does not close it.
+function nodeData(source: string): Array<NodeData> {
+	const nodes: Array<NodeData> = []
+	for (const match of source.matchAll(NODE_START)) {
+		const lineStart = source.lastIndexOf('\n', match.index) + 1
+		if (/^\s*%%/.test(source.slice(lineStart, match.index + 1))) continue
+		const open = match.index + match[0].length
+		let quoted = false
+		let end = open
+		for (; end < source.length; end++) {
+			const char = source[end]
+			if (quoted && char === '\\') end++
+			else if (char === '"') quoted = !quoted
+			else if (!quoted && char === '}') break
+		}
+		nodes.push({
+			id: match[1],
+			start: match.index,
+			end,
+			body: source.slice(open, end),
+		})
+	}
+	return nodes
+}
+
+// A size key's value, quoted or not. Other quoted text, such as a label
+// that says "w: 2", is not read.
+const size = (body: string, name: string) => {
+	const bare = body.replace(QUOTED, (_whole, inner: string) =>
+		/^\d+(\.\d+)?$/.test(inner) ? inner : '""'
+	)
+	const value = new RegExp(`(?:^|[\\s,{])${name}:\\s*(\\d+(?:\\.\\d+)?)`).exec(
+		bare
 	)?.[1]
 	return value ? Number(value) : undefined
 }
 
-// The node an `img: "sketch:N"` at `index` belongs to: the last `id@{`
-// before it, read to the end of the line. A label may hold a "}", so the
-// node's own braces do not bound it.
 function nodeAt(
-	source: string,
-	starts: ReadonlyArray<RegExpExecArray>,
+	nodes: ReadonlyArray<NodeData>,
 	index: number,
 	sketch: number
 ): SketchNode | null {
-	const start = starts.findLast((node) => node.index < index)
-	if (!start) return null
-	const lineEnd = source.indexOf('\n', index)
-	const text = source.slice(start.index, lineEnd === -1 ? undefined : lineEnd)
+	const node = nodes.find(({ start, end }) => start < index && index < end)
+	if (!node) return null
+	const label = /label:\s*"((?:[^"\\]|\\.)*)"/.exec(node.body)?.[1]
 	return {
-		node: start[1],
+		node: node.id,
 		sketch,
-		title: /label:\s*"((?:[^"\\]|\\.)*)"/.exec(text)?.[1] || `Sketch ${sketch}`,
-		width: number(text, 'w'),
-		height: number(text, 'h'),
+		title: label?.replace(/\\(.)/g, '$1') || `Sketch ${sketch}`,
+		width: size(node.body, 'w'),
+		height: size(node.body, 'h'),
 	}
 }
 
 // The sketch nodes, in the order the source names them.
 export function sketchNodes(source: string): Array<SketchNode> {
-	const starts = [...source.matchAll(NODE_START)]
+	const nodes = nodeData(source)
 	return [...source.matchAll(SKETCH_IMG)].flatMap(
-		(match) => nodeAt(source, starts, match.index, Number(match[1])) ?? []
+		(match) => nodeAt(nodes, match.index, Number(match[1])) ?? []
 	)
 }
 
@@ -74,9 +104,9 @@ export function withPictures(
 	source: string,
 	pictures: ReadonlyMap<number, string>
 ) {
-	const starts = [...source.matchAll(NODE_START)]
+	const nodes = nodeData(source)
 	return source.replace(SKETCH_IMG, (_whole, id: string, index: number) => {
-		const node = nodeAt(source, starts, index, Number(id))
+		const node = nodeAt(nodes, index, Number(id))
 		const picture =
 			pictures.get(Number(id)) ?? missingPicture(node?.width, node?.height)
 		return `img: "${picture}"`
@@ -100,15 +130,17 @@ export function failureReason(error: unknown): string {
 	if (name === 'EncodingError') return 'One of its pictures could not be read.'
 	// Mermaid's line numbers run one past the block's own, so the reason
 	// quotes the text it stopped at instead.
-	if (/^Parse error on line \d+:/.test(message.trim())) {
+	const parse = /^(?:Parse|Lexical) error on line \d+[:.]\s*(.*)/.exec(
+		message.trim()
+	)
+	if (parse) {
 		const lines = message.trim().split('\n')
 		const near = lines[1]
 			?.replace(/^\.\.\./, '')
 			.trim()
 			.slice(-40)
-		const expected = lines.find((line) =>
-			/^(Expecting|Unrecognized)/.test(line)
-		)
+		const expected =
+			lines.find((line) => line.startsWith('Expecting')) || parse[1].trim()
 		return clip(
 			`Mermaid could not read it${near ? ` at "${near}"` : ''}${expected ? `. ${expected}` : '.'}`
 		)

@@ -69,6 +69,68 @@ describe('sketchNodes', () => {
 			height: undefined,
 		})
 	})
+
+	it('reads a node written over several lines', () => {
+		expect(
+			sketchNodes(
+				'flowchart LR\n  a@{\n    img: "sketch:1"\n    label: "Deck"\n    w: 120\n    h: 260\n  }'
+			)
+		).toEqual([
+			{ node: 'a', sketch: 1, title: 'Deck', width: 120, height: 260 },
+		])
+	})
+
+	it('keeps two nodes on one line apart', () => {
+		const [a, b] = sketchNodes(
+			'flowchart LR\n  a@{ img: "sketch:1" } --> b@{ img: "sketch:2", label: "B", w: 100, h: 400 }'
+		)
+		expect(a).toEqual({
+			node: 'a',
+			sketch: 1,
+			title: 'Sketch 1',
+			width: undefined,
+			height: undefined,
+		})
+		expect(b).toEqual({
+			node: 'b',
+			sketch: 2,
+			title: 'B',
+			width: 100,
+			height: 400,
+		})
+	})
+
+	it('does not read a size out of a label', () => {
+		const [node] = sketchNodes(
+			'flowchart LR\n  a@{ img: "sketch:1", label: "Swipe w: 2 fingers", w: 120, h: 260 }'
+		)
+		expect(node).toMatchObject({ width: 120, height: 260 })
+	})
+
+	it('leaves out a sketch in a comment or outside any node', () => {
+		expect(
+			sketchNodes(
+				'flowchart LR\n  a@{ img: "sketch:1" }\n  %% s9@{ img: "sketch:9" }\n  img: "sketch:4"'
+			).map((node) => node.sketch)
+		).toEqual([1])
+	})
+
+	it('takes the id after a link written without spaces', () => {
+		expect(
+			sketchNodes('flowchart LR\n  a---b@{ img: "sketch:3" }')[0]?.node
+		).toBe('b')
+		expect(
+			sketchNodes('flowchart LR\n  step-two@{ img: "sketch:3" }')[0]?.node
+		).toBe('step-two')
+	})
+
+	it('unescapes quotes in a label', () => {
+		expect(
+			sketchNodes(
+				'flowchart LR\n  a@{ img: "sketch:1", label: "Say \\"hi\\"" }'
+			)[0]?.title
+		).toBe('Say "hi"')
+	})
 })
 
 describe('sketchScreens', () => {
@@ -130,6 +192,18 @@ describe('failureReason', () => {
 		)
 		expect(failureReason(error)).toBe(
 			"Mermaid could not read it at \"}s25 -- \"x\" -> s26\". Expecting 'LINK', 'UNICODE_TEXT', 'EDGE_TEXT', got '1'"
+		)
+	})
+
+	it('quotes where Mermaid stopped for a lexical error', () => {
+		expect(
+			failureReason(
+				new Error(
+					'Lexical error on line 4. Unrecognized text.\n...s25 -- "x" ~~ s26\n-----------------^'
+				)
+			)
+		).toBe(
+			'Mermaid could not read it at "s25 -- "x" ~~ s26". Unrecognized text.'
 		)
 	})
 
